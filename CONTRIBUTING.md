@@ -72,8 +72,9 @@ Two optional pieces need more:
   `@stellar/stellar-sdk@17.1.0` declares).
 - **Running the e2e tests** needs Rust 1.93.0 (pinned in
   `e2e/contracts/rust-toolchain.toml`, rustup will fetch it) and `stellar-cli`
-  28.0.0. See [the fixture contract quickstart](docs/fixture-quickstart.md) for
-  a step-by-step build and deploy guide from a clean checkout.
+  28.0.0 (pinned in `e2e/contracts/stellar-cli.version`). See
+  [the fixture contract quickstart](docs/fixture-quickstart.md) for a
+  step-by-step build and deploy guide from a clean checkout.
 - **Working on the wallet SDK adapter** (`adapters/walletsdk`) needs nothing
   extra, but it is a module of its own with its own test loop; run
   `cd adapters/walletsdk && go test ./...`.
@@ -85,6 +86,26 @@ Two optional pieces need more:
   same 22+ the rest of the tooling uses). `make wasm-check` builds the module
   and proves it byte-identical to the golden vectors; `make ts-test` typechecks
   and tests the wrapper package.
+
+### Dev container (optional)
+
+If you would rather not install those toolchains, `.devcontainer` describes a
+container with Go, Node, Rust and `stellar-cli` already installed, for VS Code's
+Dev Containers or GitHub Codespaces. It is an option, not required: the local
+instructions above stay the reference, and nothing here assumes you use it.
+
+Its versions are never typed into the container's files. `go.mod`, the
+`rust-toolchain.toml` files, `testdata/gen/package.json` (Node's `engines`) and
+`e2e/contracts/stellar-cli.version` are read when the image is built, so
+changing a pin changes the container, and every download is checked against a
+published or committed checksum. When you bump `stellar-cli`, update
+`e2e/contracts/stellar-cli.sha256` with the new release's sums for both Linux
+architectures. `bash .devcontainer/verify.sh` inside the container checks that
+every tool is the pinned version and that `make`, `make vectors-check` and the
+build half of `make e2e` work from a clean start (the e2e scenarios themselves
+need testnet). The `ci / devcontainer` workflow builds the container and runs
+that script when a pin or the container changes, and weekly, so it cannot rot
+silently.
 
 ## Make targets
 
@@ -98,6 +119,7 @@ rather than across several documents. Run `make help` for the list.
 | `make vet`           | `go vet ./...`                                                                                        |
 | `make test`          | `go test ./...`                                                                                       |
 | `make coverage`      | measures test coverage and enforces the per-package floors in `testdata/coverage/floors.json`         |
+| `make ci-local`      | runs everything CI runs, in CI's order, with CI's commands; skips are reported with their reason      |
 | `make soak`          | runs the long-running batch signing soak (race detector on, `SOAKTIME`, default 2m)                   |
 | `make build`         | builds the CLI to `bin/soroauth`                                                                      |
 | `make vectors`       | `cd testdata/gen && npm ci && node gen.mjs && node gen-passkey.mjs`                                   |
@@ -106,6 +128,7 @@ rather than across several documents. Run `make help` for the list.
 | `make e2e`           | builds the test contract with `stellar-cli` and runs `go test -tags e2e -v ./e2e/...`                 |
 | `make parity`        | installs the pinned Python SDK into `.venv-parity` and runs the parity harness and its tests          |
 | `make parity-rust`   | runs the Rust stellar-xdr parity harness and its tests (needs Rust 1.93.0)                            |
+| `make host-probe`    | runs the real Soroban host against delegate trees and asserts the limits in `docs/host-rules.md`      |
 | `make differential`  | regenerates the differential fuzzing corpus and checks it with the Go, JS and Python implementations  |
 | `make wasm`          | builds the js/wasm signing core to `wasm/dist/`                                                       |
 | `make wasm-check`    | builds the wasm core and replays every golden vector through it                                       |
@@ -116,6 +139,22 @@ No target hides a failure. `make fmt` exits non-zero when a file needs
 formatting instead of printing a warning, `make vectors-check` exits non-zero
 when regeneration changes a committed vector, and `make e2e` refuses to run
 without `stellar-cli` rather than failing later with an obscure test error.
+
+`make` is the fast loop and stays that way. A branch can pass it and still fail
+on push, because CI also runs the vector drift check, the adapter modules, the
+parity suites, the wasm replay, prettier, cspell and the link check. Run
+`make ci-local` before pushing to run all of it, in CI's order, with CI's
+commands: it reads the `run:` steps out of `.github/workflows` and executes
+them, so a step added to a workflow runs there without editing the Makefile. It
+is slow and wants the optional toolchains. A job whose tool is missing, or that
+cannot run on a laptop (publishing a release, live testnet, anything needing
+secrets), is listed as skipped with the reason in the final summary and is never
+passed silently; `make ci-local CI_LOCAL_FLAGS=-strict` turns any skip into a
+failure, and `CI_LOCAL_FLAGS=-list` shows what would run. The CI steps are
+classified in `scripts/cilocal/manifest.json`, and `go test ./scripts/cilocal`
+(part of `make test` and of CI) fails when a workflow gains a job or step the
+manifest does not account for, so add a new job there when you add it to a
+workflow. `make ci-local-check` runs only that drift check.
 
 ## What a change needs
 
@@ -254,6 +293,13 @@ mutable tag like `@v7`. A major-version tag can be retagged to point at a
 different commit; pinning to the SHA means a compromised or retagged action
 cannot silently start running with this repository's CI permissions.
 
+`TestWorkflowActionsArePinnedBySHA` in
+[`internal/doccheck/workflows_test.go`](internal/doccheck/workflows_test.go)
+enforces this: any remote reference without a 40-character SHA and a `# vX.Y.Z`
+comment fails `go test ./...` with the workflow file and line named. Local `./…`
+actions and reusable workflows are exempt, since they resolve to this
+repository's own checkout.
+
 Dependabot (`.github/dependabot.yml`) watches the `github-actions` ecosystem and
 opens a PR updating both the SHA and its version comment together when a new
 release comes out, so the two can never drift apart. To pin a new action by
@@ -324,6 +370,14 @@ script rather than prose, so it can run in CI:
   gh workflow run verify-release.yml --repo <owner>/soroauth-go \
     --ref <branch> -f self_test=true
   ```
+
+The tag also publishes `@soroauth/node`. `release.yml`'s `node-prebuilds` job
+calls `ci-node.yml` on the tagged commit, and `npm-node` refuses to publish
+unless all four platform pairs (`linux-x64`, `linux-arm64`, `darwin-x64`,
+`darwin-arm64`) are present and each binary's header matches the directory it is
+in, then runs `npm publish --provenance --access public`. Nothing in
+`bindings/node` is published from a branch, so a release always carries the
+prebuilds for the commit the tag names.
 
 Signing is keyless: the certificate comes from the workflow's GitHub OIDC
 identity, so no key exists in CI to leak or rotate. The flip side is that an
