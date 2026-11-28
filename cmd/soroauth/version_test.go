@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	soroauth "github.com/soroauth/soroauth-go"
+	"github.com/soroauth/soroauth-go"
 )
 
 // TestVersionFlagReportsBuildMetadata drives --version through the dispatcher
@@ -47,13 +47,13 @@ func TestVersionFlagReportsBuildMetadata(t *testing.T) {
 }
 
 // TestVersionTextRendersInjectedMetadata proves the ldflags-injected values are
-// the ones that reach the output. The release workflow writes
-// soroauth.Version, main.commit and main.date; this is the Go side of that contract.
+// the ones that reach the output. The release workflow writes main.version,
+// main.commit and main.date; this is the Go side of that contract.
 func TestVersionTextRendersInjectedMetadata(t *testing.T) {
-	originalVersion, originalCommit, originalDate := soroauth.Version, commit, date
-	defer func() { soroauth.Version, commit, date = originalVersion, originalCommit, originalDate }()
+	originalVersion, originalCommit, originalDate := version, commit, date
+	defer func() { version, commit, date = originalVersion, originalCommit, originalDate }()
 
-	soroauth.Version, commit, date = "v9.9.9", "abc1234", "2026-09-28T00:00:00Z"
+	version, commit, date = "v9.9.9", "abc1234", "2026-09-28T00:00:00Z"
 
 	got := versionText()
 	for _, want := range []string{"soroauth v9.9.9", "commit: abc1234", "built: 2026-09-28T00:00:00Z", "go: " + runtime.Version()} {
@@ -64,18 +64,25 @@ func TestVersionTextRendersInjectedMetadata(t *testing.T) {
 }
 
 // TestVersionDefaultsAreSelfDescribing pins the no-ldflags defaults. An empty
-// string would read as a parsing bug in a bug report; "dev" and "unknown" say
-// what actually happened, which is that the binary was not built by the release
-// workflow.
+// string would read as a parsing bug in a bug report; "unknown" says what
+// actually happened, while version defaults to soroauth.Version.
 func TestVersionDefaultsAreSelfDescribing(t *testing.T) {
-	if soroauth.Version != "dev" {
-		t.Errorf("default soroauth.Version = %q, want %q", soroauth.Version, "dev")
+	if version != soroauth.Version {
+		t.Errorf("default version = %q, want %q", version, soroauth.Version)
 	}
 	if commit != "unknown" {
 		t.Errorf("default commit = %q, want %q", commit, "unknown")
 	}
 	if date != "unknown" {
 		t.Errorf("default date = %q, want %q", date, "unknown")
+	}
+}
+
+// TestVersionMatchesLibraryVersionByDefault asserts that the CLI default
+// version agrees with the library version constant.
+func TestVersionMatchesLibraryVersionByDefault(t *testing.T) {
+	if version != soroauth.Version {
+		t.Errorf("CLI default version = %q, want soroauth.Version = %q", version, soroauth.Version)
 	}
 }
 
@@ -90,7 +97,7 @@ func TestReleaseWorkflowSetsBuildMetadata(t *testing.T) {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	workflow := string(raw)
-	for _, field := range []string{"-X github.com/soroauth/soroauth-go.Version=", "-X main.commit=", "-X main.date="} {
+	for _, field := range []string{"-X main.version=", "-X main.commit=", "-X main.date="} {
 		if !strings.Contains(workflow, field) {
 			t.Errorf("%s does not pass %q to the linker, so --version would report the default", path, field)
 		}

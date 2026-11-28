@@ -1,6 +1,7 @@
 package soroauth
 
 import (
+	"fmt"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
@@ -43,13 +44,16 @@ func FunctionTypeFromXDR(t xdr.SorobanAuthorizedFunctionType) (AuthorizedFunctio
 	return "", ErrUnsupportedFunctionType
 }
 
-// ToXDR returns the XDR discriminant for this function type. It panics for a
-// value that was not produced by FunctionTypeFromXDR, since such a value is a
-// programming error rather than untrusted input.
-func (ft AuthorizedFunctionType) ToXDR() xdr.SorobanAuthorizedFunctionType {
+// ToXDR returns the XDR discriminant for this function type.
+//
+// An unknown value returns ErrUnsupportedFunctionType rather than panicking:
+// library code in this repository returns errors to its callers and never
+// panics outside tests, and a value reaching here can originate from decoded
+// input rather than only from a constant in this package.
+func (ft AuthorizedFunctionType) ToXDR() (xdr.SorobanAuthorizedFunctionType, error) {
 	xdrVal, ok := functionTypeToXDR[ft]
 	if !ok {
-		panic("soroauth: ToXDR called on unknown AuthorizedFunctionType: " + string(ft))
+		return 0, fmt.Errorf("soroauth: function type %q: %w", string(ft), ErrUnsupportedFunctionType)
 	}
-	return xdrVal
+	return xdrVal, nil
 }

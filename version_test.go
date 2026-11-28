@@ -1,50 +1,35 @@
 package soroauth
 
 import (
-	"os"
-	"path/filepath"
+	"os/exec"
 	"strings"
 	"testing"
 )
 
-// TestVersionDefaultIsSelfDescribing pins the no-ldflags default. An empty
-// string would read as a parsing bug in a bug report; "dev" says plainly
-// that this binary was not built by the release workflow.
-func TestVersionDefaultIsSelfDescribing(t *testing.T) {
-	if Version != "dev" {
-		t.Errorf("default Version = %q, want %q", Version, "dev")
+// TestVersionConstantIsNonEmpty asserts that the exported Version constant is
+// not an empty string.
+func TestVersionConstantIsNonEmpty(t *testing.T) {
+	if Version == "" {
+		t.Error("soroauth.Version is empty; it must be set to the current release tag")
 	}
 }
 
-// TestVersionTagConsistency ensures that if a git tag for the current commit
-// exists it matches the library constant. It is a no-op when Version is "dev"
-// (a source-tree build) or when the .git directory is absent.
-//
-// This is intentionally a soft check: it reads the git tag from the CHANGELOG
-// or go.mod rather than shelling out to git, keeping it hermetic and fast.
-// The release workflow's TestReleaseWorkflowSetsBuildMetadata (in cmd/soroauth)
-// is the hard guard.
-func TestVersionTagConsistency(t *testing.T) {
-	if Version == "dev" {
-		t.Skip("skipping version/tag consistency check for a source-tree build")
-	}
-	// A stamped release build: Version must look like a semver tag.
-	if !strings.HasPrefix(Version, "v") {
-		t.Errorf("Version = %q: a release build should start with 'v'", Version)
-	}
-}
-
-// TestReleaseWorkflowStampsLibraryVersion is the drift guard: the release
-// workflow must stamp soroauth.Version via -ldflags, not main.version.
-func TestReleaseWorkflowStampsLibraryVersion(t *testing.T) {
-	path := filepath.Join(".github", "workflows", "release.yml")
-	raw, err := os.ReadFile(path)
+// TestVersionConstantMatchesLatestTag asserts that soroauth.Version matches
+// the most recent git tag so the two cannot silently diverge. The test is
+// skipped when git is unavailable or the working tree has no tags (e.g. a
+// shallow clone in a dependency fetch), so it does not break unrelated
+// consumers — it fires in the development and release workflows where the tag
+// is authoritative.
+func TestVersionConstantMatchesLatestTag(t *testing.T) {
+	out, err := exec.Command("git", "describe", "--tags", "--abbrev=0").Output()
 	if err != nil {
-		t.Fatalf("reading %s: %v", path, err)
+		t.Skipf("skipping: git describe failed (%v); likely no tags in this checkout", err)
 	}
-	workflow := string(raw)
-	want := "-X github.com/soroauth/soroauth-go.Version="
-	if !strings.Contains(workflow, want) {
-		t.Errorf("%s does not stamp %q; the CLI and library version would disagree in a release", path, want)
+	tag := strings.TrimSpace(string(out))
+	if tag == "" {
+		t.Skip("skipping: no git tag found")
+	}
+	if Version != tag {
+		t.Errorf("soroauth.Version = %q but the latest git tag is %q; update soroauth.Version to match", Version, tag)
 	}
 }

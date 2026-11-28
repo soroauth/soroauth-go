@@ -39,8 +39,12 @@ func TestFunctionTypeFromXDRRoundTrip(t *testing.T) {
 				t.Errorf("FunctionTypeFromXDR(%v) = %q, want %q", tc.xdrType, got, tc.want)
 			}
 			// Round-trip: the constant converts back to the same XDR value.
-			if got.ToXDR() != tc.xdrType {
-				t.Errorf("(%q).ToXDR() = %v, want %v", got, got.ToXDR(), tc.xdrType)
+			roundTripped, err := got.ToXDR()
+			if err != nil {
+				t.Fatalf("(%q).ToXDR() returned an error: %v", got, err)
+			}
+			if roundTripped != tc.xdrType {
+				t.Errorf("(%q).ToXDR() = %v, want %v", got, roundTripped, tc.xdrType)
 			}
 		})
 	}

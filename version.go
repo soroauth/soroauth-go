@@ -1,12 +1,8 @@
 package soroauth
 
-// Version is the library's release tag. The release workflow stamps it at
-// build time via:
-//
-//	-ldflags "-X github.com/soroauth/soroauth-go.Version=v0.x.0"
-//
-// In a source-tree build it is "dev", which signals plainly that the binary
-// was not built by the release workflow. An empty string is never the default:
-// an empty version reads as a parsing bug in a bug report, whereas "dev" says
-// what actually happened.
-var Version = "dev"
+// Version is the library's current release version. It is updated with each
+// release to match the git tag, and a test asserts the two cannot diverge.
+// Callers — the CLI, language bindings, or any consumer that needs to report
+// which version of soroauth it is running — should read this constant rather
+// than relying on a build-time variable.
+const Version = "v0.1.0"
