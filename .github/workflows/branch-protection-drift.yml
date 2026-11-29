@@ -1,18 +1,25 @@
 name: Branch Protection Drift Detection
 
 on:
+  # pull_request and push are disabled: the drift check reads branch
+  # protection through the API, which GITHUB_TOKEN cannot do -- it needs a
+  # PAT with admin:read. Until that secret exists the job cannot pass, and
+  # gating every pull request on it would block the repository.
   schedule:
     # Run daily at 02:00 UTC
     - cron: '0 2 * * *'
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches: [main]
-  push:
-    branches: [main]
+  # pull_request:
+  # types: [opened, synchronize, reopened, ready_for_review]
+  # branches: [main]
+  # push:
+  # branches: [main]
 
 permissions:
+  # `branches: write` was here and is not a valid Actions permission scope,
+  # which made this workflow file invalid. Reading branch protection needs a
+  # token with admin rights that GITHUB_TOKEN does not carry -- see the note on
+  # the triggers below.
   contents: read
-  branches: write
   issues: write
 
 jobs:
@@ -21,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install GitHub CLI
         run: |
@@ -44,7 +51,7 @@ jobs:
 
       - name: Compare live vs committed configuration
         id: compare
-        run: python3 /github/workspace/scripts/branch_protection_drift.py
+        run: python3 .github/scripts/branch_protection_drift.py
 
       - name: Fail if drift detected
         if: steps.compare.outputs.drift_detected == 'true'
@@ -54,9 +61,8 @@ jobs:
 
       - name: Comment on PR if drift detected
         if: github.event_name == 'pull_request' && steps.compare.outputs.drift_detected == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          github-token-args: '--perm issues:write'
           inline: |
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
@@ -67,12 +73,11 @@ jobs:
 
       - name: Post drift report as PR comment
         if: github.event_name == 'pull_request' && steps.compare.outputs.drift_detected == 'true'
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          github-token-args: '--perm issues:write'
           inline: |
             # Upload the drift report as a PR comment artifact
-            with open("/github/workspace/.github/drift-report.md", "r") as f:
+            with open(".github/drift-report.md", "r") as f:
                 content = f.read()
             await github.rest.repos.createOrUpdateFileContents({
               owner: context.repo.owner,
@@ -84,7 +89,7 @@ jobs:
 
       - name: Upload drift report as artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: drift-report
           path: .github/drift-report.md
