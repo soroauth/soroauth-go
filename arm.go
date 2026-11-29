@@ -73,6 +73,19 @@ type ArmBehavior interface {
 	ValidateForSigning(creds xdr.SorobanCredentials, targetAddress string) error
 }
 
+// String returns the stable identifier for this credential arm. The returned
+// value is stable and matches the identifiers EntryInfo.CredentialType carries,
+// so it is safe to persist in config, logs, or databases and to switch on.
+// An unknown arm returns a clearly-marked unknown value instead of an empty string.
+func (a CredentialArm) String() string {
+	switch a {
+	case ArmSourceAccount, ArmAddress, ArmAddressV2, ArmAddressWithDelegates:
+		return string(a)
+	default:
+		return "unknown(" + string(a) + ")"
+	}
+}
+
 // armBehaviors holds the concrete implementations for each arm.
 var armBehaviors = map[CredentialArm]ArmBehavior{
 	ArmSourceAccount:        &sourceAccountArm{},
