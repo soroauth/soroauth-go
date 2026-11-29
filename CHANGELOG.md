@@ -12,6 +12,11 @@ this project adheres to
 
 - Add runnable Go documentation examples across signers, policy, and threshold
   signing. (#652, #653, #655, #654, PR #703)
+- Runnable Go examples show how to compare canonical JSON, distinguish entries
+  by signature, mutate a cloned entry, and reserve a nonce before signing.
+  (#649, #650, #651, PR #702)
+- Add a verification-service capacity guide with measured request costs by entry
+  shape and a repeatable benchmark. (#648)
 - Add identifiable abort to FROST threshold signing: a failed round returns a
   `*ContributionError` naming the participant whose contribution was invalid,
   with `AbortEvidence` that `VerifyAbortEvidence` re-checks using only public
@@ -249,6 +254,9 @@ this project adheres to
   `RateLimitMode`, for remote signers behind a provider quota. (#329)
 
 ### Fixed
+
+- `Clone` decodes the binary XDR produced by its encoder so it can return an
+  independent copy of the original authorization entry. (#650)
 
 - The `delegates_chain_depth_57` golden vector claimed to be the deepest
   delegate nesting the library accepts end to end, but soroauth signed that
