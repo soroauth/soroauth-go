@@ -1278,6 +1278,15 @@ this project adheres to
   exceptions carry the Go sentinels' distinctions with a refusal/fault kind on
   each. (#340)
 
+### Changed
+
+- Move the passkey signature-shape reference from `smart-account-kit@0.8.0` to
+  `smart-account-kit@0.10.0` (and its nested `@stellar/stellar-sdk` from 16.3.0
+  to 16.4.1). Regenerating the six passkey vectors changed only their `library`
+  and `xdr_sdk` provenance strings: every `public_key`, `signature` and
+  `signature_scval_xdr` byte is identical, so the newer wallet library builds
+  the same `{public_key, signature}` map this library emits. (#529)
+
 ## [0.1.0] — 2026-09-16
 
 First release. Unaudited.
