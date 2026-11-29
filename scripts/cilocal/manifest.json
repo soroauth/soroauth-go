@@ -157,115 +157,37 @@
         }
       }
     },
-    "ci-go.yml/cross-compile": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-go.yml/fuzz": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-go.yml/bench": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-parity.yml/js-drift": {
-      "requires": [
-        "node",
-        "npm",
-        "git"
-      ]
-    },
-    "ci-parity.yml/python-parity": {
-      "requires": [
-        "python3"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-parity.yml/rust-parity": {
-      "requires": [
-        "cargo"
-      ]
-    },
-    "ci-parity.yml/differential": {
-      "requires": [
-        "go",
-        "node",
-        "npm",
-        "python3",
-        "git"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-wasm.yml/wasm": {
-      "requires": [
-        "go",
-        "node",
-        "npm"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-adapters.yml/adapter": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-adapters.yml/gcpkms": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-adapters.yml/awskms": {
-      "requires": [
-        "go"
-      ]
-    },
-    "ci-rust.yml/rust": {
-      "requires": [
-        "cargo"
-      ]
-    },
-    "ci-jvm.yml/jvm": {
-      "requires": [
-        "go",
-        "mvn",
-        "java",
-        "gcc"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
+    "ci-go.yml/cross-compile": { "requires": ["go"] },
+    "ci-go.yml/fuzz": { "requires": ["go"] },
+    "ci-go.yml/bench": { "requires": ["go"] },
+
+    "ci-parity.yml/js-drift": { "requires": ["node", "npm", "git"] },
+    "ci-parity.yml/python-parity": { "requires": ["python3"], "os": ["linux", "darwin"] },
+    "ci-parity.yml/rust-parity": { "requires": ["cargo"] },
+    "ci-parity.yml/differential": { "requires": ["go", "node", "npm", "python3", "git"], "os": ["linux", "darwin"] },
+
+    "ci-wasm.yml/wasm": { "requires": ["go", "node", "npm"], "os": ["linux", "darwin"] },
+
+    "ci-adapters.yml/adapter": { "requires": ["go"] },
+    "ci-adapters.yml/gcpkms": { "requires": ["go"] },
+    "ci-adapters.yml/awskms": { "requires": ["go"] },
+
+    "ci-rust.yml/rust": { "requires": ["cargo"] },
+    "ci-rust.yml/host-probe": { "requires": ["cargo"] },
+    "ci-jvm.yml/jvm": { "requires": ["go", "mvn", "java", "gcc"], "os": ["linux", "darwin"] },
     "ci-node.yml/node": {
-      "requires": [
-        "node",
-        "npm"
-      ]
+      "requires": ["go", "node", "npm", "gcc"],
+      "os": ["linux", "darwin"],
+      "steps": {
+        "assert the pair landed under the platform it claims": { "skip": "substitutes matrix.platform into the path, which only exists inside the matrix job; scripts/verify-prebuilds.mjs runs the same layout and header check before publish" }
+      }
     },
-    "ci-browser-offline.yml/offline": {
-      "skip": "needs a Chromium install with root-level system libraries and a CDP virtual authenticator, which this runner does not provision"
-    },
-    "ci-deploy.yml/helm": {
-      "requires": [
-        "go",
-        "helm",
-        "docker",
-        "kubectl"
-      ]
-    },
+    "ci-node.yml/source-fallback": { "requires": ["go", "node", "npm", "gcc"] },
+    "ci-node.yml/installed-package": { "skip": "runs in a container image chosen to have no Go toolchain, which a developer machine is not" },
+
+    "ci-browser-offline.yml/offline": { "skip": "needs a Chromium install with root-level system libraries and a CDP virtual authenticator, which this runner does not provision" },
+
+    "ci-deploy.yml/helm": { "requires": ["go", "helm", "docker", "kubectl"] },
     "ci-deploy.yml/smoke": {
       "requires": [
         "go",
@@ -348,299 +270,75 @@
         }
       }
     },
-    "ci-image.yml/multi-arch": {
-      "requires": [
-        "docker",
-        "jq",
-        "python3"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-packaging.yml/homebrew": {
-      "requires": [
-        "go",
-        "brew"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-packaging.yml/nix": {
-      "requires": [
-        "nix",
-        "jq"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "ci-sdk-main.yml/sdk-main": {
-      "skip": "runs `go get github.com/stellar/go-stellar-sdk@main`, which rewrites go.mod and go.sum; run those steps by hand in a throwaway checkout"
-    },
-    "ci-devcontainer.yml/devcontainer": {
-      "requires": [
-        "npx",
-        "docker"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "e2e.yml/e2e": {
-      "skip": "scheduled or by hand: submits live transactions to Stellar testnet and files an issue on a regression; `make e2e` is the manual equivalent"
-    },
-    "e2e.yml/e2e-local": {
-      "skip": "by hand only: needs a local Stellar quickstart container and stellar-cli; `make e2e-local` is the manual equivalent"
-    },
-    "fuzz.yml/fuzz": {
-      "skip": "the nightly long run of the targets ci-go.yml/fuzz already runs for 30 seconds each; it files an issue on a finding"
-    },
-    "fuzz.yml/soak": {
-      "skip": "the scheduled ten-minute soak; `make soak` is the local smoke"
-    },
-    "cost-report.yml/report": {
-      "skip": "reads the repository's Actions usage through the GitHub API"
-    },
-    "reproducible.yml/reproduce": {
-      "skip": "rebuilds a published release and compares it with the checksums attached to that release"
-    },
-    "reproducible.yml/reproduce-wasm": {
-      "skip": "rebuilds the wasm artifacts of a published release and compares them with the published digest"
-    },
-    "verify-release.yml/verify": {
-      "skip": "verifies the signatures and attestations of a published release with cosign and the GitHub API"
-    },
-    "verify-release.yml/self-test": {
-      "skip": "by hand only: keyless-signs a throwaway binary with the workflow's GitHub OIDC identity"
-    },
-    "release.yml/release-preflight": {
-      "skip": "release workflow: runs when a version tag is pushed"
-    },
-    "release.yml/golden-drift": {
-      "skip": "release workflow: runs when a version tag is pushed (ci.yml/golden-drift is the same check)"
-    },
-    "release.yml/wasm-digest": {
-      "skip": "release workflow: rebuilds the wasm twice from the tag and publishes its digest when a version tag is pushed"
-    },
-    "release.yml/build": {
-      "skip": "release workflow: builds and keyless-signs the release binaries when a version tag is pushed"
-    },
-    "release.yml/image": {
-      "skip": "release workflow: pushes and signs the container image when a version tag is pushed"
-    },
-    "release.yml/image-smoke": {
-      "skip": "release workflow: pulls the image it just published"
-    },
-    "release.yml/packaging": {
-      "skip": "release workflow: renders the Homebrew formula and flake for the release and commits them"
-    },
-    "release.yml/wasm-parity": {
-      "skip": "release workflow: runs when a version tag is pushed (ci-wasm.yml/wasm is the same check)"
-    },
-    "release.yml/npm": {
-      "skip": "release workflow: publishes the npm package with provenance"
-    },
-    "release.yml/docs-site": {
-      "skip": "release workflow: publishes the documentation site to gh-pages"
-    },
-    "release.yml/release": {
-      "skip": "release workflow: creates the GitHub release and attests its assets"
-    },
-    "release.yml/verify-release": {
-      "skip": "release workflow: verifies the release it just published"
-    },
-    "release.yml/install-check": {
-      "skip": "release workflow: installs the CLI from the Go module proxy after the tag is published"
-    },
-    "ci-python.yml/typecheck": {
-      "requires": [
-        "python3"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
-    "release-python.yml/guard": {
-      "skip": "release workflow: runs when a version tag is pushed"
-    },
-    "release-python.yml/sdist": {
-      "skip": "release workflow: builds the Python sdist when a version tag is pushed"
-    },
-    "release-python.yml/wheels": {
-      "skip": "release workflow: builds per-platform wheels when a version tag is pushed"
-    },
-    "release-python.yml/smoke": {
-      "skip": "release workflow: installs the built wheels in a clean venv and replays goldens"
-    },
-    "release-python.yml/publish": {
-      "skip": "release workflow: publishes to PyPI with trusted publishing when a version tag is pushed"
-    },
-    "release-python.yml/verify-published": {
-      "skip": "release workflow: installs the published wheel from PyPI and replays goldens"
-    },
-    "release-jvm.yml/guard": {
-      "skip": "release workflow: runs when a version tag is pushed"
-    },
-    "release-jvm.yml/native": {
-      "skip": "release workflow: builds per-platform native libraries for the Maven artifact"
-    },
-    "release-jvm.yml/deploy": {
-      "skip": "release workflow: signs and publishes the JVM artifact to Maven Central"
-    },
-    "release-jvm.yml/verify-consumer": {
-      "skip": "release workflow: resolves the published artifact from Central and replays goldens"
-    },
+    "ci-image.yml/multi-arch": { "requires": ["docker", "jq", "python3"], "os": ["linux", "darwin"] },
+    "ci-packaging.yml/homebrew": { "requires": ["go", "brew"], "os": ["linux", "darwin"] },
+    "ci-packaging.yml/nix": { "requires": ["nix", "jq"], "os": ["linux", "darwin"] },
+
+    "ci-sdk-main.yml/sdk-main": { "skip": "runs `go get github.com/stellar/go-stellar-sdk@main`, which rewrites go.mod and go.sum; run those steps by hand in a throwaway checkout" },
+    "ci-devcontainer.yml/devcontainer": { "requires": ["npx", "docker"], "os": ["linux", "darwin"] },
+
+    "e2e.yml/e2e": { "skip": "scheduled or by hand: submits live transactions to Stellar testnet and files an issue on a regression; `make e2e` is the manual equivalent" },
+    "e2e.yml/e2e-local": { "skip": "by hand only: needs a local Stellar quickstart container and stellar-cli; `make e2e-local` is the manual equivalent" },
+    "fuzz.yml/fuzz": { "skip": "the nightly long run of the targets ci-go.yml/fuzz already runs for 30 seconds each; it files an issue on a finding" },
+    "fuzz.yml/soak": { "skip": "the scheduled ten-minute soak; `make soak` is the local smoke" },
+    "cost-report.yml/report": { "skip": "reads the repository's Actions usage through the GitHub API" },
+
+    "reproducible.yml/reproduce": { "skip": "rebuilds a published release and compares it with the checksums attached to that release" },
+    "reproducible.yml/reproduce-wasm": { "skip": "rebuilds the wasm artifacts of a published release and compares them with the published digest" },
+    "verify-release.yml/verify": { "skip": "verifies the signatures and attestations of a published release with cosign and the GitHub API" },
+    "verify-release.yml/self-test": { "skip": "by hand only: keyless-signs a throwaway binary with the workflow's GitHub OIDC identity" },
+
+    "release.yml/release-preflight": { "skip": "release workflow: runs when a version tag is pushed" },
+    "release.yml/golden-drift": { "skip": "release workflow: runs when a version tag is pushed (ci.yml/golden-drift is the same check)" },
+    "release.yml/wasm-digest": { "skip": "release workflow: rebuilds the wasm twice from the tag and publishes its digest when a version tag is pushed" },
+    "release.yml/build": { "skip": "release workflow: builds and keyless-signs the release binaries when a version tag is pushed" },
+    "release.yml/image": { "skip": "release workflow: pushes and signs the container image when a version tag is pushed" },
+    "release.yml/image-smoke": { "skip": "release workflow: pulls the image it just published" },
+    "release.yml/packaging": { "skip": "release workflow: renders the Homebrew formula and flake for the release and commits them" },
+    "release.yml/wasm-parity": { "skip": "release workflow: runs when a version tag is pushed (ci-wasm.yml/wasm is the same check)" },
+    "release.yml/npm": { "skip": "release workflow: publishes the npm package with provenance" },
+    "release.yml/node-prebuilds": { "skip": "release workflow: builds the node prebuilds on the tagged commit by calling ci-node.yml" },
+    "release.yml/npm-node": { "skip": "release workflow: publishes @soroauth/node with provenance when a version tag is pushed" },
+    "release.yml/docs-site": { "skip": "release workflow: publishes the documentation site to gh-pages" },
+    "release.yml/release": { "skip": "release workflow: creates the GitHub release and attests its assets" },
+    "release.yml/verify-release": { "skip": "release workflow: verifies the release it just published" },
+    "release.yml/install-check": { "skip": "release workflow: installs the CLI from the Go module proxy after the tag is published" },
+
+    "ci-python.yml/typecheck": { "requires": ["python3"], "os": ["linux", "darwin"] },
+
+    "release-python.yml/guard": { "skip": "release workflow: runs when a version tag is pushed" },
+    "release-python.yml/sdist": { "skip": "release workflow: builds the Python sdist when a version tag is pushed" },
+    "release-python.yml/wheels": { "skip": "release workflow: builds per-platform wheels when a version tag is pushed" },
+    "release-python.yml/smoke": { "skip": "release workflow: installs the built wheels in a clean venv and replays goldens" },
+    "release-python.yml/publish": { "skip": "release workflow: publishes to PyPI with trusted publishing when a version tag is pushed" },
+    "release-python.yml/verify-published": { "skip": "release workflow: installs the published wheel from PyPI and replays goldens" },
+
+    "release-jvm.yml/guard": { "skip": "release workflow: runs when a version tag is pushed" },
+    "release-jvm.yml/native": { "skip": "release workflow: builds per-platform native libraries for the Maven artifact" },
+    "release-jvm.yml/deploy": { "skip": "release workflow: signs and publishes the JVM artifact to Maven Central" },
+    "release-jvm.yml/verify-consumer": { "skip": "release workflow: resolves the published artifact from Central and replays goldens" },
+
     "advisory-scanning.yml/advisory-scan": {
-      "requires": [
-        "python3",
-        "osv-scanner",
-        "gitleaks"
-      ],
-      "os": [
-        "linux"
-      ],
+      "requires": ["python3", "osv-scanner"],
+      "os": ["linux"],
       "steps": {
-        "Checkout repository": {
-          "skip": "checkout needs git locally"
-        },
-        "Install Go": {
-          "skip": "Go is already installed locally"
-        },
-        "Install osv-scanner": {
-          "command": "curl -sLf ... && tar -xzf && sudo mv ...",
-          "why": "install osv-scanner binary locally"
-        },
-        "Scan Go dependencies": {
-          "skip": "go dependency scanning needs go locally"
-        },
-        "Scan npm dependencies": {
-          "skip": "npm dependency scanning needs npm locally"
-        },
-        "Scan Rust dependencies": {
-          "skip": "rust dependency scanning needs cargo locally"
-        },
-        "Scan Python dependencies": {
-          "skip": "python dependency scanning needs pyproject.toml or setup.py locally"
-        },
-        "Scan JVM dependencies": {
-          "skip": "jvm dependency scanning needs maven locally"
-        },
-        "Fail if drift detected": {
-          "skip": "drift detection needs CI context"
-        },
-        "Upload SARIF results": {
-          "skip": "SARIF upload needs CI runner"
-        },
-        "Check for secrets": {
-          "skip": "secret checking needs CI context"
-        }
-      }
-    },
-    "branch-protection-drift.yml/drift-detection": {
-      "requires": [
-        "python3",
-        "gh"
-      ],
-      "os": [
-        "linux"
-      ],
-      "steps": {
-        "Checkout repository": {
-          "skip": "checkout needs git locally"
-        },
-        "Install GitHub CLI": {
-          "skip": "gh CLI needs local installation"
-        },
-        "Read live branch protection": {
-          "skip": "needs GitHub API access via GITHUB_TOKEN"
-        },
-        "Read committed protection": {
-          "command": "cat .github/branch-protection.json"
-        },
-        "Compare configuration": {
-          "command": "python3 /github/workspace/scripts/branch_protection_drift.py"
-        },
-        "Fail if drift detected": {
-          "skip": "drift detection runs on CI only"
-        },
-        "Comment on PR": {
-          "skip": "needs GitHub API access and pull request context"
-        },
-        "Post drift report": {
-          "skip": "needs GitHub API access and pull request context"
-        },
-        "Upload drift report": {
-          "skip": "artifact upload is CI plumbing"
-        }
+        "Scan Go dependencies": { "skip": "guarded by an if: on a lockfile existing, which the runner cannot evaluate; `osv-scanner scan source -L go.mod` is the local equivalent" },
+        "Scan npm dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L package-lock.json` is the local equivalent" },
+        "Scan Rust dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L Cargo.lock` is the local equivalent" },
+        "Scan Python dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L requirements.txt` is the local equivalent" },
+        "Scan JVM dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L pom.xml` is the local equivalent" },
+        "Fail build if scanner unavailable but lockfiles exist": { "skip": "reads the outcome of the guarded scan steps above, which did not run locally" }
       }
     },
     "secret-scanning.yml/secret-scan": {
-      "requires": [
-        "python3",
-        "gitleaks"
-      ],
-      "os": [
-        "linux"
-      ],
+      "requires": ["gitleaks"],
+      "os": ["linux"],
       "steps": {
-        "Upload SARIF results": {
-          "skip": "SARIF upload requires GitHub Actions runner"
-        },
-        "Report finding with commit and file": {
-          "skip": "reporting needs CI context and GitHub API"
-        }
+        "Upload SARIF results": { "skip": "SARIF upload is a GitHub code-scanning API call; the gitleaks run above already reports locally" },
+        "Report finding with commit and file": { "skip": "guarded by an if: on the scan step's outcome and writes to the Actions step summary" }
       }
     },
-    "license-inventory.yml/license-inventory": {
-      "requires": [
-        "python3",
-        "pip"
-      ],
-      "os": [
-        "linux"
-      ],
-      "steps": {
-        "Checkout repository (full history)": {
-          "skip": "checkout needs git locally"
-        },
-        "Set up Python": {
-          "skip": "python setup needs pip locally"
-        },
-        "Install license scanning tools": {
-          "skip": "scanning tools need pip locally"
-        },
-        "Generate Go license report": {
-          "skip": "go license report needs go locally"
-        },
-        "Generate npm license report": {
-          "skip": "npm license report needs npm locally"
-        },
-        "Generate Rust license report": {
-          "skip": "rust license report needs cargo locally"
-        },
-        "Generate Python license report": {
-          "skip": "python license report needs pyproject.toml or setup.py locally"
-        },
-        "Generate JVM license report": {
-          "skip": "JVM license report needs pom.xml locally"
-        },
-        "Run license inventory validation": {
-          "skip": "license inventory needs CI context"
-        },
-        "Upload license inventory artifact": {
-          "skip": "artifact upload needs CI runner"
-        },
-        "Fail build on license violations": {
-          "skip": "license violation check needs CI failure context"
-        }
-      }
-    }
+    "license-inventory.yml/license-inventory": { "skip": "builds a multi-ecosystem license inventory from go, npm, cargo, pip and maven in one runner image" },
+    "branch-protection-drift.yml/drift-detection": { "skip": "reads live branch protection through the GitHub API with a repo-admin token" }
   }
 }
