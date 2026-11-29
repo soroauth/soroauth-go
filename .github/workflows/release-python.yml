@@ -236,7 +236,7 @@ jobs:
       - name: show what is about to be published
         run: ls -l dist
       - name: publish with trusted publishing
-        uses: pypa/gh-action-pypi-publish@67339c736fd9354cd4f8cb0b744f2b82a74b5c70 # v1.13.0
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.13.0
         with:
           packages-dir: dist
 
