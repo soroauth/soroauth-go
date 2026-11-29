@@ -1,92 +1,92 @@
 #!/usr/bin/env python3
-"""Report findings from advisory scanning and fail the build if needed."""
+"""Report the advisory scan's findings and fail the build when there are any.
+
+This reads the report the workflow's osv-scanner step wrote; it does not run
+the scanner itself. The previous version did, with osv-scanner v1's argument
+form (`osv-scanner <lockfile>...`), which v2 rejects with exit 127, and it
+named only root-level lockfiles, so the nested modules under adapters/,
+bindings/, examples/, integrations/, mutation/, server/ and testdata/ were
+never scanned. It also parsed stdout as JSON without asking the scanner for
+JSON, so a successful scan's human-readable output would not have parsed
+either.
+
+Exit status:
+  0  the scan ran and found nothing
+  1  the scan ran and found at least one vulnerability, or the report is
+     missing or unreadable -- a report that cannot be read is never treated as
+     a clean scan.
+"""
 
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
+DEFAULT_REPORT = Path("/tmp/osv.json")
+SUMMARY_PATH = Path("/tmp/advisory-scan-results.json")
 
-def run_osv_scanner(targets):
-    """Run osv-scanner against the given targets."""
-    cmd = ["osv-scanner"] + targets
-    try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-        if result.returncode != 0 and result.stdout.strip():
-            try:
-                return json.loads(result.stdout)
-            except json.JSONDecodeError:
-                return {"raw": result.stdout[:1000], "error": result.stderr[:500]}
-        return []
-    except FileNotFoundError:
-        return {"error": "osv-scanner not found"}
+
+def severity_of(vulnerability):
+    """Best available severity label for one vulnerability."""
+    for entry in vulnerability.get("severity") or []:
+        score = entry.get("score")
+        if score:
+            return f"{entry.get('type', 'score')}:{score}"
+    database = vulnerability.get("database_specific") or {}
+    return database.get("severity") or "unspecified"
+
+
+def findings_from(report):
+    """Flatten osv-scanner v2's results into one row per vulnerability."""
+    rows = []
+    for result in report.get("results") or []:
+        source = (result.get("source") or {}).get("path", "unknown")
+        for entry in result.get("packages") or []:
+            package = entry.get("package") or {}
+            for vulnerability in entry.get("vulnerabilities") or []:
+                rows.append(
+                    {
+                        "source": source,
+                        "ecosystem": package.get("ecosystem", "unknown"),
+                        "package": package.get("name", "unknown"),
+                        "version": package.get("version", "unknown"),
+                        "id": vulnerability.get("id", "unknown"),
+                        "severity": severity_of(vulnerability),
+                        "summary": (vulnerability.get("summary") or "").strip(),
+                    }
+                )
+    return rows
 
 
 def main():
-    """Main entry point for advisory scanning report."""
-    # Collect all scanner results
-    ecosystems = {
-        'go': ['./go.mod', './go.sum'],
-        'npm': ['package-lock.json'],
-        'rust': ['Cargo.lock'],
-        'python': ['pyproject.toml', 'setup.py'],
-        'jvm': ['pom.xml'],
-    }
+    report_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_REPORT
 
-    all_findings = []
-    scanner_failed = False
+    if not report_path.exists():
+        print(f"::error ::no scan report at {report_path}; refusing to report a clean scan")
+        return 1
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as error:
+        print(f"::error ::could not read {report_path}: {error}; refusing to report a clean scan")
+        return 1
 
-    for ecosystem, targets in ecosystems.items():
-        # Filter to existing targets
-        existing_targets = [t for t in targets if os.path.exists(t)]
-        if not existing_targets:
-            print(f"No {ecosystem} lockfiles found, skipping")
-            continue
+    rows = findings_from(report)
+    sources = sorted({(result.get("source") or {}).get("path", "?") for result in report.get("results") or []})
+    print(f"scanned {len(sources)} lockfile(s)")
 
-        # Run osv-scanner
-        findings = run_osv_scanner(existing_targets)
-        
-        if isinstance(findings, dict) and findings.get("error"):
-            print(f"osv-scanner failed for {ecosystem}: {findings['error']}")
-            scanner_failed = True
-            all_findings.append({
-                "ecosystem": ecosystem,
-                "error": findings["error"]
-            })
-        elif isinstance(findings, list):
-            for f in findings:
-                f["ecosystem"] = ecosystem
-            all_findings.extend(findings)
-        else:
-            print(f"Unexpected format for {ecosystem}")
-            scanner_failed = True
+    SUMMARY_PATH.write_text(json.dumps(rows, indent=2), encoding="utf-8")
 
-    # Write findings to file
-    output_path = Path("/tmp/advisory-scan-results.json")
-    with open(output_path, "w") as f:
-        json.dump(all_findings, f, indent=2)
+    if not rows:
+        print("no vulnerability findings")
+        return 0
 
-    # Fail the build if scanner itself failed
-    if scanner_failed:
-        print("::error ::Advisory scanner failed - see results")
-        sys.exit(1)
-
-    # Check if there are any findings
-    if all_findings:
-        print(f"Found {len(all_findings)} vulnerability findings across ecosystems")
-        for f in all_findings:
-            eco = f.get("ecosystem", "unknown")
-            pkg = f.get("package", {}).get("name", "unknown")
-            version = f.get("package", {}).get("version", "unknown")
-            severity = f.get("severity", "unknown")
-            print(f"  [{eco}] {pkg} {version} - {severity}")
-        # Exit 1 to fail the build if findings exist
-        sys.exit(1)
-    else:
-        print("No vulnerability findings - all clear")
-        sys.exit(0)
+    print(f"::error ::{len(rows)} vulnerability finding(s)")
+    for row in rows:
+        print(f"  [{row['ecosystem']}] {row['package']} {row['version']} "
+              f"{row['id']} ({row['severity']}) in {row['source']}")
+        if row["summary"]:
+            print(f"      {row['summary']}")
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -41,48 +41,42 @@ jobs:
           sudo mv /tmp/osv-scanner /usr/local/bin/osv-scanner
           osv-scanner --version
 
-      - name: Scan Go dependencies
-        if: success()
-        run: osv-scanner --targets ./go.mod ./go.sum
-
-      - name: Scan npm dependencies
-        if: success()
+      - name: Scan every lockfile in the repository
+        id: osv
         run: |
-          if [ -f package-lock.json ]; then
-            osv-scanner --targets ./package-lock.json
-          else
-            echo "No package-lock.json found, skipping npm scan"
+          set -uo pipefail
+          # osv-scanner v2 takes `scan source`; v1's --targets flag no longer
+          # exists and the binary exits 127 printing usage, which is how this
+          # job failed before:
+          #   Incorrect Usage: flag provided but not defined: -targets
+          #
+          # -r walks the whole repository. That matters beyond the syntax fix:
+          # the previous per-ecosystem steps named only root-level lockfiles,
+          # so they never saw the nested go.mod, package-lock.json, Cargo.lock,
+          # pom.xml or requirements.txt files under adapters/, bindings/,
+          # examples/, integrations/, mutation/, server/ and testdata/ -- more
+          # than twenty lockfiles that went unscanned while the job reported
+          # success.
+          osv-scanner scan source -r . \
+            --format json \
+            --output-file /tmp/osv.json
+          rc=$?
+          echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+          # v2 exits 0 with no vulnerabilities and 1 when it finds some.
+          # Anything else is the scanner failing, which must not be reported
+          # as a clean scan or as a finding.
+          if [ "$rc" != "0" ] && [ "$rc" != "1" ]; then
+            echo "::error ::osv-scanner could not run (exit $rc). This is a scanner fault, not a finding."
+            exit "$rc"
           fi
-
-      - name: Scan Rust dependencies
-        if: success()
-        run: |
-          if [ -f Cargo.lock ]; then
-            osv-scanner --targets ./Cargo.lock
-          else
-            echo "No Cargo.lock found, skipping Rust scan"
+          if [ ! -f /tmp/osv.json ]; then
+            echo "::error ::osv-scanner wrote no report. Refusing to report a clean scan."
+            exit 1
           fi
-
-      - name: Scan Python dependencies
-        if: success()
-        run: |
-          if [ -f pyproject.toml ] || [ -f setup.py ]; then
-            osv-scanner --targets ./pyproject.toml ./setup.py
-          else
-            echo "No Python lockfile found, skipping Python scan"
-          fi
-
-      - name: Scan JVM dependencies
-        if: success()
-        run: |
-          if [ -f pom.xml ]; then
-            osv-scanner --targets ./pom.xml
-          else
-            echo "No pom.xml found, skipping JVM scan"
-          fi
+          exit 0
 
       - name: Report findings and fail on issues
-        run: python3 .github/scripts/advisory_scan_report.py
+        run: python3 .github/scripts/advisory_scan_report.py /tmp/osv.json
 
       - name: Upload advisory scan results
         if: always()
@@ -92,7 +86,10 @@ jobs:
           path: /tmp/advisory-scan-results.json
           retention-days: 30
 
-      - name: Fail build if scanner unavailable but lockfiles exist
-        if: failure() && always()
+      # This runs for any earlier failure, so it must not claim a cause it has
+      # not established. The scan step already distinguishes a scanner fault
+      # from a finding and says which; this only points at that output.
+      - name: Explain the failure
+        if: failure()
         run: |
-          echo "::error ::Advisory scanning failed - check if osv-scanner is installed and available"
+          echo "::error ::Advisory scanning failed. The scan step's own message says whether osv-scanner found vulnerabilities (exit 1) or could not run (any other exit)."

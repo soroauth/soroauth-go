@@ -322,20 +322,15 @@
       "requires": ["python3", "osv-scanner"],
       "os": ["linux"],
       "steps": {
-        "Scan Go dependencies": { "skip": "guarded by an if: on a lockfile existing, which the runner cannot evaluate; `osv-scanner scan source -L go.mod` is the local equivalent" },
-        "Scan npm dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L package-lock.json` is the local equivalent" },
-        "Scan Rust dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L Cargo.lock` is the local equivalent" },
-        "Scan Python dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L requirements.txt` is the local equivalent" },
-        "Scan JVM dependencies": { "skip": "guarded by an if: on a lockfile existing; `osv-scanner scan source -L pom.xml` is the local equivalent" },
-        "Fail build if scanner unavailable but lockfiles exist": { "skip": "reads the outcome of the guarded scan steps above, which did not run locally" }
+        "Explain the failure": { "skip": "only runs on an earlier failure, and writes to the Actions step summary" }
       }
     },
     "secret-scanning.yml/secret-scan": {
-      "requires": ["gitleaks"],
+      "requires": ["gitleaks", "python3"],
       "os": ["linux"],
       "steps": {
         "Upload SARIF results": { "skip": "SARIF upload is a GitHub code-scanning API call; the gitleaks run above already reports locally" },
-        "Report finding with commit and file": { "skip": "guarded by an if: on the scan step's outcome and writes to the Actions step summary" }
+        "Check for non-allowlisted secrets": { "skip": "guarded by an if: on whether gitleaks wrote a report, which the runner cannot evaluate" }
       }
     },
     "license-inventory.yml/license-inventory": { "skip": "builds a multi-ecosystem license inventory from go, npm, cargo, pip and maven in one runner image" },
