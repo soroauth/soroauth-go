@@ -10,10 +10,12 @@ import (
 
 // ExampleNewPolicySigner_allowed demonstrates constructing a policy signer with a
 // contract allowlist rule and successfully signing an authorized entry targeting
-// an allowed contract using values from a committed golden vector.
+// an allowed contract using a deterministic contract address.
 func ExampleNewPolicySigner_allowed() {
-	// Values loaded from vector / fixture in the repository
-	allowedContract := "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY67QHT57"
+	// A deterministic contract address, strkey-encoded from
+	// sha256("soroauth-policy-example-contract") the way the
+	// repository derives its other test addresses.
+	allowedContract := "CB5CXRHCOWFNKDGXGLISJH3TNFQK2BBZWTUJNJMLU3LZTSNJJZAEZNPY"
 	rule, err := NewContractAllowlistRule([]string{allowedContract})
 	if err != nil {
 		panic(err)
@@ -29,7 +31,8 @@ func ExampleNewPolicySigner_allowed() {
 	policySigner := NewPolicySigner(inner, []PolicyRule{rule})
 
 	var contractID xdr.ContractId
-	// Allowed contract address parsed from vector
+	// The same address, parsed so the invocation names the contract
+	// the rule allows.
 	addr, err := soroauth.ParseAddress(allowedContract)
 	if err != nil {
 		panic(err)
@@ -64,9 +67,9 @@ func ExampleNewPolicySigner_allowed() {
 
 // ExampleNewPolicySigner_refused demonstrates that when an entry violates a policy rule
 // (such as a contract allowlist), signing is refused and the refusal names the rule that failed,
-// using values from a committed golden vector.
+// using a deterministic contract address.
 func ExampleNewPolicySigner_refused() {
-	allowedContract := "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY67QHT57"
+	allowedContract := "CB5CXRHCOWFNKDGXGLISJH3TNFQK2BBZWTUJNJMLU3LZTSNJJZAEZNPY"
 	rule, err := NewContractAllowlistRule([]string{allowedContract})
 	if err != nil {
 		panic(err)
@@ -84,7 +87,7 @@ func ExampleNewPolicySigner_refused() {
 	// Unallowed contract address from golden vector fixtures/test vectors
 	refusedContract := "CB4W7XQ7JLZM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY67QHT5"
 	var contractID xdr.ContractId
-	addr, err := soroauth.ParseAddress("CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY67QHT57")
+	addr, err := soroauth.ParseAddress("CB5CXRHCOWFNKDGXGLISJH3TNFQK2BBZWTUJNJMLU3LZTSNJJZAEZNPY")
 	if err != nil {
 		panic(err)
 	}

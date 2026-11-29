@@ -115,7 +115,7 @@ func TestMakefilePhonyTargetsHaveHelpLines(t *testing.T) {
 // TestAuthorizedFunctionTypesDocumented enforces that doc.go and docs/glossary.md
 // mention all three authorized function types derived from the SDK's xdr package.
 func TestAuthorizedFunctionTypesDocumented(t *testing.T) {
-	for _, path := range []string{"../../doc.go", "../glossary.md"} {
+	for _, path := range []string{"../../doc.go", "../../docs/glossary.md"} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("reading %s: %v", path, err)
