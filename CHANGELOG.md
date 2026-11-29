@@ -45,6 +45,8 @@ this project adheres to
   payload binding on receipt, and what the air gap does not protect against.
   (#646)
 
+- Add runnable Go documentation examples across signers, policy, and threshold
+  signing. (#652, #653, #655, #654, PR #703)
 - Add `adapters/pkcs11`, a signer for HSMs and smartcards over a PKCS#11
   binding. The user PIN is supplied by a `PINFunc` callback invoked per
   signature and is never stored on the signer or included in any error, and the
@@ -180,6 +182,11 @@ this project adheres to
   root `go.mod`, ships `cmd/trace-transfer` for testnet with a real captured
   trace in its README, and asserts that no span carries a secret, an entry or a
   signature. (#422)
+
+- Add Go doc examples for signer chain fallback/quorum, threshold signer, policy
+  package, and document authorized function types. (#652, #653, #654, #655,
+  #703)
+
 - test: assert every golden vector declares the current schema version (#668)
 - chore: issue template for a platform-specific binding failure (#666)
 - chore: a make target for the mutation suite (#665)
