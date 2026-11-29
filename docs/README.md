@@ -22,40 +22,44 @@ navigation.
 
 ## Guides
 
-| Document                                                        | Answers                                                                                                            |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| [labels](labels.md)                                             | What each complexity and area label means, who applies it, and who has the final say on complexity.                |
-| [signers](signers.md)                                           | Which signer to use for a given threat model, and what evidence backs each one.                                    |
-| [adding-a-signer](adding-a-signer.md)                           | How to add a signer adapter, run the conformance suite, and document its custody model.                            |
-| [signing-flow](signing-flow.md)                                 | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.               |
-| [passkeys](passkeys.md)                                         | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                     |
-| [migrating](migrating.md)                                       | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                |
-| [soroauth-vs-explain](soroauth-vs-explain.md)                   | Where soroauth-go ends, where soroauth-explain begins, and how one entry flows through both.                       |
-| [multi-party-signing](multi-party-signing.md)                   | How three parties sign one delegate tree in sequence, and why the expiration cannot change once anyone has signed. |
-| [verification-limits](verification-limits.md)                   | What `soroauth verify` can and cannot establish offline.                                                           |
-| [verification-service](verification-service.md)                 | How to run the HTTP verification service, and what it will and will not do.                                        |
-| [verification-service-runbook](verification-service-runbook.md) | How to configure, monitor, drain, and troubleshoot the verification service.                                       |
-| [sdk-support](sdk-support.md)                                   | Which `go-stellar-sdk` versions are supported and how the pin moves.                                               |
-| [compatibility](compatibility.md)                               | Which Go, CLI, JSON, vector, wire, and SDK surfaces are compatibility promises.                                    |
-| [browser](browser.md)                                           | How to use soroauth from a browser page: installing and loading the wasm module, and the passkey flow.             |
-| [fixture-quickstart](fixture-quickstart.md)                     | How to run the e2e fixture contracts against a local Stellar quickstart container.                                 |
-| [reproducibility](reproducibility.md)                           | How to reproduce the released CLI binaries byte-for-byte from a tagged source checkout.                            |
+| Document                                                          | Answers                                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [labels](labels.md)                                               | What each complexity and area label means, who applies it, and who has the final say on complexity.                |
+| [signers](signers.md)                                             | Which signer to use for a given threat model, and what evidence backs each one.                                    |
+| [adding-a-signer](adding-a-signer.md)                             | How to add a signer adapter, run the conformance suite, and document its custody model.                            |
+| [signing-flow](signing-flow.md)                                   | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.               |
+| [passkeys](passkeys.md)                                           | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                     |
+| [migrating](migrating.md)                                         | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                |
+| [soroauth-vs-explain](soroauth-vs-explain.md)                     | Where soroauth-go ends, where soroauth-explain begins, and how one entry flows through both.                       |
+| [multi-party-signing](multi-party-signing.md)                     | How three parties sign one delegate tree in sequence, and why the expiration cannot change once anyone has signed. |
+| [verification-limits](verification-limits.md)                     | What `soroauth verify` can and cannot establish offline.                                                           |
+| [verification-service](verification-service.md)                   | How to run the HTTP verification service, and what it will and will not do.                                        |
+| [verification-service-capacity](verification-service-capacity.md) | Measurements and sizing guidance for the HTTP verification service.                                                |
+| [verification-service-runbook](verification-service-runbook.md)   | How to configure, monitor, drain, and troubleshoot the verification service.                                       |
+| [sdk-support](sdk-support.md)                                     | Which `go-stellar-sdk` versions are supported and how the pin moves.                                               |
+| [compatibility](compatibility.md)                                 | Which Go, CLI, JSON, vector, wire, and SDK surfaces are compatibility promises.                                    |
+| [browser](browser.md)                                             | How to use soroauth from a browser page: installing and loading the wasm module, and the passkey flow.             |
+| [fixture-quickstart](fixture-quickstart.md)                       | How to run the e2e fixture contracts against a local Stellar quickstart container.                                 |
+| [reproducibility](reproducibility.md)                             | How to reproduce the released CLI binaries byte-for-byte from a tagged source checkout.                            |
+| [air-gapped-signing](air-gapped-signing.md)                       | How to sign on a machine with no network, and how to check the payload binding on receipt.                         |
 
 ## Reference
 
-| Document                                              | Answers                                                                                                   |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [analyzer-heuristics](analyzer-heuristics.md)         | What each risk-analyzer heuristic catches and what it misses.                                             |
-| [canonical-json](canonical-json.md)                   | The versioned JSON representation of an authorization entry, and what the decoder refuses.                |
-| [root-package-assessment](root-package-assessment.md) | Why the root package is not split into subpackages, with the dependency graph that settles it.            |
-| [glossary](glossary.md)                               | What credential arm, preimage, payload, nonce and delegate ordering mean, with the CAP that defines each. |
-| [security-analysis](security-analysis.md)             | How CodeQL and dependency review run in CI, and how static-analysis findings are triaged.                 |
-| [FIXTURES](FIXTURES.md)                               | What each e2e fixture contract exercises, and why none is a product.                                      |
-| [ISSUE_BACKLOG](ISSUE_BACKLOG.md)                     | The written-up work that is not done yet; `WAVE9_BACKLOG.json` is the newer Wave's source of truth.       |
-| [WAVE10_BACKLOG](WAVE10_BACKLOG.md)                   | The Wave 10 issue backlog and acceptance criteria.                                                        |
-| [WAVE11_BACKLOG](WAVE11_BACKLOG.md)                   | The Wave 11 issue backlog and acceptance criteria.                                                        |
-| [diagrams](diagrams/README.md)                        | The rendered signing-flow and delegate-tree diagrams, and their committed sources.                        |
-| [UPSTREAM_PROPOSAL](../UPSTREAM_PROPOSAL.md)          | The proposal to add a minimal auth-entry signing helper to `go-stellar-sdk` itself.                       |
+| Document                                              | Answers                                                                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| [analyzer-heuristics](analyzer-heuristics.md)         | What each risk-analyzer heuristic catches and what it misses.                                                      |
+| [canonical-json](canonical-json.md)                   | The versioned JSON representation of an authorization entry, and what the decoder refuses.                         |
+| [host-rules](host-rules.md)                           | Every rule the Soroban host enforces on an entry, with its source, and the delegate tree depth and breadth limits. |
+| [root-package-assessment](root-package-assessment.md) | Why the root package is not split into subpackages, with the dependency graph that settles it.                     |
+| [glossary](glossary.md)                               | What credential arm, preimage, payload, nonce and delegate ordering mean, with the CAP that defines each.          |
+| [security-analysis](security-analysis.md)             | How CodeQL and dependency review run in CI, and how static-analysis findings are triaged.                          |
+| [muxed-addresses](muxed-addresses.md)                 | Audit of muxed account handling across every address-handling site in the library.                                 |
+| [FIXTURES](FIXTURES.md)                               | What each e2e fixture contract exercises, and why none is a product.                                               |
+| [ISSUE_BACKLOG](ISSUE_BACKLOG.md)                     | The written-up work that is not done yet; `WAVE9_BACKLOG.json` is the newer Wave's source of truth.                |
+| [WAVE10_BACKLOG](WAVE10_BACKLOG.md)                   | The Wave 10 issue backlog and acceptance criteria.                                                                 |
+| [WAVE11_BACKLOG](WAVE11_BACKLOG.md)                   | The Wave 11 issue backlog and acceptance criteria.                                                                 |
+| [diagrams](diagrams/README.md)                        | The rendered signing-flow and delegate-tree diagrams, and their committed sources.                                 |
+| [UPSTREAM_PROPOSAL](../UPSTREAM_PROPOSAL.md)          | The proposal to add a minimal auth-entry signing helper to `go-stellar-sdk` itself.                                |
 
 ## Testing and evidence
 

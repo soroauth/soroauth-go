@@ -135,15 +135,11 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) er
 // and diff — are dispatched with it; the remaining subcommands are dispatched
 // exactly as run would dispatch them.
 //
-// Plugins: after built-in subcommands are checked, we look for an executable
-// named "soroauth-<command>" on PATH. If found, we exec it with the remaining
-// arguments, replacing this process. Built-in subcommands always take priority
-// over plugins; a plugin name that matches a built-in is silently ignored so
-// Built-in subcommands always take priority over plugins; a plugin name that
-// matches a built-in is silently ignored so that a caller cannot shadow a
-// built-in by publishing a plugin with the same name. No secret is passed to a
-// plugin except through the documented environment-variable mechanism (the
-// plugin inherits the same sanitized environment as the exec signer).
+// Plugins (#638): a command that is not a built-in may be served by an
+// executable named "soroauth-<command>" found on PATH, run with the remaining
+// arguments. Every built-in is dispatched first, so a plugin can never shadow
+// one, and the plugin receives the sanitized environment sanitizeHelperEnv
+// builds rather than this process's environment, so no secret reaches it.
 func runWithStdin(args []string, stdout, stderr io.Writer, getenv func(string) string, stdin io.Reader) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
@@ -167,32 +163,39 @@ func runWithStdin(args []string, stdout, stderr io.Writer, getenv func(string) s
 		return err
 	}
 
-	// Plugin discovery: look for "soroauth-<command>" on PATH.
-	// Built-ins win by construction because we only reach this point when
-	// the command is not a built-in, so there is no shadowing risk here.
-	pluginName := "soroauth-" + args[0]
-	if pluginPath, err := exec.LookPath(pluginName); err == nil {
-		remaining := args[1:]
-		cmd := exec.Command(pluginPath, remaining...)
-		cmd.Stdout = stdout
-		cmd.Stderr = stderr
-		cmd.Stdin = stdin
-		if err := cmd.Run(); err != nil {
-			return err
-		}
-		return nil
-	}
-
 	switch args[0] {
 	case "--version", "-version":
 		return runVersion(stdout)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return nil
-	default:
-		fmt.Fprint(stderr, usage)
-		return newErrorf(ExitUsageError, "unknown command %q", args[0])
 	}
+
+	// Plugin discovery (#638): an unknown command may be served by an
+	// executable named "soroauth-<command>" on PATH.
+	//
+	// This runs after every built-in has been dispatched, including the
+	// cliSubcommands table above and the help and version names handled just
+	// above, so no plugin can shadow a built-in. That ordering is the whole
+	// guard: a tool that signs transactions must never let a file dropped on
+	// PATH stand in for "sign", or for "help" while a reader is checking what
+	// "sign" does.
+	//
+	// The plugin is given the same sanitized environment as an external
+	// signer helper, not this process's environment. A plugin is an arbitrary
+	// executable found by name on PATH, so handing it the full environment
+	// would hand it whatever variable --secret-env names.
+	if pluginPath, err := exec.LookPath("soroauth-" + args[0]); err == nil {
+		cmd := exec.Command(pluginPath, args[1:]...)
+		cmd.Stdout = stdout
+		cmd.Stderr = stderr
+		cmd.Stdin = stdin
+		cmd.Env = sanitizeHelperEnv(getenv)
+		return cmd.Run()
+	}
+
+	fmt.Fprint(stderr, usage)
+	return newErrorf(ExitUsageError, "unknown command %q", args[0])
 }
 
 // hasHelpFlag reports whether the command was asked for help, in which case

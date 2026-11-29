@@ -67,10 +67,34 @@
 //	ArmAddressV2            = "address_v2"
 //	ArmAddressWithDelegates = "address_with_delegates"
 //
+// Authorized function types (stable — AuthorizedFunctionTypeFromXDR returns these)
+//
+//	FunctionTypeContractFn            = "contract_fn"
+//	FunctionTypeCreateContractHostFn  = "create_contract_host_fn"
+//	FunctionTypeCreateContractV2HostFn = "create_contract_v2_host_fn"
+//
+// Library version (stable — matches the release git tag)
+//
+//	Version = "v0.1.0"
+//
 // Decode limits (numeric constants, stable)
 //
 //	MaxDecodeDepth       = 64
 //	MaxDecodeInputBytes  = 1 << 20 (1 MiB decoded)
+//
+// Host limits (numeric constants, stable — see docs/host-rules.md)
+//
+//	HostDepthLimit       = 100 (the host's DEFAULT_HOST_DEPTH_LIMIT)
+//	MaxDelegateDepth     = 54  (the deepest fully signed delegate tree MaxDecodeDepth admits)
+//
+// Host rule identifiers (stable — HostRuleError.Rule and HostRules report these)
+//
+//	RuleDelegateOrder, RuleDelegateUnique, RuleDelegateDepth, RuleValueDepth,
+//	RuleMapKeyOrder, RuleValueForm, RuleSymbolForm, RuleAddressType,
+//	RuleAccountSignature, RuleCreateContractAuth (checked offline by ValidateEntry)
+//	RuleNonceUnused, RuleExpirationReached, RuleExpirationTooLate,
+//	RuleAccountWeight, RuleDelegateUse, RuleCallDepth, RuleResourceLimits
+//	(listed by HostRules, not checkable offline)
 //
 // Signature shapes (stable — DescribeSignature returns these)
 //
@@ -124,6 +148,8 @@
 //	ErrChainExhausted
 //	ErrQuorumNotMet
 //	ErrQuorumDisagreement
+//	ErrHostRuleViolation
+//	ErrDelegateDepthLimit
 //
 // Chain outcomes (stable — signer chain audit records use these)
 //

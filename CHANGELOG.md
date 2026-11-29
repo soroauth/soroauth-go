@@ -8,7 +8,166 @@ this project adheres to
 
 ## [Unreleased]
 
+- docs: record the pre-merge supply-chain audit in CONTRIBUTING (#658)
+- docs: document the credential arm constants (#656)
+- docs: document the ci-local manifest's classification vocabulary (#660)
+
+- docs: record pre-merge supply-chain audit, document credential arm constants,
+  and explain ci-local manifest classification vocabulary (#658, #656, #660, PR
+  #700)
+
+- Fix #658: docs: record the pre-merge supply-chain audit in CONTRIBUTING
+- Fix #656: docs: document the credential arm constants
+- Fix #660: docs: document the ci-local manifest's classification vocabulary
+
+- Fix #658: docs: record the pre-merge supply-chain audit in CONTRIBUTING
+- Fix #656: docs: document the credential arm constants
+- Fix #660: docs: document the ci-local manifest's classification vocabulary
+
 ### Added
+
+- Serve an unknown `soroauth` subcommand from an executable named
+  `soroauth-<command>` on `PATH`, run with the remaining arguments. Every
+  built-in is dispatched first, including `help` and the version flags, so no
+  file placed on `PATH` can shadow one. The plugin is given the sanitized
+  environment `sanitizeHelperEnv` builds for an external signer helper rather
+  than this process's environment, so the variable `--secret-env` names never
+  reaches it. (#638)
+- Set artifact retention explicitly, 7 days for a pull-request build and 30 for
+  a `main` build. A pull-request artifact is built from untrusted fork code, so
+  it is kept for the shortest useful window, while a `main` artifact is kept
+  long enough to bisect a regression against. (#639)
+- Document the air-gapped signing procedure in `docs/air-gapped-signing.md`: the
+  threat model, the offline and online steps, how to record and re-check the
+  payload binding on receipt, and what the air gap does not protect against.
+  (#646)
+
+- Add `adapters/pkcs11`, a signer for HSMs and smartcards over a PKCS#11
+  binding. The user PIN is supplied by a `PINFunc` callback invoked per
+  signature and is never stored on the signer or included in any error, and the
+  adapter logs nothing. (#325)
+- Ship the cross-language conformance suite: one committed case list at
+  `testdata/conformance/cases.json`, a format spec in
+  `testdata/conformance/README.md`, a Go oracle under `conformance/`, and
+  reference thin runners for Python (`bindings/python/conformance/run.py`) and
+  Node (`bindings/node/conformance/run.mjs`). A Go test asserts the oracle's
+  output matches the committed golden vectors and that every error case is
+  rejected with an acceptable kind. (#545)
+
+- Guarantee no Go panic crosses an FFI boundary: every `//export` in
+  `bindings/c/soroauth.go` now defers a recover that converts a panic into the
+  ABI's error envelope (a new `PANIC` kind), writes the Go stack to stderr
+  instead of the caller's return value, and strips embedded newlines. An
+  enumeration test fails if a new `//export` is added without the guard or
+  without the named return value the guard needs to write through. (#546)
+
+- Make the HTTP verification service's authentication pluggable and
+  per-operation: a new `Authenticator` interface, a shipped bearer-token scheme
+  that accepts the legacy single-token form plus a richer `id:token:ops;...`
+  form, and per-operation authorization that lets a caller be allowed to verify
+  but not to run risk analysis. Tests cover a missing credential (401), a wrong
+  credential (401), and an authenticated-but-unauthorized call (403), each
+  asserting the rejected body carries no information about the submitted entry.
+  (#548)
+
+- Runnable Go examples show how to compare canonical JSON, distinguish entries
+  by signature, mutate a cloned entry, and reserve a nonce before signing.
+  (#649, #650, #651, PR #702)
+- Add a verification-service capacity guide with measured request costs by entry
+  shape and a repeatable benchmark. (#648)
+- Add identifiable abort to FROST threshold signing: a failed round returns a
+  `*ContributionError` naming the participant whose contribution was invalid,
+  with `AbortEvidence` that `VerifyAbortEvidence` re-checks using only public
+  group data. Missing contributions and timeouts are reported separately as
+  `*UnavailableError` and are never accusations; a cancelled context returns its
+  error unchanged. `AddCommitment` and `AddSignatureShare` now take the
+  transport-authenticated sender ID, so a participant cannot frame another by
+  labeling a crafted contribution with the victim's identifier. This is a
+  breaking signature change for direct callers. (#571)
+- Add typed constants for the three authorized function types, with
+  round-tripping to and from the SDK's enum, so callers can branch on a function
+  type without reaching into the generated XDR names. An unrecognised value
+  returns the existing unsupported-function-type error rather than a zero value.
+  (#674)
+
+- Add `IsFullySigned`, which reports whether every node of an entry that needs a
+  signature has one, at every delegate depth. A source-account entry is reported
+  as not requiring a signature rather than as unsigned, and an empty `ScvVec`
+  counts as unsigned, matching `Inspect`. (#675)
+
+- The verification service's health response now reports the library version and
+  build commit, so an operator can tell what is actually running rather than
+  inferring it from the deployed image tag. (#677)
+- Add `CheckBatchNonces`, which refuses a batch where one address reuses a
+  nonce. `AuthorizeAll` runs it before any signer is called, so a hardware
+  wallet is never asked to approve a batch the host would reject on chain.
+  (#312)
+
+- Add offline account-policy evaluation: `EvaluateAccountPolicy` reports a
+  `PolicyEvalResult` with `PolicyViolation` entries for an entry against an
+  `AccountPolicy`, with `RequiredSigner` as a built-in policy. (#314)
+
+- Add the `VersionedSigner` interface, which reports the key version behind each
+  signature so a mid-batch key rotation is detected and refused rather than
+  producing a batch signed by two different keys. `Address` is unchanged by
+  rotation: it identifies the account, not the key material. (#328)
+
+- Cover authorization entries spread across a multi-operation transaction in the
+  envelope tests. (#311)
+
+- Publish `@soroauth/node` from a version tag with a prebuilt bindings pair for
+  `linux-x64`, `linux-arm64`, `darwin-x64` and `darwin-arm64`, so `npm install`
+  no longer needs a Go toolchain. Publishing is tag-gated and carries npm
+  provenance, and the tarball is refused unless every platform pair is present
+  and each binary matches the architecture its directory names. Installing on a
+  platform without a prebuild still falls back to the source build, and CI
+  exercises that fallback as well as the prebuild path.
+- `HostRules` enumerates every rule the Soroban host enforces on an
+  authorization entry, each with its `rs-soroban-env` source citation, and marks
+  the rules that cannot be checked offline with the reason instead of omitting
+  them. `ValidateEntry` checks every offline rule in one place — delegate order
+  and uniqueness, delegate depth, value depth, map key order in the host's value
+  order (not XDR byte order), value and symbol form, address types, the classic
+  multisig vector, and create-contract authorization — and reports a violation
+  as a `*HostRuleError` that matches the new `ErrHostRuleViolation`.
+  `AuthorizeEntry` and `StreamingSign` run it before any signer is called and
+  again on the signed result. [docs/host-rules.md](docs/host-rules.md) is the
+  documented copy, and a test fails if it and the code disagree. (#623)
+- The delegate tree depth limit is established from the host source and
+  enforced: the host reads a delegate at depth k only when k + 1 +
+  depth(signature) <= 100 (98 levels with Void signatures, 96 with ed25519), and
+  soroauth applies one policy, `MaxDelegateDepth = 54`, the deepest fully signed
+  tree its own bounded decoder can read back. `WithDelegates`, `ValidateEntry`,
+  `AuthorizeEntry` and `StreamingSign` refuse a deeper tree with the new
+  `ErrDelegateDepthLimit` before signing. The host has no breadth limit; the
+  per-delegate resource cost is measured and documented instead.
+  `testdata/host-probe` (`make host-probe`) measures every boundary against the
+  real soroban-env-host 30.0.1, and e2e scenarios S, S-host and S-over confirm
+  them on testnet. (#622)
+
+- Add five AST-based repository invariant linters (`NoPanic`, `NoLogging`,
+  `NoMathRand`, `NoFloats`, `NoMutation`) in `internal/invariants`, each with
+  violating and compliant test fixtures and an exemption directive
+  (`// invariant-allow: <rule> <reason>`). A root-level test runs all analyzers
+  across the full repo tree. (#627)
+
+- Load custom risk rules from JSON or YAML configuration via `LoadRiskRules`,
+  evaluated alongside built-in heuristics. Four rule types are supported:
+  `contract_allowlist`, `function_allowlist`, `max_amount` and
+  `forbidden_sac_admin`. Malformed rules fail at load time naming the offending
+  rule, and configured rules cannot suppress built-in findings. (#626)
+
+- Add `VerifyInvocationTree` to compare the library's invocation tree against
+  the host's reported tree structurally. A divergence reports the exact path
+  where the trees differ. Comparison covers function type, contract address,
+  function name, arguments and sub-invocations recursively at arbitrary depth.
+  (#625)
+
+- Audit every address-handling site for muxed account behaviour. Muxed addresses
+  in invocation arguments are now reported in full (`M…` strkey) via
+  `FormatArgumentAddress` and `FormatScVal`, never truncated to the underlying
+  account. The canonical JSON encoder/decoder round-trips the `muxed_account`
+  type, and credentials still refuse muxed addresses unchanged. (#624)
 
 - `examples/opentelemetry` traces the whole `rpcflow.SignAndSubmit` flow as one
   OpenTelemetry trace: record pass, signing, enforcing pass, submission and
@@ -24,17 +183,29 @@ this project adheres to
   distinct clients get distinct quotas, and a new limit-rejection metric splits
   sheds by rate, concurrency and body. (#549)
 
+- Add `adapters/trezor`, a Trezor hardware-wallet signer behind a `Transport`
+  interface so the device protocol can be driven or faked without the library
+  depending on a USB stack. (#326)
+- Add mutual TLS and optional certificate pinning for the gRPC service:
+  `integrations/grpc/tls.go` builds `grpc.credentials.TransportCredentials` that
+  require and verify client certificates at the handshake, so an unverified
+  client is refused before any method runs. Pinning is optional and expressed as
+  the hex SHA-256 of the peer's SPKI. Tests cover an untrusted client, an
+  expired certificate, a pin mismatch, and the happy path; test certificates are
+  generated at test time and never committed. (#554)
+
 - Run the OpenAPI conformance check on pull requests when its inputs change, and
   prove the check rejects an extra field, a renamed field, an undeclared status
   and the wrong body shape rather than only passing on a correct response.
   (#552)
 
-- Add an offline browser signing page whose assets are all local: it derives the
-  payload in the WASM core, signs with a passkey, verifies the assertion
-  locally, builds the signature ScVal with a new wasm binding, and makes no
-  request after load. A Playwright test aborts and records every request after
-  load so a CDN import or font fetch fails the run. (#557)
+- Add batched user presence for hardware and passkey signers:
+  `WithPresenceBatcher` and the `PresenceBatcher` interface let one
+  user-presence confirmation cover a batch of entries, instead of prompting per
+  entry. (#327)
 
+- Add a golden vector covering every `ScVal` argument type at its boundary
+  values, generated by the pinned JS SDK. (#310)
 - Add a Helm chart and plain Kubernetes manifests for the verification service.
   The chart runs the server from the published image, uses `/healthz` for all
   probes, separates metrics onto their own Service, and refuses to render
@@ -149,6 +320,15 @@ this project adheres to
 
 ### Fixed
 
+- `Clone` decodes the binary XDR produced by its encoder so it can return an
+  independent copy of the original authorization entry. (#650)
+
+- The `delegates_chain_depth_57` golden vector claimed to be the deepest
+  delegate nesting the library accepts end to end, but soroauth signed that
+  chain and then refused to decode its own output: signing the leaf adds three
+  levels of XDR nesting. The vector is regenerated at depth 54
+  (`delegates_chain_depth_54`), the deepest signed chain that decodes, and a
+  test decodes its signed entry. No emitted bytes change. (#622)
 - Document the intermittent macOS crash in the Node binding under `node:test` in
   `bindings/node/README.md`: Go's cgo entry reuses the g0 stack bounds recorded
   on an earlier entry, so being re-entered on another thread trips
@@ -226,6 +406,15 @@ this project adheres to
 
 ### Changed
 
+- `AuthorizeEntry` and `StreamingSign` now refuse, with `ErrHostRuleViolation`,
+  an entry or a signature the host would refuse for its ordering or canonical
+  form — including a signature on a classic `G…` node that is not the account
+  signature vector, which the host cannot accept. `WithDelegates` refuses a tree
+  deeper than `MaxDelegateDepth` (54) rather than 64; that refusal still matches
+  `ErrDecodeLimit`. `ValidateDelegateOrder` errors are now `*HostRuleError`s
+  with unchanged messages. The CLI reports the new sentinels as
+  `delegate_depth_limit` and `host_rule_violation` and exits with the
+  signing-refusal code. (#622, #623)
 - `soroauth explain-error` now exits 1 when the entry decodes but cannot be
   inspected (for example, a muxed credential address), in text mode as well as
   with `--json`. Text mode used to print the error and exit 0, and the `--json`
@@ -250,8 +439,12 @@ this project adheres to
   defaults. (#388)
 
 - **The minimum Go version is now 1.26.3** (was 1.25.0). `go.mod`, every
-  `adapters/*/go.mod`, the README and CONTRIBUTING name the same version, and
-  the `toolchain` line is restored so builds resolve one compiler.
+  `adapters/*/go.mod`, the README and CONTRIBUTING name the same version, and no
+  `toolchain` line is present. `go mod tidy` removes a `toolchain` line that
+  equals the `go` directive and keeps one that names a higher version, so with
+  both at 1.26.3 the `go` directive alone selects the compiler. An earlier entry
+  here claimed the line was "restored"; it was not, and could not be while the
+  two versions match. (#517)
 
   The move was forced, not chosen: `github.com/prometheus/client_golang` v1.25.0
   declares `go 1.26.0`, and a module cannot require less than its dependencies.
@@ -524,6 +717,51 @@ this project adheres to
   than only on who signed. Test fixture code, not a product: no policies beyond
   the one limit, no upgradability, not for mainnet. Two e2e scenarios drive it
   against a live host, one within the limit and one over it. (#72)
+
+### Fixed
+
+- **`scripts/gen-formula.sh` lost its executable bit**, which broke
+  `ci / packaging`'s homebrew jobs on both runners with exit 126 and would have
+  broken the next release. #480 changed the file's mode from `100755` to
+  `100644` with no change to its contents — the blob hash is identical either
+  side — and the two callers that run it directly,
+  `.github/workflows/ci-packaging.yml` and `.github/workflows/release.yml`, then
+  failed with `scripts/gen-formula.sh: Permission denied`. The bit is restored.
+  (`.github/scripts/record-tool-versions.sh` is also mode `100644`, but every
+  one of its call sites invokes it as `bash <script>`, so its mode does not
+  matter.) (#480)
+
+- The daily **CI cost report** never produced a report. The step read
+  `${GITHUB_TOKEN}` under `set -u`, which is unset by default, so it failed on
+  its first line every run; it also read the REST response
+  `{total_count, workflow_runs: [...]}` as an array, so `jq length` returned 2
+  (the key count) and the loop read a number and an array as if they were runs,
+  and it summed a `duration_in_seconds` field that endpoint does not return. It
+  now passes `github.token` as `GH_TOKEN`, lists runs with `gh run list --json`,
+  and derives each run's wall-clock minutes from `startedAt`/`updatedAt`. The
+  summary says plainly that this is elapsed time, not billed runner minutes. Its
+  artifact step also uploaded `.github/workflows/cost-report.yml` — the workflow
+  file, not any report — and was the one action in the repository pinned to a
+  mutable tag rather than a commit SHA. It now uploads `report.tsv` and is
+  pinned like the rest. (#508)
+
+- The **reproducible** workflow's "record tool versions" step ran
+  `.github/scripts/record-tool-versions.sh` from a checkout of the _released
+  tag_, where that script does not exist, so it exited 127 on every release
+  there is. The step is now guarded and records the versions inline when the
+  script is absent. (#475)
+
+- The **Nix flake check** failed every exec-signer test with exit 127. The
+  helper script those tests write pipes its input through `cat`, and the build
+  sandbox carries no coreutils on `PATH`. `coreutils` is now in
+  `nativeCheckInputs` and on the check's `PATH`. This is a different failure
+  from the shebang one fixed in #494, and was only reachable once that was out
+  of the way. (#494, #517)
+
+- `adapters/awskms`, `adapters/gcpkms` and `adapters/walletsdk` were untidy, and
+  four entries in `testdata/coverage/floors.json` named floors that CI never
+  met. Both are now consistent with what the tree actually builds and measures.
+  (#517)
 
 ### Added
 
@@ -1218,3 +1456,7 @@ First release. Unaudited.
   `Signed` flags before submitting.
 
 [0.1.0]: https://github.com/soroauth/soroauth-go/releases/tag/v0.1.0
+
+- Fix #658, #656 and #660: docs: record the pre-merge supply-chain audit in
+  CONTRIBUTING, document credential arm constants, and explain ci-local manifest
+  classification vocabulary.
