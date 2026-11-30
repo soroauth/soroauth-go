@@ -32,6 +32,15 @@ this project adheres to
 
 ### Added
 
+- Classify this branch's three new workflows in the pull-request runtime budget
+  registry, and give every supply-chain finding a SARIF location. GitHub code
+  scanning rejects an entire SARIF run when any one result has no location
+  (`locationFromSarifResult: expected at least one location`), and three
+  findings named no file -- the dependency-change warning and, more seriously,
+  the known-malicious-package and campaign-indicator blocks. Each now leads with
+  the file it concerns, and the writer reports anything still unlocated against
+  the scanner itself rather than emitting a run the upload will refuse. (#709,
+  #713)
 - Give the advisory scan a written policy, `.github/advisory-policy.json`, and
   apply it in `advisory_scan_report.py`. A finding fails the build only when it
   comes from a lockfile whose contents reach a consumer of this library and its

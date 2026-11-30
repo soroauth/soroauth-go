@@ -647,9 +647,6 @@
     "branch-protection-drift.yml/drift-detection": {
       "requires": [],
       "steps": {
-        "Install GitHub CLI": {
-          "skip": "downloads and installs gh from a remote apt repository"
-        },
         "Read live branch protection from GitHub API": {
           "skip": "reads the repository's live settings through the API with the run's token"
         },
