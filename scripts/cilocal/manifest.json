@@ -682,6 +682,11 @@
           "skip": "reads the report the skipped scan would have written"
         }
       }
+    },
+    "ci-adapters.yml/azurekv": {
+      "requires": [
+        "go"
+      ]
     }
   }
 }
