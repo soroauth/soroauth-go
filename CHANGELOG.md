@@ -32,6 +32,25 @@ this project adheres to
 
 ### Added
 
+- Give the advisory scan a written policy, `.github/advisory-policy.json`, and
+  apply it in `advisory_scan_report.py`. A finding fails the build only when it
+  comes from a lockfile whose contents reach a consumer of this library and its
+  advisory is not acknowledged there with a reason and the command that
+  establishes it. Previously any advisory in any of the 22 lockfiles in the
+  repository failed the job, including the e2e Rust test contract's `Cargo.lock`
+  and Node dev dependencies, so the job could never pass and therefore gated
+  nothing. A missing or malformed policy is an error, not a clean scan. (#709)
+- Bump `github.com/klauspost/compress` to 1.20.2 for GO-2026-6865, a panic on
+  two-block frames. The advisory names `compress/fse` and `compress/huff0`, and
+  `go list -deps` puts both in this module's build graph, reached through
+  `go-stellar-sdk/xdr` -> `compress/zstd` -> `huff0` -- the path that decodes
+  untrusted XDR. Also bump `golang.org/x/crypto` to 0.56.0, which clears
+  GO-2026-6354 and GO-2026-6355; those name `x/crypto/ssh`, which is not in the
+  graph, so the bump removes noise rather than exposure. (#709)
+- Set `GOTOOLCHAIN: auto` on the advisory scan step. `setup-go` exports
+  `GOTOOLCHAIN=local`, which made osv-scanner's call analysis fail on five
+  modules, so reachability was unavailable and every advisory was reported as
+  though the vulnerable code were called. (#709)
 - Add `timeout-minutes` bounds to CI workflow jobs and enforce workflow timeouts
   in `scripts/cilocal` tests. (#663, PR #706)
 - Give every job in every workflow a job-level `timeout-minutes`, and enforce it

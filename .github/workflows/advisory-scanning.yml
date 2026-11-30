@@ -44,6 +44,19 @@ jobs:
 
       - name: Scan every lockfile in the repository
         id: osv
+        env:
+          # setup-go exports GOTOOLCHAIN=local through GITHUB_ENV, which makes
+          # osv-scanner's call analysis fail on any module declaring a newer Go
+          # than the one setup-go installed. mutation/go.mod declares go 1.27.1
+          # against the installed 1.26.3, and the scan log showed:
+          #   Failed to run code analysis (govulncheck) on 'mutation/go.mod':
+          #     go.mod requires go >= 1.27.1 (running go 1.26.3; GOTOOLCHAIN=local)
+          # This has to be set on this step rather than on the setup-go step,
+          # because the value comes from GITHUB_ENV and only a later step's own
+          # env overrides it. Reachability information is the whole point of
+          # running the analysis; without it every advisory is reported as if
+          # the vulnerable code were called.
+          GOTOOLCHAIN: auto
         run: |
           set -uo pipefail
           # GitHub runs a `run:` block as `bash -e <script>`, and `set -uo

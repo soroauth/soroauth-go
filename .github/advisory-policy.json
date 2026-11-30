@@ -1,0 +1,28 @@
+{
+  "note": "Policy for the `security / advisory scan` job. The scan walks every lockfile in the repository; this file decides which findings fail the build. Without it the job fails on any advisory anywhere in the tree -- including the e2e Rust test contract's Cargo.lock and Node dev dependencies -- which means it can never pass and so gates nothing. Two rules, both fail-closed by default.",
+
+  "rule_1_gating_sources": {
+    "note": "A finding fails the build only when it comes from one of these lockfiles. These are the ones whose contents reach a consumer of this library. A finding in any other lockfile is printed in the job summary and does not fail: those are test fixtures, examples and dev tooling, which are worth knowing about but do not ship. Adding a lockfile here is always safe; removing one needs a reason in the commit body.",
+    "sources": [
+      "go.mod",
+      "bindings/node/package-lock.json",
+      "bindings/rust/Cargo.lock",
+      "bindings/jvm/pom.xml",
+      "wasm/ts/package-lock.json"
+    ]
+  },
+
+  "rule_2_acknowledged": {
+    "note": "An advisory in a gating source still fails the build unless it is listed here with a reason and the command that establishes it. An entry is a statement that the vulnerable code is not reachable from anything this library builds -- not that the advisory is unimportant. Anything not listed fails. Re-check every entry when the dependency moves.",
+    "advisories": {
+      "GO-2026-5932": {
+        "module": "golang.org/x/crypto",
+        "summary": "the golang.org/x/crypto/openpgp package is unmaintained and unsafe by design",
+        "reason": "The advisory covers golang.org/x/crypto/openpgp and its subpackages. This module's build graph contains only golang.org/x/crypto/blake2b and blake2s, so no affected package is compiled into anything here. The only published fix is the pseudo-version 0.58.1-0.20261009181718-2f1f834330b2, which is an unreleased commit; adopting it to silence an unreachable advisory would be a worse trade than recording it.",
+        "verified": "go list -deps ./... | grep -c openpgp  ->  0   (and: go list -deps ./... | grep '^golang.org/x/crypto'  ->  blake2b, blake2s only)",
+        "verified_on": "2026-11-30",
+        "recheck_when": "golang.org/x/crypto changes version, or anything here imports openpgp or ssh"
+      }
+    }
+  }
+}

@@ -259,6 +259,7 @@
     "hr",
     "hrs",
     "httptest",
+    "huff0",
     "ICXMHQT",
     "id",
     "IHZCNNQR",
@@ -286,6 +287,7 @@
     "kalepail",
     "keypair",
     "keypairs",
+    "klauspost",
     "kms",
     "KXKDIMC",
     "LCDPF",
@@ -440,8 +442,8 @@
     "Schnorr",
     "ScMap",
     "scripts",
-    "ScVal",
     "scval",
+    "ScVal",
     "ScVec",
     "ScvMap",
     "ScvVec",
@@ -585,6 +587,7 @@
     "years",
     "Yubi",
     "ZNIWHGM",
+    "zstd",
     "ZUTV"
   ],
   "ignorePaths": [
