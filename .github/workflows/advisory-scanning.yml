@@ -45,6 +45,30 @@ jobs:
         id: osv
         run: |
           set -uo pipefail
+          # GitHub runs a `run:` block as `bash -e <script>`, and `set -uo
+          # pipefail` does not clear that -e. Without this `set +e` the shell
+          # exits the moment osv-scanner returns non-zero, so every line of the
+          # exit-code classification below is unreachable: the step reports a
+          # bare "Process completed with exit code 1" and the report step never
+          # runs. Verified:
+          #
+          #   $ cat f.sh
+          #   set -uo pipefail
+          #   false
+          #   rc=$?
+          #   echo "reached rc-handling, rc=$rc"
+          #   exit 0
+          #   $ bash -e f.sh; echo "exit=$?"
+          #   exit=1
+          #   $ bash -e f-with-set-plus-e.sh; echo "exit=$?"
+          #   reached rc-handling, rc=1
+          #   exit=0
+          #
+          # This matters for more than tidiness: until it is fixed a scanner
+          # that cannot run at all is indistinguishable from a scanner that
+          # found vulnerabilities, which is the one thing the block below
+          # exists to tell apart.
+          set +e
           # osv-scanner v2 takes `scan source`; v1's --targets flag no longer
           # exists and the binary exits 127 printing usage, which is how this
           # job failed before:
