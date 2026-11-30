@@ -31,7 +31,10 @@
     "verify-release.yml",
     "release.yml",
     "release-python.yml",
-    "release-jvm.yml"
+    "release-jvm.yml",
+    "rpc-drift.yml",
+    "terraform.yml",
+    "wallet-conformance.yml"
   ],
   "plumbing": [
     "actions/checkout",
@@ -110,12 +113,6 @@
         },
         "explain a failure in the job summary": {
           "bookkeeping": "writes a job summary when the scan above fails"
-        },
-        "upload SARIF to code scanning": {
-          "skip": "Code scanning SARIF upload only exists on GitHub-hosted runners"
-        },
-        "report SARIF upload failure": {
-          "bookkeeping": "writes a job summary when SARIF upload fails"
         }
       }
     },
@@ -159,29 +156,142 @@
         }
       }
     },
-    "ci-go.yml/cross-compile": { "requires": ["go"] },
-    "ci-go.yml/fuzz": { "requires": ["go"] },
-    "ci-go.yml/bench": { "requires": ["go"] },
-
-    "ci-parity.yml/js-drift": { "requires": ["node", "npm", "git"] },
-    "ci-parity.yml/python-parity": { "requires": ["python3"], "os": ["linux", "darwin"] },
-    "ci-parity.yml/rust-parity": { "requires": ["cargo"] },
-    "ci-parity.yml/differential": { "requires": ["go", "node", "npm", "python3", "git"], "os": ["linux", "darwin"] },
-
-    "ci-wasm.yml/wasm": { "requires": ["go", "node", "npm"], "os": ["linux", "darwin"] },
-
-    "ci-adapters.yml/adapter": { "requires": ["go"] },
-    "ci-adapters.yml/gcpkms": { "requires": ["go"] },
-    "ci-adapters.yml/awskms": { "requires": ["go"] },
-
-    "ci-rust.yml/rust": { "requires": ["cargo"] },
-    "ci-rust.yml/host-probe": { "requires": ["cargo"] },
-    "ci-jvm.yml/jvm": { "requires": ["go", "mvn", "java", "gcc"], "os": ["linux", "darwin"] },
-    "ci-node.yml/node": { "requires": ["node", "npm"] },
-
-    "ci-browser-offline.yml/offline": { "skip": "needs a Chromium install with root-level system libraries and a CDP virtual authenticator, which this runner does not provision" },
-
-    "ci-deploy.yml/helm": { "requires": ["go", "helm", "docker", "kubectl"] },
+    "ci-go.yml/cross-compile": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-go.yml/fuzz": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-go.yml/bench": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-parity.yml/js-drift": {
+      "requires": [
+        "node",
+        "npm",
+        "git"
+      ]
+    },
+    "ci-parity.yml/python-parity": {
+      "requires": [
+        "python3"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ]
+    },
+    "ci-parity.yml/rust-parity": {
+      "requires": [
+        "cargo"
+      ]
+    },
+    "ci-parity.yml/differential": {
+      "requires": [
+        "go",
+        "node",
+        "npm",
+        "python3",
+        "git"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ]
+    },
+    "ci-wasm.yml/wasm": {
+      "requires": [
+        "go",
+        "node",
+        "npm"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ]
+    },
+    "ci-adapters.yml/adapter": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-adapters.yml/gcpkms": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-adapters.yml/awskms": {
+      "requires": [
+        "go"
+      ]
+    },
+    "ci-rust.yml/rust": {
+      "requires": [
+        "cargo"
+      ]
+    },
+    "ci-rust.yml/host-probe": {
+      "requires": [
+        "cargo"
+      ]
+    },
+    "ci-jvm.yml/jvm": {
+      "requires": [
+        "go",
+        "mvn",
+        "java",
+        "gcc"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ]
+    },
+    "ci-node.yml/node": {
+      "requires": [
+        "go",
+        "node",
+        "npm",
+        "gcc"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ],
+      "steps": {
+        "assert the pair landed under the platform it claims": {
+          "skip": "substitutes matrix.platform into the path, which only exists inside the matrix job; scripts/verify-prebuilds.mjs runs the same layout and header check before publish"
+        }
+      }
+    },
+    "ci-node.yml/source-fallback": {
+      "requires": [
+        "go",
+        "node",
+        "npm",
+        "gcc"
+      ]
+    },
+    "ci-node.yml/installed-package": {
+      "skip": "runs in a container image chosen to have no Go toolchain, which a developer machine is not"
+    },
+    "ci-browser-offline.yml/offline": {
+      "skip": "needs a Chromium install with root-level system libraries and a CDP virtual authenticator, which this runner does not provision"
+    },
+    "ci-deploy.yml/helm": {
+      "requires": [
+        "go",
+        "helm",
+        "docker",
+        "kubectl"
+      ]
+    },
     "ci-deploy.yml/smoke": {
       "requires": [
         "go",
@@ -321,7 +431,7 @@
       "skip": "the scheduled ten-minute soak; `make soak` is the local smoke"
     },
     "cost-report.yml/report": {
-      "skip": "manual/scheduled CI cost reporting and runtime budget publication; local runs need GitHub Actions API history and are not CI-equivalent"
+      "skip": "reads the repository's Actions usage through the GitHub API"
     },
     "reproducible.yml/reproduce": {
       "skip": "rebuilds a published release and compares it with the checksums attached to that release"
@@ -361,6 +471,12 @@
     },
     "release.yml/npm": {
       "skip": "release workflow: publishes the npm package with provenance"
+    },
+    "release.yml/node-prebuilds": {
+      "skip": "release workflow: builds the node prebuilds on the tagged commit by calling ci-node.yml"
+    },
+    "release.yml/npm-node": {
+      "skip": "release workflow: publishes @soroauth/node with provenance when a version tag is pushed"
     },
     "release.yml/docs-site": {
       "skip": "release workflow: publishes the documentation site to gh-pages"
@@ -412,6 +528,95 @@
     },
     "release-jvm.yml/verify-consumer": {
       "skip": "release workflow: resolves the published artifact from Central and replays goldens"
+    },
+    "ci.yml/sbom-toolchain": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "install syft": {
+          "skip": "downloads a release tarball from GitHub; the local runner stays offline"
+        },
+        "install cosign": {
+          "skip": "downloads a release tarball from GitHub; the local runner stays offline"
+        },
+        "build CLI binary and generate test SBOM": {
+          "skip": "needs the syft and cosign binaries the skipped steps install"
+        }
+      }
+    },
+    "release.yml/sbom": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "download all binary artifacts": {
+          "skip": "reads artifacts uploaded by an earlier job of the same release run"
+        },
+        "install syft": {
+          "skip": "downloads a release tarball from GitHub; the local runner stays offline"
+        },
+        "sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6": {
+          "skip": "an action, and cosign signing needs the release run's OIDC identity"
+        },
+        "generate and sign SBOMs": {
+          "skip": "needs syft, cosign and the downloaded artifacts"
+        },
+        "upload SBOM artifacts": {
+          "skip": "uploads to the release run"
+        }
+      }
+    },
+    "rpc-drift.yml/replay": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "replay fixtures": {
+          "skip": "replays recorded flows against a live testnet RPC endpoint; the local runner stays offline"
+        },
+        "open drift issue on failure": {
+          "skip": "opens a GitHub issue with the run's token"
+        }
+      }
+    },
+    "terraform.yml/validate": {
+      "requires": [],
+      "steps": {
+        "install terraform 1.9.8": {
+          "skip": "downloads a release archive from HashiCorp; the local runner stays offline"
+        },
+        "terraform init": {
+          "skip": "needs the terraform binary the skipped step installs"
+        },
+        "terraform validate": {
+          "skip": "needs the terraform binary the skipped step installs"
+        },
+        "terraform fmt check": {
+          "skip": "needs the terraform binary the skipped step installs"
+        },
+        "post summary": {
+          "skip": "writes to GITHUB_STEP_SUMMARY, which only exists on a runner"
+        }
+      }
+    },
+    "wallet-conformance.yml/conformance": {
+      "requires": [
+        "go",
+        "node",
+        "npm",
+        "git"
+      ],
+      "steps": {
+        "open regression issue on failure": {
+          "skip": "opens a GitHub issue with the run's token"
+        }
+      }
+    },
+    "ci-adapters.yml/azurekv": {
+      "requires": [
+        "go"
+      ]
     }
   }
 }

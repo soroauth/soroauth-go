@@ -44,7 +44,7 @@ FUZZTIME ?= 30s
 SOAKTIME ?= 2m
 
 # Internal targets: help check-index
-.PHONY: all help check-index ci-local ci-local-check fmt vet test coverage fuzz soak build server man site md-check md-format vectors vectors-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test
+.PHONY: all help check-index ci-local ci-local-check fmt vet test coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test audit changelog-check
 
 define CI_CHECK_INDEX
 Required: ci / vet and test
@@ -52,6 +52,8 @@ Required: ci / vet and test
 	go run ./cmd/gencorpus
 	git diff --exit-code testdata/fuzz testdata/wasm-parity
 	go test -race -v -run TestAuthorizeEntryExpirationProperty ./...
+	go test -race -v -run TestGoldenVectorSchemaVersion ./...
+	go test -race ./...
 	go test -race ./...
 	go test -tags e2e -run TestParityReportRegression ./e2e
 	npm ci; npx prettier --check '**/*.md'
@@ -63,9 +65,13 @@ Required: ci / golden vectors are reproducible
 Required: ci / contracts build and test (cwd: e2e/contracts)
 	cargo test --workspace --locked
 	cargo build --release --target wasm32v1-none --workspace --locked
-Required: security / codeql and dependency review
+Required: security / supply chain scan
+	make audit
+Advisory: security / codeql, dependency review and main health
 	CodeQL security-and-quality analysis; build command: go build ./...
 	GitHub dependency-review action; fail on high-severity advisories
+Advisory: ci / CHANGELOG consistency
+	make changelog-check
 Advisory: ci / go
 	make coverage; cross-compile release targets; make fuzz; make soak
 	go test -run '^$$' -bench . -benchmem -count=1 .; scripts/checkbench
@@ -109,11 +115,14 @@ help:
 	@echo "  make fmt           fail if any Go file is not gofmt-clean"
 	@echo "  make vet           go vet ./..."
 	@echo "  make test          go test ./..."
+	@echo "  make audit         run the supply-chain scan"
+	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make ci-local      run everything CI runs, in CI's order (skips are listed with their reason; CI_LOCAL_FLAGS=-strict fails on them)"
 	@echo "  make ci-local-check  fail if a workflow job or step is not classified in scripts/cilocal/manifest.json"
 	@echo "  make coverage      measure coverage and enforce the per-package floors"
 	@echo "  make fuzz          run every fuzz target for \$$(FUZZTIME) each (default 30s)"
 	@echo "  make soak          soak the batch signing path for \$$(SOAKTIME) (default 2m, race detector on)"
+	@echo "  make mutation      run the mutation testing suite in mutation/ (default timeout 5m, scoped with MUTATION_PACKAGE=...)"
 	@echo "  make md-check      fail if any Markdown file is not prettier-clean"
 	@echo "  make md-format     format every Markdown file in place"
 	@echo "  make build         build the CLI to $(BIN)"
@@ -144,6 +153,7 @@ help:
 	@echo "  make openapi-check fail if the generated client drifted, then run the conformance check"
 	@echo "  make action-test   build the CLI image and test the composite action (needs docker and jq)"
 	@echo "  make freighter-check  check the Freighter example's logic without a browser"
+	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make clean         remove $(BIN_DIR)/ and build output"
 	@$(MAKE) --no-print-directory -s check-index
 
@@ -166,6 +176,9 @@ vet:
 
 test:
 	$(GO) test ./...
+
+audit:
+	./scripts/supply-chain-scan.sh origin/main HEAD
 
 # The thorough counterpart to `make`: everything CI runs, in CI's order, with
 # the commands CI uses. scripts/cilocal reads the `run:` steps out of
@@ -230,6 +243,12 @@ fuzz:
 soak:
 	$(GO) test -race -tags soak -run TestSoakBatchSigning -soak-duration $(SOAKTIME) -timeout 30m .
 
+# mutation testing suite (mutation/): expects ~5m runtime. Runs mutation
+# testing over the core packages to catch unasserted mutants. Pass
+# MUTATION_PACKAGE to scope the run, e.g. `make mutation MUTATION_PACKAGE=./pkg/...`.
+MUTATION_PACKAGE ?= .
+mutation:
+	cd mutation && $(GO) test -v $(MUTATION_PACKAGE)
 # Markdown is normalised so a prose diff stays about content rather than about
 # re-wrapping. The formatter, its version and its config are committed
 # (package.json, .prettierrc.json, .prettierignore); run `npm ci` at the
@@ -288,7 +307,8 @@ site:
 vectors:
 	cd testdata/gen && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 
-vectors-check: vectors
+vectors-check:
+	cd testdata/vectors && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 	@if ! git diff --exit-code -- testdata/vectors testdata/frozen; then \
 		echo; \
 		echo "The committed golden vectors differ from freshly generated ones, or"; \

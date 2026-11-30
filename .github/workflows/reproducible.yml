@@ -30,7 +30,8 @@ permissions:
 
 jobs:
   reproduce:
-    name: rebuild and compare checksums
+    name: reproducible build check
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       # Resolve which release to check. On a `release` event, or a manual run
@@ -59,11 +60,23 @@ jobs:
         with:
           ref: ${{ steps.tag.outputs.tag }}
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.25.4'
+      # Guarded, because this job checks out the released TAG rather than main,
+      # and the script was added after v0.1.0 was cut. Without the guard the
+      # step fails with exit 127 on every release older than #475, which is
+      # every release there is.
       - name: record tool versions
-        run: bash .github/scripts/record-tool-versions.sh go .
+        run: |
+          set -euo pipefail
+          if [ -f .github/scripts/record-tool-versions.sh ]; then
+            bash .github/scripts/record-tool-versions.sh go .
+          else
+            echo "no record-tool-versions.sh at this tag; recording inline"
+            go version
+            echo "git ref: $(git rev-parse --short HEAD)"
+          fi
 
       # The exact command a third party is told to run. It derives the build
       # metadata from the ref, so no wall-clock value enters the bytes.
@@ -107,6 +120,7 @@ jobs:
   # bytes differ".
   reproduce-wasm:
     name: rebuild wasm and compare its digest
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: resolve the release tag
@@ -135,7 +149,7 @@ jobs:
       # The same toolchain the release's wasm-digest job used; Go stamps the
       # compiler version into the module, so a different patch release
       # legitimately produces a different digest.
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           check-latest: true

@@ -247,6 +247,109 @@ const invocationWithMuxedAddressArg = () =>
     subInvocations: [],
   });
 
+// #310: Every ScVal type the XDR codec supports, each at its boundary value
+// (zero, min, max, empty), so the encoder is exercised across all arms rather
+// than just the common i128 transfer path.
+const invocationWithAllScValTypesBoundaries = () =>
+  new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: contractAddress("soroauth-vector-contract-all-types"),
+        functionName: "all_types",
+        args: [
+          // Bool boundary: false (true is in invocationWithManyArgTypes)
+          xdr.ScVal.scvBool(false),
+          // U32 boundaries: zero and max (2^32 - 1)
+          xdr.ScVal.scvU32(0),
+          xdr.ScVal.scvU32(4294967295),
+          // I32 boundaries: min (-2^31) and max (2^31 - 1)
+          xdr.ScVal.scvI32(-2147483648),
+          xdr.ScVal.scvI32(2147483647),
+          // U64 boundaries: zero and max (2^64 - 1)
+          xdr.ScVal.scvU64(xdr.Uint64(0n)),
+          xdr.ScVal.scvU64(xdr.Uint64(18446744073709551615n)),
+          // I64 boundaries: min (-2^63) and max (2^63 - 1)
+          xdr.ScVal.scvI64(xdr.Int64(-9223372036854775808n)),
+          xdr.ScVal.scvI64(xdr.Int64(9223372036854775807n)),
+          // Timepoint boundaries: zero and max (uint64 range)
+          xdr.ScVal.scvTimepoint(0n),
+          xdr.ScVal.scvTimepoint(18446744073709551615n),
+          // Duration boundaries: zero and max (uint64 range)
+          xdr.ScVal.scvDuration(0n),
+          xdr.ScVal.scvDuration(18446744073709551615n),
+          // U128 boundaries: zero and max (all bits set)
+          xdr.ScVal.scvU128(new xdr.Uint128Parts({ hi: xdr.Uint64(0n), lo: xdr.Uint64(0n) })),
+          xdr.ScVal.scvU128(
+            new xdr.Uint128Parts({
+              hi: xdr.Uint64(18446744073709551615n),
+              lo: xdr.Uint64(18446744073709551615n),
+            }),
+          ),
+          // I128 boundaries: min (-2^127) and max (2^127 - 1)
+          xdr.ScVal.scvI128(
+            new xdr.Int128Parts({ hi: xdr.Int64(-9223372036854775808n), lo: xdr.Uint64(0n) }),
+          ),
+          xdr.ScVal.scvI128(
+            new xdr.Int128Parts({
+              hi: xdr.Int64(9223372036854775807n),
+              lo: xdr.Uint64(18446744073709551615n),
+            }),
+          ),
+          // U256 boundaries: zero and max (all bits set)
+          xdr.ScVal.scvU256(
+            new xdr.Uint256Parts({
+              hiHi: xdr.Uint64(0n),
+              hiLo: xdr.Uint64(0n),
+              loHi: xdr.Uint64(0n),
+              loLo: xdr.Uint64(0n),
+            }),
+          ),
+          xdr.ScVal.scvU256(
+            new xdr.Uint256Parts({
+              hiHi: xdr.Uint64(18446744073709551615n),
+              hiLo: xdr.Uint64(18446744073709551615n),
+              loHi: xdr.Uint64(18446744073709551615n),
+              loLo: xdr.Uint64(18446744073709551615n),
+            }),
+          ),
+          // I256 boundaries: min (-2^255) and max (2^255 - 1)
+          xdr.ScVal.scvI256(
+            new xdr.Int256Parts({
+              hiHi: xdr.Int64(-9223372036854775808n),
+              hiLo: xdr.Uint64(0n),
+              loHi: xdr.Uint64(0n),
+              loLo: xdr.Uint64(0n),
+            }),
+          ),
+          xdr.ScVal.scvI256(
+            new xdr.Int256Parts({
+              hiHi: xdr.Int64(9223372036854775807n),
+              hiLo: xdr.Uint64(18446744073709551615n),
+              loHi: xdr.Uint64(18446744073709551615n),
+              loLo: xdr.Uint64(18446744073709551615n),
+            }),
+          ),
+          // Empty Vec and Map
+          xdr.ScVal.scvVec([]),
+          xdr.ScVal.scvMap([]),
+          // ContractInstance, LedgerKeyContractInstance and LedgerKeyNonce are
+          // deliberately absent. They are ScVal arms, but not argument types:
+          // Val::can_represent_scval excludes all three
+          // (soroban-env-common/src/val.rs:602-640), so the host cannot convert
+          // one into a host value and an invocation carrying one is refused
+          // before the contract runs. A vector containing one would record an
+          // entry that cannot be authorized on chain, so this case covers every
+          // ScVal type that can actually appear in an argument.
+          // Error: contract error code 1
+          xdr.ScVal.scvError(xdr.ScError.sceContract(1)),
+          // ExecutableTag: wasm
+          xdr.ScVal.scvExecutableTag("wasm"),
+        ],
+      }),
+    ),
+    subInvocations: [],
+  });
+
 const DELEGATE_1 = "soroauth-vector-delegate-1";
 const DELEGATE_2 = "soroauth-vector-delegate-2";
 const DELEGATE_3 = "soroauth-vector-delegate-3";
@@ -381,6 +484,35 @@ const addressCredentials = (label, nonce) =>
     signature: xdr.ScVal.scvVec([]),
   });
 
+// A V2 entry whose credential address is a C… contract: a smart account that
+// authenticates through its own __check_auth, so the signature shape is the
+// contract's business rather than the protocol's.
+//
+// It is recorded unsigned, like the source-account cases, because no keypair
+// can sign for a contract: the JS reference has nothing to produce here. What
+// the vector pins is the unsigned entry's bytes and that its credential
+// address is a contract.
+//
+// It exists because every other vector names a classic G account, and the
+// host treats the two differently: check_account_authentication requires a
+// classic account's signature to be the AccountEd25519Signature vector
+// (account_contract.rs), while a custom account's signature is whatever its
+// __check_auth decodes -- a passkey's {public_key, signature} map, for
+// instance. A fixture with a G address therefore cannot stand in for a smart
+// account, and the browser passkey example needs one that can.
+const contractCredentialEntry = ({ contractLabel, nonce, invocation }) =>
+  new xdr.SorobanAuthorizationEntry({
+    rootInvocation: invocation,
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(
+      new xdr.SorobanAddressCredentials({
+        address: contractAddress(contractLabel),
+        nonce: xdr.Int64(nonce),
+        signatureExpirationLedger: 0,
+        signature: xdr.ScVal.scvVec([]),
+      }),
+    ),
+  });
+
 // A source-account entry passes through unchanged.
 const sourceAccountEntry = (signerLabel) =>
   new xdr.SorobanAuthorizationEntry({
@@ -403,6 +535,40 @@ const unsignedEntry = ({ signerLabel, nonce, invocation, authV2 }) => {
 // ---------------------------------------------------------------------------
 // Cases
 // ---------------------------------------------------------------------------
+
+// Contract delegate label (issue #307).
+const CONTRACT_DELEGATE_1 = "soroauth-vector-contract-delegate-1";
+
+// A contract delegate descriptor (issue #307). The address is a C… strkey
+// derived from the label; it is never signed because the contract's __check_auth
+// defines its own verification.
+const contractDelegate = (label, nested = []) => ({
+  label,
+  address: Address.contract(sha256(label)).toString(),
+  nested,
+});
+
+const invocationCreateContractV2 = () =>
+  new xdr.SorobanAuthorizedInvocation({
+    function:
+      xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(
+        new xdr.CreateContractArgsV2({
+          contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+            new xdr.ContractIdPreimageFromAddress({
+              address: scAddress(SIGNER_1),
+              salt: sha256("soroauth-vector-salt-v2"),
+            }),
+          ),
+          executable: xdr.ContractExecutable.contractExecutableWasm(
+            sha256("soroauth-vector-wasm-hash-v2"),
+          ),
+          constructorArgs: [],
+        }),
+      ),
+    subInvocations: [],
+  });
+
+const delegateForMatrix = delegate(SIGNER_1);
 
 const CASES = [
   // §5.9 case 1: legacy arm, single G signer, testnet.
@@ -443,6 +609,19 @@ const CASES = [
         authV2: true,
       }),
     steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  // V2 arm, contract (C…) credential address: a smart account. Unsigned, with
+  // no step, because no keypair signs for a contract.
+  {
+    name: "v2_contract_address_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      contractCredentialEntry({
+        contractLabel: "soroauth-vector-smart-account",
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+      }),
+    steps: [],
   },
   // §5.9 case 4: V2 arm, sub-invocation tree.
   {
@@ -681,6 +860,244 @@ const CASES = [
         authV2: true,
       }),
     steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  // #310: V2 arm, all ScVal types at boundary values (zero / min / max / empty).
+  {
+    name: "v2_all_scval_types_boundaries",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithAllScValTypesBoundaries(),
+        authV2: true,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  // -------- Exhaustive arm × function-type combinations (Issue #620) --------
+
+  // --- source_account arm (credential type 0) ---
+  {
+    name: "sa_contract_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => sourceAccountEntry(SIGNER_1),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "sa_create_contract_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => sourceAccountEntry(SIGNER_1),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "sa_create_contract_v2_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => sourceAccountEntry(SIGNER_1),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+
+  // --- legacy address arm (credential type 1) ---
+  {
+    name: "legacy_contract_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: false,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "legacy_create_contract_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContract(),
+        authV2: false,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "legacy_create_contract_v2_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContractV2(),
+        authV2: false,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+
+  // --- V2 address arm (credential type 2) ---
+  {
+    name: "v2_contract_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: true,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "v2_create_contract_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContract(),
+        authV2: true,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+  {
+    name: "v2_create_contract_v2_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContractV2(),
+        authV2: true,
+      }),
+    steps: [{ signerLabel: SIGNER_1, forAddress: null }],
+  },
+
+  // --- address_with_delegates arm (credential type 3) ---
+  // ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS (binds top-level address).
+  // Each vector includes one delegate so the verification test can observe a
+  // top-level unsigned node and at least one signed delegate node, as
+  // CAP-71-01 requires for a delegates arm entry.
+  {
+    name: "delegates_contract_fn_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => {
+      const preWrap = unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: false,
+      });
+      return buildWithDelegatesEntry({
+        entry: preWrap,
+        validUntilLedgerSeq: VALID_UNTIL_LEDGER,
+        delegates: toSdkDelegates([delegateForMatrix]),
+      });
+    },
+    steps: [
+      { signerLabel: SIGNER_1, forAddress: keypairFor(SIGNER_1).publicKey() },
+    ],
+  },
+  {
+    name: "delegates_create_contract_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => {
+      const preWrap = unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContract(),
+        authV2: false,
+      });
+      return buildWithDelegatesEntry({
+        entry: preWrap,
+        validUntilLedgerSeq: VALID_UNTIL_LEDGER,
+        delegates: toSdkDelegates([delegateForMatrix]),
+      });
+    },
+    steps: [
+      { signerLabel: SIGNER_1, forAddress: keypairFor(SIGNER_1).publicKey() },
+    ],
+  },
+  {
+    name: "delegates_create_contract_v2_testnet",
+    networkPassphrase: Networks.TESTNET,
+    entry: () => {
+      const preWrap = unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationCreateContractV2(),
+        authV2: false,
+      });
+      return buildWithDelegatesEntry({
+        entry: preWrap,
+        validUntilLedgerSeq: VALID_UNTIL_LEDGER,
+        delegates: toSdkDelegates([delegateForMatrix]),
+      });
+    },
+    steps: [
+      { signerLabel: SIGNER_1, forAddress: keypairFor(SIGNER_1).publicKey() },
+    ],
+  },
+  // #307: delegates arm with a single contract (C…) delegate. The contract
+  // cannot be signed here; its node stays scvVoid, which VerifyEntry reports
+  // as cannot_check (not unsigned) because only __check_auth defines validity.
+  {
+    name: "delegates_contract_delegate",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: true,
+      }),
+    delegates: [contractDelegate(CONTRACT_DELEGATE_1)],
+    // No steps for the contract node — it stays scvVoid.
+    steps: [],
+  },
+  // #307: a G… account delegate with a C… contract nested under it. Exercises
+  // the case where only the contract node is cannot_check and the parent is
+  // signed.
+  {
+    name: "delegates_contract_nested_under_account",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: true,
+      }),
+    delegates: [delegate(DELEGATE_1, [contractDelegate(CONTRACT_DELEGATE_1)])],
+    steps: [
+      { signerLabel: DELEGATE_1, forAddress: keypairFor(DELEGATE_1).publicKey() },
+      // CONTRACT_DELEGATE_1 nested under DELEGATE_1 stays scvVoid.
+    ],
+  },
+  // #307: a mixed G…/C… level — one account delegate and one contract delegate
+  // at the same nesting depth. Exercises the XDR byte ordering rule: ScAddress
+  // discriminates account (0) before contract (1), so an account address
+  // always sorts before a contract address at the same level, regardless of the
+  // key bytes.
+  {
+    name: "delegates_mixed_account_contract_level",
+    networkPassphrase: Networks.TESTNET,
+    entry: () =>
+      unsignedEntry({
+        signerLabel: SIGNER_1,
+        nonce: NONCE_ORDINARY,
+        invocation: invocationWithManyArgTypes(),
+        authV2: true,
+      }),
+    // Input order is [contract, account] — after sorting the account comes
+    // first because its ScAddress discriminant (0) is less than the contract's (1).
+    delegates: [
+      contractDelegate(CONTRACT_DELEGATE_1),
+      delegate(DELEGATE_1),
+    ],
+    steps: [
+      { signerLabel: DELEGATE_1, forAddress: keypairFor(DELEGATE_1).publicKey() },
+      // CONTRACT_DELEGATE_1 stays scvVoid.
+    ],
   },
 ];
 

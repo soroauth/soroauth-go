@@ -29,6 +29,7 @@ permissions:
 jobs:
   guard:
     name: refuse to proceed off a version tag
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: enforce tag ref
@@ -54,6 +55,7 @@ jobs:
   native:
     name: build native library (${{ matrix.target }})
     needs: guard
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -77,7 +79,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           check-latest: true
@@ -98,6 +100,7 @@ jobs:
   deploy:
     name: sign and publish to Central
     needs: native
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     environment:
@@ -105,7 +108,7 @@ jobs:
       url: https://central.sonatype.com/artifact/org.soroauth/soroauth-jvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "22"
@@ -164,10 +167,10 @@ jobs:
           - target: macos-aarch64
             os: macos-14
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "22"

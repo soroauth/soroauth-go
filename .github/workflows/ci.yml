@@ -16,9 +16,10 @@ jobs:
   build:
     name: vet and test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           check-latest: true
@@ -39,6 +40,22 @@ jobs:
           fi
       - name: vet
         run: go vet ./...
+      - name: check mutable action references
+        run: |
+          # Issue #662 asked for this to catch every unpinned reference, not
+          # just tag-shaped ones: the previous pattern only matched @v<digit>,
+          # so @main, @master or a branch name passed. It now requires a
+          # 40-character commit SHA on every `uses:`.
+          #
+          # The pattern is anchored at the start of the line so it matches YAML
+          # keys only, and not the lines of this script itself -- which is what
+          # the old `grep -vE 'grep -rn'` filter was working around.
+          if grep -rn --include='*.yml' -E '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]' .github/workflows/ \
+               | grep -vE 'uses:[[:space:]]+\./' \
+               | grep -vE '@[0-9a-f]{40}'; then
+            echo "::error ::action references not pinned to a 40-character commit SHA"
+            exit 1
+          fi
       # The e2e files sit behind a build tag, so `go vet ./...` never
       # compiles them. Two breakages reached main through that gap: a
       # deploy helper calling a txnbuild function that does not exist, and
@@ -71,6 +88,8 @@ jobs:
           fi
       - name: test
         run: go test -race -v -run TestAuthorizeEntryExpirationProperty ./...
+      - name: test doc examples
+        run: go test ./...
       - name: test all
         run: go test -race ./...
       # The parity regression test lives in the e2e package, so the tag hides it
@@ -99,6 +118,7 @@ jobs:
   golden-drift:
     name: golden vectors are reproducible
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -155,6 +175,55 @@ jobs:
             exit 1
           fi
 
+  sbom-toolchain:
+    name: verify SBOM toolchain
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: install syft
+        run: |
+          version="1.18.1"
+          url="https://github.com/anchore/syft/releases/download/v${version}/syft_${version}_linux_amd64.tar.gz"
+          checksum="066c251652221e4d44fcc4d115ce3df33a91769da38c830a8533199db2f65aab"
+          curl -fsSLo /tmp/syft.tar.gz "${url}"
+          echo "${checksum}  /tmp/syft.tar.gz" | sha256sum --check || {
+            echo "syft checksum mismatch" >&2
+            exit 1
+          }
+          tar -xzf /tmp/syft.tar.gz -C /usr/local/bin syft
+          syft version
+      - name: install cosign
+        run: |
+          version="v2.4.1"
+          url="https://github.com/sigstore/cosign/releases/download/${version}/cosign-linux-amd64"
+          checksum="8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b"
+          curl -fsSLo /usr/local/bin/cosign "${url}"
+          echo "${checksum}  /usr/local/bin/cosign" | sha256sum --check || {
+            echo "cosign checksum mismatch" >&2
+            exit 1
+          }
+          chmod +x /usr/local/bin/cosign
+          cosign version
+      - name: build CLI binary and generate test SBOM
+        run: |
+          go build -o soroauth ./cmd/soroauth
+          syft soroauth --output cyclonedx-json=soroauth.sbom.json
+          # Verify the SBOM is valid JSON and names at least one component.
+          python3 -c "
+          import json, sys
+          sbom = json.load(open('soroauth.sbom.json'))
+          components = sbom.get('components', [])
+          if not components:
+              print('SBOM has no components', file=sys.stderr)
+              sys.exit(1)
+          print(f'SBOM OK: {len(components)} components')
+          "
+
   # Third of the three pull-request checks ci.yml reports. The fixture contracts
   # are Rust and the
   # Go jobs do not compile them, which is how a contract that had never built
@@ -165,6 +234,7 @@ jobs:
   contracts:
     name: contracts build and test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: e2e/contracts
@@ -191,6 +261,7 @@ jobs:
         run: cargo test --workspace --locked
       - name: build every contract to wasm
         run: cargo build --release --target wasm32v1-none --workspace --locked
+
   # Fourth of the pull-request checks: CHANGELOG consistency.
   #
   # Checks feat and fix commits introduced by this PR or push against issue
@@ -200,13 +271,15 @@ jobs:
   changelog:
     name: CHANGELOG consistency
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           check-latest: true
       - name: run CHANGELOG consistency check
         run: make changelog-check
+

@@ -88,9 +88,19 @@ func TestVerifyEntryGoldenVectors(t *testing.T) {
 				t.Fatalf("VerifyEntry: %v", err)
 			}
 
-			if report.ValidUntilLedger != v.ValidUntilLedger {
+			// The engine must rebuild the payload over the expiration the
+			// entry itself carries, so the expectation is read off the entry
+			// rather than guessed from the vector's metadata. A vector's
+			// recorded valid_until_ledger is not it: an unsigned vector never
+			// had one written, while a wrapped delegates entry carries one
+			// even with no signing step.
+			info, err := Inspect(signed)
+			if err != nil {
+				t.Fatalf("Inspect: %v", err)
+			}
+			if report.ValidUntilLedger != info.ValidUntilLedger {
 				t.Errorf("rebuilt over expiration %d, want the entry's stored %d",
-					report.ValidUntilLedger, v.ValidUntilLedger)
+					report.ValidUntilLedger, info.ValidUntilLedger)
 			}
 			if len(report.Nodes) == 0 {
 				t.Fatal("entry reported no credential nodes")
@@ -104,7 +114,15 @@ func TestVerifyEntryGoldenVectors(t *testing.T) {
 			wantVerified := signedAddresses(t, v)
 			for i, node := range report.Nodes {
 				want := VerdictUnsigned
-				if wantVerified[node.Address] {
+				switch {
+				case strings.HasPrefix(node.Address, "C"):
+					// A C… node names a contract. Only that contract's
+					// __check_auth decides whether its signature is valid, so
+					// the engine cannot check it offline whatever is stored,
+					// and cannot_check is the correct verdict rather than a
+					// failure to verify.
+					want = VerdictCannotCheck
+				case wantVerified[node.Address]:
 					want = VerdictVerified
 				}
 				if node.Verdict != want {
@@ -113,21 +131,40 @@ func TestVerifyEntryGoldenVectors(t *testing.T) {
 				}
 			}
 
-			// The report must never call a golden vector invalid or
-			// cannot-check: every vector's nodes are classic account signatures.
+			// The report must never call a golden vector invalid: a vector is
+			// the reference, so a signature it records has to verify.
+			//
+			// cannot_check is refused for a classic G… account, whose
+			// signature the engine can always check, but allowed for a C…
+			// contract, where by design only __check_auth can.
 			for i, node := range report.Nodes {
-				if node.Verdict == VerdictInvalid || node.Verdict == VerdictCannotCheck {
-					t.Errorf("node %d (%s) verdict %q (%s); a golden vector must never be %q or %q",
-						i, node.Address, node.Verdict, node.Reason, VerdictInvalid, VerdictCannotCheck)
+				if node.Verdict == VerdictInvalid {
+					t.Errorf("node %d (%s) verdict %q (%s); a golden vector must never be %q",
+						i, node.Address, node.Verdict, node.Reason, VerdictInvalid)
+				}
+				if node.Verdict == VerdictCannotCheck && !strings.HasPrefix(node.Address, "C") {
+					t.Errorf("node %d (%s) verdict %q (%s); only a C… contract node may be %q",
+						i, node.Address, node.Verdict, node.Reason, VerdictCannotCheck)
 				}
 			}
 
-			// A delegates vector's top-level node is Void (CAP-71-01), so it
-			// must never read as verified.
+			// CAP-71-01 permits a Void top-level signature for an account that
+			// authenticates purely through its delegates, but it does not
+			// require one: WithDelegates takes the account's own signature as
+			// topSignature, and a top-level address that is also a delegate is
+			// signed by the same AuthorizeEntry call. So the expectation is
+			// read off the entry rather than assumed: a Void or placeholder
+			// top-level signature must read as unsigned, and a real one must
+			// not read as unsigned.
 			if entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates {
-				if report.Nodes[0].Verdict != VerdictUnsigned {
-					t.Errorf("delegates vector top-level node verdict %q, want %q (its signature is Void)",
+				topVoid := !isSigned(signed.Credentials.MustAddressWithDelegates().AddressCredentials.Signature)
+				switch {
+				case topVoid && report.Nodes[0].Verdict != VerdictUnsigned:
+					t.Errorf("delegates vector top-level node verdict %q, want %q (its signature is a Void placeholder)",
 						report.Nodes[0].Verdict, VerdictUnsigned)
+				case !topVoid && report.Nodes[0].Verdict == VerdictUnsigned:
+					t.Errorf("delegates vector top-level node verdict %q, but its signature is not a placeholder",
+						report.Nodes[0].Verdict)
 				}
 				if len(report.Nodes) < 2 {
 					t.Fatalf("delegates vector reported %d nodes, want at least a top-level and a delegate", len(report.Nodes))
