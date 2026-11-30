@@ -8,8 +8,118 @@ this project adheres to
 
 ## [Unreleased]
 
+- Fix #668, #666, #665, #667: test: assert every golden vector declares the
+  current schema version, add binding failure template, mutation target, and
+  CODEOWNERS entries
+- docs: record the pre-merge supply-chain audit in CONTRIBUTING (#658)
+- docs: document the credential arm constants (#656)
+- docs: document the ci-local manifest's classification vocabulary (#660)
+
+- docs: record pre-merge supply-chain audit, document credential arm constants,
+  and explain ci-local manifest classification vocabulary (#658, #656, #660, PR
+  #700)
+
+- Fix #658: docs: record the pre-merge supply-chain audit in CONTRIBUTING
+- Fix #656: docs: document the credential arm constants
+- Fix #660: docs: document the ci-local manifest's classification vocabulary
+
+- Fix #658: docs: record the pre-merge supply-chain audit in CONTRIBUTING
+- Fix #656: docs: document the credential arm constants
+- Fix #660: docs: document the ci-local manifest's classification vocabulary
+
 ### Added
 
+- `CheckEnvelopeCorrespondence` verifies that each authorization entry's root
+  invocation matches the `InvokeHostFunction` operation it accompanies field by
+  field, reporting mismatches with field paths as well as unmatched operations
+  or entries. (#619)
+- `CheckProtocolCompatibility` checks whether an authorization entry (including
+  nested delegates) is accepted, rejected, or accepted with different semantics
+  on a target Stellar protocol version, citing CAP-46-11, CAP-71-01, and
+  CAP-71-02. (#618)
+- Add `EntryInfo.SigningStatus`, which reports from `Inspect`'s report whether
+  every credential node of an entry, at every delegate depth, is signed
+  (`SigningComplete`), some node is not (`SigningIncomplete`), or the entry is a
+  source-account entry that needs no signature (`SigningNotRequired`). (#675)
+
+- Add `CredentialArm.String`, returning the arm's stable identifier, the same
+  value `Inspect` reports as `credential_type`. The arm constants are now
+  declared from the `CredentialType` constants so the two cannot drift, and an
+  unknown arm renders as `unknown("<value>")` rather than an empty string.
+  (#673)
+- Add `terraform/aws`, a Terraform module that deploys the verification service
+  on AWS ECS Fargate inside a private VPC, with an internal-only load balancer
+  and a read-only container root filesystem, plus a CI job that runs
+  `terraform validate` and `terraform fmt -check` against it. (#561)
+- Generate and sign an SBOM for every published artifact with syft and cosign,
+  with a CI job that exercises the same toolchain on every push so a release
+  does not discover a broken SBOM step at tag time. `docs/SBOM.md` records how
+  the SBOMs are produced and how to verify one. (#562)
+- Add a weekly RPC fixture replay that detects drift in testnet behaviour and
+  opens an issue naming the fixtures that changed, with the recorded flows under
+  `testdata/rpcflow/` and the replay harness in `rpcflow/`. (#567)
+- Add a weekly wallet-adapter conformance run that regenerates the golden
+  vectors, fails if the committed vectors moved, and asserts the OKX wallet SDK
+  adapter still agrees with them. (#568)
+
+- Add runnable Go documentation examples across signers, policy, and threshold
+  signing. (#652, #653, #655, #654, PR #703)
+- Add `adapters/pkcs11`, a signer for HSMs and smartcards over a PKCS#11
+  binding. The user PIN is supplied by a `PINFunc` callback invoked per
+  signature and is never stored on the signer or included in any error, and the
+  adapter logs nothing. (#325)
+- Ship the cross-language conformance suite: one committed case list at
+  `testdata/conformance/cases.json`, a format spec in
+  `testdata/conformance/README.md`, a Go oracle under `conformance/`, and
+  reference thin runners for Python (`bindings/python/conformance/run.py`) and
+  Node (`bindings/node/conformance/run.mjs`). A Go test asserts the oracle's
+  output matches the committed golden vectors and that every error case is
+  rejected with an acceptable kind. (#545)
+
+- Guarantee no Go panic crosses an FFI boundary: every `//export` in
+  `bindings/c/soroauth.go` now defers a recover that converts a panic into the
+  ABI's error envelope (a new `PANIC` kind), writes the Go stack to stderr
+  instead of the caller's return value, and strips embedded newlines. An
+  enumeration test fails if a new `//export` is added without the guard or
+  without the named return value the guard needs to write through. (#546)
+
+- Make the HTTP verification service's authentication pluggable and
+  per-operation: a new `Authenticator` interface, a shipped bearer-token scheme
+  that accepts the legacy single-token form plus a richer `id:token:ops;...`
+  form, and per-operation authorization that lets a caller be allowed to verify
+  but not to run risk analysis. Tests cover a missing credential (401), a wrong
+  credential (401), and an authenticated-but-unauthorized call (403), each
+  asserting the rejected body carries no information about the submitted entry.
+  (#548)
+
+- Runnable Go examples show how to compare canonical JSON, distinguish entries
+  by signature, mutate a cloned entry, and reserve a nonce before signing.
+  (#649, #650, #651, PR #702)
+- Add a verification-service capacity guide with measured request costs by entry
+  shape and a repeatable benchmark. (#648)
+- Add identifiable abort to FROST threshold signing: a failed round returns a
+  `*ContributionError` naming the participant whose contribution was invalid,
+  with `AbortEvidence` that `VerifyAbortEvidence` re-checks using only public
+  group data. Missing contributions and timeouts are reported separately as
+  `*UnavailableError` and are never accusations; a cancelled context returns its
+  error unchanged. `AddCommitment` and `AddSignatureShare` now take the
+  transport-authenticated sender ID, so a participant cannot frame another by
+  labeling a crafted contribution with the victim's identifier. This is a
+  breaking signature change for direct callers. (#571)
+- Add typed constants for the three authorized function types, with
+  round-tripping to and from the SDK's enum, so callers can branch on a function
+  type without reaching into the generated XDR names. An unrecognised value
+  returns the existing unsupported-function-type error rather than a zero value.
+  (#674)
+
+- Add `IsFullySigned`, which reports whether every node of an entry that needs a
+  signature has one, at every delegate depth. A source-account entry is reported
+  as not requiring a signature rather than as unsigned, and an empty `ScvVec`
+  counts as unsigned, matching `Inspect`. (#675)
+
+- The verification service's health response now reports the library version and
+  build commit, so an operator can tell what is actually running rather than
+  inferring it from the deployed image tag. (#677)
 - Add `CheckBatchNonces`, which refuses a batch where one address reuses a
   nonce. `AuthorizeAll` runs it before any signer is called, so a hardware
   wallet is never asked to approve a batch the host would reject on chain.
@@ -89,23 +199,45 @@ this project adheres to
   root `go.mod`, ships `cmd/trace-transfer` for testnet with a real captured
   trace in its README, and asserts that no span carries a secret, an entry or a
   signature. (#422)
+
+- Add Go doc examples for signer chain fallback/quorum, threshold signer, policy
+  package, and document authorized function types. (#652, #653, #654, #655,
+  #703)
+
+- test: assert every golden vector declares the current schema version (#668)
+- chore: issue template for a platform-specific binding failure (#666)
+- chore: a make target for the mutation suite (#665)
+- chore: CODEOWNERS entries for the bindings and adapters (#667)
+- Fix CI on PR #701: add issue reference for commits (#668)
 - Add a per-caller token-bucket rate limit to the verification service, checked
   before the body is read and before a concurrency slot is taken. A refusal is
   `429` with `Retry-After`; `AUTH_TOKEN` accepts a comma-separated list so
   distinct clients get distinct quotas, and a new limit-rejection metric splits
   sheds by rate, concurrency and body. (#549)
 
+- Add `adapters/trezor`, a Trezor hardware-wallet signer behind a `Transport`
+  interface so the device protocol can be driven or faked without the library
+  depending on a USB stack. (#326)
+- Add mutual TLS and optional certificate pinning for the gRPC service:
+  `integrations/grpc/tls.go` builds `grpc.credentials.TransportCredentials` that
+  require and verify client certificates at the handshake, so an unverified
+  client is refused before any method runs. Pinning is optional and expressed as
+  the hex SHA-256 of the peer's SPKI. Tests cover an untrusted client, an
+  expired certificate, a pin mismatch, and the happy path; test certificates are
+  generated at test time and never committed. (#554)
+
 - Run the OpenAPI conformance check on pull requests when its inputs change, and
   prove the check rejects an extra field, a renamed field, an undeclared status
   and the wrong body shape rather than only passing on a correct response.
   (#552)
 
-- Add an offline browser signing page whose assets are all local: it derives the
-  payload in the WASM core, signs with a passkey, verifies the assertion
-  locally, builds the signature ScVal with a new wasm binding, and makes no
-  request after load. A Playwright test aborts and records every request after
-  load so a CDN import or font fetch fails the run. (#557)
+- Add batched user presence for hardware and passkey signers:
+  `WithPresenceBatcher` and the `PresenceBatcher` interface let one
+  user-presence confirmation cover a batch of entries, instead of prompting per
+  entry. (#327)
 
+- Add a golden vector covering every `ScVal` argument type at its boundary
+  values, generated by the pinned JS SDK. (#310)
 - Add a Helm chart and plain Kubernetes manifests for the verification service.
   The chart runs the server from the published image, uses `/healthz` for all
   probes, separates metrics onto their own Service, and refuses to render
@@ -219,6 +351,9 @@ this project adheres to
   `RateLimitMode`, for remote signers behind a provider quota. (#329)
 
 ### Fixed
+
+- `Clone` decodes the binary XDR produced by its encoder so it can return an
+  independent copy of the original authorization entry. (#650)
 
 - The `delegates_chain_depth_57` golden vector claimed to be the deepest
   delegate nesting the library accepts end to end, but soroauth signed that
@@ -1362,3 +1497,7 @@ First release. Unaudited.
   `Signed` flags before submitting.
 
 [0.1.0]: https://github.com/soroauth/soroauth-go/releases/tag/v0.1.0
+
+- Fix #658, #656 and #660: docs: record the pre-merge supply-chain audit in
+  CONTRIBUTING, document credential arm constants, and explain ci-local manifest
+  classification vocabulary.
