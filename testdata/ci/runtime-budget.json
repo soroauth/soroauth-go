@@ -35,6 +35,9 @@
     "release-python.yml": "release workflow; runs on tags/manual dispatch, not PRs",
     "release.yml": "release workflow; runs on tags/manual dispatch, not PRs",
     "reproducible.yml": "scheduled/manual release verification workflow; not a PR gate",
-    "verify-release.yml": "manual release verification workflow; not a PR gate"
+    "rpc-drift.yml": "scheduled/manual weekly RPC replay; reports testnet drift and does not gate PRs",
+    "terraform.yml": "path-filtered PR workflow; excluded from always-on PR budget by design",
+    "verify-release.yml": "manual release verification workflow; not a PR gate",
+    "wallet-conformance.yml": "scheduled/manual weekly wallet conformance run; reports drift and does not gate PRs"
   }
 }
