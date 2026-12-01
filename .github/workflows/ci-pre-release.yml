@@ -1,0 +1,218 @@
+name: pre-release
+
+on:
+  push:
+    tags:
+      - 'v*-alpha*'
+      - 'v*-beta*'
+      - 'v*-rc*'
+
+# Least privilege at the workflow level. The two jobs that publish raise only
+# what they need: container-image needs packages: write for GHCR, and
+# docs-site needs contents: write to push gh-pages.
+permissions:
+  contents: read
+
+jobs:
+  record-tool-versions:
+    name: record tool versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go .
+      - name: record node versions
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: testdata/gen/package-lock.json
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+      - run: bash .github/scripts/record-tool-versions.sh node testdata/gen/package-lock.json
+
+  container-image:
+    name: publish container image (non-latest)
+    needs: record-tool-versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go .
+      - name: set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: derive image tags
+        id: tags
+        run: |
+          set -euo pipefail
+          # The tag keeps its pre-release suffix: v0.1.0-rc.1 becomes
+          # 0.1.0-rc.1-pre. Only the leading v is stripped. 'latest' is never
+          # moved, which is the point of publishing pre-releases separately.
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=${version}-pre" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+      - name: build and push pre-release image
+        run: |
+          set -euo pipefail
+          # The output already carries the -pre suffix; appending it again
+          # produced ...-pre-pre and a tag the annotate step below could not
+          # find.
+          version="${{ steps.tags.outputs.version }}"
+          docker build -t "ghcr.io/soroauth/soroauth-go:${version}" .
+          docker push "ghcr.io/soroauth/soroauth-go:${version}"
+      - name: annotate image with pre-release marker
+        run: |
+          set -euo pipefail
+          version="${{ steps.tags.outputs.version }}"
+          # "docker buildx imagetag" does not exist; the subcommand that
+          # rewrites a pushed manifest is "imagetools create", which takes the
+          # annotation and the source reference and republishes the tag.
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.version=${version}" \
+            --annotation "index:dev.soroauth.pre-release=true" \
+            --tag "ghcr.io/soroauth/soroauth-go:${version}" \
+            "ghcr.io/soroauth/soroauth-go:${version}"
+
+  npm:
+    name: publish npm package (prerelease only)
+    needs: record-tool-versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # npm publish --provenance signs through Sigstore using the
+      # run's OIDC identity, which needs id-token: write.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go .
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+          cache-dependency-path: wasm/ts/package-lock.json
+      - name: record node versions
+        run: bash .github/scripts/record-tool-versions.sh node wasm/ts/package-lock.json
+      - name: refuse to publish anything but a pre-release tag
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "refusing to publish: GITHUB_REF_TYPE=${GITHUB_REF_TYPE}, expected 'tag'" >&2
+            exit 1
+          fi
+          # What counts as a pre-release tag is defined once, in
+          # .github/scripts/pre-release-check.sh, so this job and anything else
+          # that asks cannot drift apart. It prints "prerelease" or "release".
+          kind="$(bash .github/scripts/pre-release-check.sh "${GITHUB_REF_NAME}")"
+          if [ "$kind" != "prerelease" ]; then
+            echo "refusing to publish: ${GITHUB_REF_NAME} is not a pre-release tag (classified as ${kind})" >&2
+            exit 1
+          fi
+          echo "pre-release tag detected: ${GITHUB_REF_NAME}"
+      - name: derive the package version from the tag
+        working-directory: wasm/ts
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          npm version "$version" --no-git-tag-version --access public
+          echo "publishing @soroauth/wasm@${version} (pre-release)"
+      # Run from the repository root, as release.yml does: the script is at
+      # wasm/build.sh, so with working-directory: wasm/ts this resolved to
+      # wasm/ts/wasm/build.sh and could not run.
+      - name: build the wasm module from the tagged commit
+        run: ./wasm/build.sh
+      - name: publish with provenance (pre-release)
+        working-directory: wasm/ts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --provenance --access public
+
+  docs-site:
+    name: build and publish docs (prerelease only)
+    needs: record-tool-versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go .
+      - name: build and verify documentation site
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          go run ./scripts/docsite --out _site --version "${VERSION}"
+      - name: publish site to gh-pages (prerelease branch)
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+
+          # A pre-release publishes under its own version directory and
+          # nowhere else. It must not touch the site root or any released
+          # version: an -rc tag is not the documentation a reader landing on
+          # the site should get.
+          #
+          # So the existing gh-pages branch is checked out and added to, not
+          # replaced. This step previously ran "checkout --orphan gh-pages"
+          # followed by "git rm -rf .", which discards the whole published
+          # site and every released version's directory with it, and then
+          # copied _site over the root as well.
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch --depth=1 origin gh-pages
+            git worktree add "$work" FETCH_HEAD
+            git -C "$work" switch -c gh-pages
+          else
+            # First publish: an orphan branch is correct only when there is
+            # genuinely nothing to preserve.
+            git worktree add --detach "$work"
+            git -C "$work" checkout --orphan gh-pages
+            git -C "$work" rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          rm -rf "${work:?}/${VERSION:?}"
+          mkdir -p "${work}/${VERSION}"
+          cp -R _site/. "${work}/${VERSION}/"
+
+          git -C "$work" config user.name "github-actions[bot]"
+          git -C "$work" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Stage only this version's directory, so nothing else can be
+          # rewritten even if the checkout above ever changes.
+          git -C "$work" add -A -- "${VERSION}"
+          if ! git -C "$work" diff --cached --quiet; then
+            git -C "$work" commit -m "docs: publish site for ${VERSION} (pre-release)"
+            git -C "$work" push origin gh-pages
+          fi

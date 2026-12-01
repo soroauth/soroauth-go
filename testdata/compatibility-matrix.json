@@ -1,0 +1,32 @@
+{
+  "go": {
+    "version": "1.26.3",
+    "toolchain": ""
+  },
+  "go-stellar-sdk": {
+    "resolved": "v0.9.0"
+  },
+  "protocol": {
+    "address": 20,
+    "address_v2": 27,
+    "address_with_delegates": 27,
+    "source_account": 20
+  },
+  "bindings": {
+    "node": "0.1.0",
+    "rust": "0.1.0",
+    "python": "0.1.0",
+    "jvm": "unknown",
+    "wasm-ts": "0.1.0"
+  },
+  "supportLevels": {
+    "go": "tested",
+    "go-stellar-sdk": "tested",
+    "protocol": "tested",
+    "node-binding": "best-effort",
+    "rust-binding": "best-effort",
+    "python-binding": "best-effort",
+    "jvm-binding": "best-effort",
+    "wasm-ts": "best-effort"
+  }
+}

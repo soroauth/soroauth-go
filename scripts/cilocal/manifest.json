@@ -35,10 +35,11 @@
     "rpc-drift.yml",
     "terraform.yml",
     "wallet-conformance.yml",
-    "vulnerability-scan.yml",
+    "ci-pre-release.yml",
     "advisory-scanning.yml",
     "branch-protection-drift.yml",
-    "secret-scanning.yml"
+    "secret-scanning.yml",
+    "vulnerability-scan.yml"
   ],
   "plumbing": [
     "actions/checkout",
@@ -623,8 +624,68 @@
         }
       }
     },
-    "vulnerability-scan.yml/published-artifacts": {
-      "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
+    "ci-pre-release.yml/record-tool-versions": {
+      "requires": [
+        "go",
+        "node",
+        "npm"
+      ]
+    },
+    "ci-pre-release.yml/container-image": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "set up Docker Buildx": {
+          "skip": "an action, and buildx is not assumed present locally"
+        },
+        "log in to GHCR": {
+          "skip": "authenticates to the registry with the run's token"
+        },
+        "derive image tags": {
+          "skip": "reads GITHUB_REF_NAME, which only a tag push sets"
+        },
+        "build and push pre-release image": {
+          "skip": "builds and pushes a container image to GHCR"
+        },
+        "annotate image with pre-release marker": {
+          "skip": "rewrites the pushed manifest in GHCR"
+        }
+      }
+    },
+    "ci-pre-release.yml/npm": {
+      "requires": [
+        "go",
+        "node",
+        "npm"
+      ],
+      "steps": {
+        "refuse to publish anything but a pre-release tag": {
+          "skip": "reads GITHUB_REF_NAME and GITHUB_REF_TYPE, which only a tag push sets"
+        },
+        "derive the package version from the tag": {
+          "skip": "rewrites wasm/ts/package.json from the tag name"
+        },
+        "build the wasm module from the tagged commit": {
+          "skip": "needs the wasm toolchain the release runner installs"
+        },
+        "publish with provenance (pre-release)": {
+          "skip": "publishes to npm with NPM_TOKEN and the run's OIDC identity"
+        }
+      }
+    },
+    "ci-pre-release.yml/docs-site": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "build and verify documentation site": {
+          "skip": "reads github.ref_name, which only a tag push sets"
+        },
+        "publish site to gh-pages (prerelease branch)": {
+          "skip": "pushes the gh-pages branch"
+        }
+      }
     },
     "ci-adapters.yml/azurekv": {
       "requires": [
@@ -694,6 +755,9 @@
           "skip": "reads the report the skipped scan would have written"
         }
       }
+    },
+    "vulnerability-scan.yml/published-artifacts": {
+      "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
     }
   }
 }

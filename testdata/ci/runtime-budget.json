@@ -26,6 +26,7 @@
     "ci-otel-example.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
     "ci-packaging.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
     "ci-parity.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-pre-release.yml": "release workflow; runs on pre-release tags, not PRs",
     "ci-python.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
     "ci-rust.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
     "ci-sdk-main.yml": "scheduled/manual advisory workflow; not a PR gate",
