@@ -8,6 +8,8 @@ this project adheres to
 
 ## [Unreleased]
 
+- docs: add a bindings index stating each language binding's install status and
+  platform support, with a test that fails when a binding is missing (#657)
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)
