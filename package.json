@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@viz-js/viz": "3.31.0",
-    "cspell": "^10.5.2",
+    "cspell": "^10.7.0",
     "prettier": "3.10.1"
   },
   "engines": {
