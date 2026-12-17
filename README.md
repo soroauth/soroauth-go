@@ -21,11 +21,11 @@ credential arms: legacy `SOROBAN_CREDENTIALS_ADDRESS`, CAP-71
 ## Contents
 
 - [Install](#install)
+- [Quickstart](#quickstart)
 - [Common tasks](#common-tasks)
 - [Container image](#container-image)
 - [Verifying a release](#verifying-a-release)
 - [CLI](#cli)
-- [Quickstart](#quickstart)
 - [The two-pass simulation requirement](#the-two-pass-simulation-requirement)
 - [Credential types](#credential-types)
 - [Protocol version support](#protocol-version-support)
@@ -69,6 +69,84 @@ policy is the same one [docs/sdk-support.md](docs/sdk-support.md) applies to the
 SDK pin: it moves only when a dependency requires a newer Go version, and never
 on a schedule of its own. Check `go.mod` for the currently supported floor
 rather than relying on a version number quoted here.
+
+## Quickstart
+
+One program, one signed authorization entry, in about five minutes. It needs Go
+and no network, RPC endpoint or funded account.
+
+```sh
+mkdir soroauth-quickstart && cd soroauth-quickstart
+go mod init quickstart
+# save the program below as main.go
+go mod tidy && go run .
+```
+
+```go
+package main
+
+import (
+    "context"
+    "fmt"
+    "os"
+
+    "github.com/stellar/go-stellar-sdk/keypair"
+    "github.com/stellar/go-stellar-sdk/network"
+    "github.com/stellar/go-stellar-sdk/xdr"
+
+    "github.com/soroauth/soroauth-go"
+)
+
+func main() {
+    // A throwaway key. Yours comes from wherever you keep it.
+    signer := soroauth.NewEd25519Signer(keypair.MustRandom())
+
+    // The call being approved: hello() on a placeholder contract.
+    contract := xdr.ContractId{1}
+    invocation := xdr.SorobanAuthorizedInvocation{
+        Function: xdr.SorobanAuthorizedFunction{
+            Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+            ContractFn: &xdr.InvokeContractArgs{
+                ContractAddress: xdr.ScAddress{
+                    Type:       xdr.ScAddressTypeScAddressTypeContract,
+                    ContractId: &contract,
+                },
+                FunctionName: "hello",
+            },
+        },
+    }
+
+    entry, err := soroauth.AuthorizeInvocation(context.Background(),
+        soroauth.AuthorizeInvocationParams{
+            Signer:     signer,
+            Invocation: invocation,
+            // The last ledger the signature is valid for. On a real network,
+            // count from the latest ledger with soroauth.ExpirationAfter.
+            ValidUntilLedger:  1_000_000,
+            NetworkPassphrase: network.TestNetworkPassphrase,
+        })
+    check(err)
+
+    encoded, err := xdr.MarshalBase64(entry)
+    check(err)
+    fmt.Println(encoded) // the signed entry, as base64 XDR
+}
+
+// check stops the program on an error.
+func check(err error) {
+    if err != nil {
+        fmt.Fprintln(os.Stderr, err)
+        os.Exit(1)
+    }
+}
+```
+
+It prints the signed entry as base64 XDR. CI runs this exact program
+(`internal/readmesnippets/quickstart`).
+
+To sign the entries `simulateTransaction` returns, which is what a real
+transaction needs, continue with
+[Signing simulated entries](docs/signing-simulated-entries.md).
 
 ## Common tasks
 
@@ -822,60 +900,10 @@ latest conclusion on the tagged commit is successful. The release is only green
 when the artifacts it just published verify, so a release whose signatures or
 attestations are broken stays red rather than being announced.
 
-## Quickstart
-
-Simulation tells you which addresses must authorize a call. Hand those entries
-to soroauth, and put the signed ones back on the operation:
-
-```go
-sim, err := client.SimulateTransaction(ctx, rpc.SimulateTransactionRequest{
-    Transaction: encodedTx,
-    AuthMode:    rpc.AuthModeRecord,
-})
-if err != nil {
-    return err
-}
-
-entries := make([]xdr.SorobanAuthorizationEntry, 0, len(*sim.Results[0].AuthXDR))
-for _, encoded := range *sim.Results[0].AuthXDR {
-    // Simulated entries are untrusted input, so decode them through the
-    // library's bounded decoder rather than the SDK's default.
-    entry, err := soroauth.DecodeAuthorizationEntry(encoded)
-    if err != nil {
-        return err
-    }
-    entries = append(entries, entry)
-}
-
-ledger, err := client.GetLatestLedger(ctx)
-if err != nil {
-    return err
-}
-validUntil, err := soroauth.ExpirationAfter(ledger.Sequence, 1000)
-if err != nil {
-    return err
-}
-
-signed, err := soroauth.AuthorizeAll(ctx, entries,
-    []soroauth.Signer{soroauth.NewEd25519Signer(sender)},
-    validUntil, network.TestNetworkPassphrase)
-if err != nil {
-    return err // nothing partial is ever returned
-}
-
-op.Auth = signed // then re-simulate in enforce mode, assemble, sign, submit
-```
-
-This example is compiled by CI as `internal/readmesnippets/quickstart.go` — see
-[Verifying README snippets](CONTRIBUTING.md#verifying-readme-snippets-compile).
-
-Source-account entries pass straight through untouched, so you can hand over
-everything simulation returned without sorting by arm first.
-
 ## The two-pass simulation requirement
 
-The Quickstart comment
-`// then re-simulate in enforce mode, assemble, sign, submit` is doing a lot of
+The comment `// then re-simulate in enforce mode, assemble, sign, submit` in
+[Signing simulated entries](docs/signing-simulated-entries.md) is doing a lot of
 work. CAP-71-01 needs **two** simulation passes, and skipping the second is the
 single most common way to produce a transaction that builds, signs — and fails
 on-chain after fees are paid.
@@ -963,7 +991,7 @@ if err != nil {
 ```
 
 This example is compiled by CI as `internal/readmesnippets/twopass.go` — same
-verification story as the Quickstart above.
+verification story as the Quickstart.
 
 A `Soroban RPC integration helpers` package (see `docs/ISSUE_BACKLOG.md`) is
 planned to lift this flow — both passes, assembly, the resource fee — into one
@@ -1153,7 +1181,8 @@ new golden vector and, when protocol behavior changes, a live e2e run.
 ## Differences from the JS SDK
 
 soroauth is proven byte-for-byte against `@stellar/stellar-sdk@17.1.0`, and
-deviates from it in four deliberate ways.
+deviates from it on purpose. The four below matter most; every difference, with
+its reason, is in [Moving from the JS SDK](docs/migrating-from-js.md).
 
 - **A signature is only ever written to a node whose address matches the
   target** — `ForAddress`, or the signer's own `Address()`. The JS reference
@@ -1499,6 +1528,9 @@ reports the structure; it does not replace the rest of the Stellar toolchain.
 **v0.1.0. Unaudited.** The wire format is fixed by the protocol and pinned by
 the golden vectors, but this library is new and has not been reviewed by anyone
 outside its author. Read the code before you sign anything valuable with it.
+
+What a release may change, and how long it is maintained, is stated in the
+[compatibility and deprecation policy](docs/compatibility.md).
 
 ## Contributing
 

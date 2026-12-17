@@ -21,7 +21,7 @@ var readmeSnippets = []struct {
 	name       string
 	sourceFile string
 }{
-	{name: "quickstart", sourceFile: "quickstart.go"},
+	{name: "quickstart", sourceFile: "quickstart/main.go"},
 	{name: "twopass-enforce", sourceFile: "twopass.go"},
 	{name: "delegates", sourceFile: "delegates.go"},
 	{name: "allowresign", sourceFile: "allowresign.go"},

@@ -10,7 +10,7 @@ import (
 	"github.com/soroauth/soroauth-go"
 )
 
-// PasskeyParse backs docs/passkeys.md's "Step 2" section. See Quickstart's doc
+// PasskeyParse backs docs/passkeys.md's "Step 2" section. See SimulatedEntries's doc
 // comment for how the snippet markers relate to markdown fenced blocks. It is
 // never called; it exists only to be compiled, so the guide's examples cannot
 // rot.

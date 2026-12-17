@@ -8,7 +8,8 @@ extension, connecting the two pieces that already exist:
 ## The flow end to end
 
 1. The dapp simulates the transaction in **record** mode and takes the unsigned
-   authorization entry, exactly as the README's Quickstart does.
+   authorization entry, exactly as
+   [Signing simulated entries](../../docs/signing-simulated-entries.md) does.
 2. The page derives the payload **locally** with `soroauth.preimage(...)` from
    `@soroauth/wasm`, so it knows what it is approving. A source-account entry
    has no payload and is dropped from this flow.

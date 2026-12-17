@@ -9,6 +9,12 @@ one gets you an answer faster and keeps security reports out of public view.
 | A bug that is not a security issue | the [bug report form](https://github.com/soroauth/soroauth-go/issues/new?template=bug.yml)                                                | public     |
 | A security vulnerability           | [GitHub Security Advisories](https://github.com/soroauth/soroauth-go/security/advisories/new), as described in [SECURITY.md](SECURITY.md) | private    |
 
+## Supported versions
+
+Which releases receive fixes, what a new release may change, and which protocol
+versions each release targets are stated in the
+[compatibility and deprecation policy](docs/compatibility.md).
+
 ## Questions
 
 Read the [README](README.md), [ARCHITECTURE.md](ARCHITECTURE.md) and the guides

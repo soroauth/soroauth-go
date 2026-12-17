@@ -11,7 +11,7 @@ navigation.
 
 | Document                           | Answers                                                                                                    |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [README](../README.md)             | What soroauth is, how to install it, and a 20-line quickstart for signing a simulated entry.               |
+| [README](../README.md)             | What soroauth is, how to install it, and a one-program quickstart that signs an entry.                     |
 | [CLI reference](../README.md#cli)  | The CLI subcommands, including `diff` for comparing entries and detecting stale signatures.                |
 | [ARCHITECTURE](../ARCHITECTURE.md) | How the signing flow works, what each file is responsible for, and the CAP-71-01 delegate model.           |
 | [CONTRIBUTING](../CONTRIBUTING.md) | How to set up, what the tests expect, the commit format, and what a pull request has to pass.              |
@@ -28,8 +28,10 @@ navigation.
 | [signers](signers.md)                                             | Which signer to use for a given threat model, and what evidence backs each one.                                    |
 | [adding-a-signer](adding-a-signer.md)                             | How to add a signer adapter, run the conformance suite, and document its custody model.                            |
 | [signing-flow](signing-flow.md)                                   | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.               |
+| [signing-simulated-entries](signing-simulated-entries.md)         | How to sign the entries simulation returns and put them back on the operation.                                     |
 | [passkeys](passkeys.md)                                           | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                     |
 | [migrating](migrating.md)                                         | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                |
+| [migrating-from-js](migrating-from-js.md)                         | How soroauth differs from the JS SDK's `authorizeEntry`, and why.                                                  |
 | [soroauth-vs-explain](soroauth-vs-explain.md)                     | Where soroauth-go ends, where soroauth-explain begins, and how one entry flows through both.                       |
 | [multi-party-signing](multi-party-signing.md)                     | How three parties sign one delegate tree in sequence, and why the expiration cannot change once anyone has signed. |
 | [verification-limits](verification-limits.md)                     | What `soroauth verify` can and cannot establish offline.                                                           |
@@ -54,7 +56,7 @@ navigation.
 | [canonical-json](canonical-json.md)                   | The versioned JSON representation of an authorization entry, and what the decoder refuses.                         |
 | [host-rules](host-rules.md)                           | Every rule the Soroban host enforces on an entry, with its source, and the delegate tree depth and breadth limits. |
 | [root-package-assessment](root-package-assessment.md) | Why the root package is not split into subpackages, with the dependency graph that settles it.                     |
-| [glossary](glossary.md)                               | What credential arm, preimage, payload, nonce and delegate ordering mean, with the CAP that defines each.          |
+| [glossary](glossary.md)                               | What each protocol term means, with the CAP that defines it where one does.                                        |
 | [security-analysis](security-analysis.md)             | How CodeQL and dependency review run in CI, and how static-analysis findings are triaged.                          |
 | [muxed-addresses](muxed-addresses.md)                 | Audit of muxed account handling across every address-handling site in the library.                                 |
 | [FIXTURES](FIXTURES.md)                               | What each e2e fixture contract exercises, and why none is a product.                                               |
