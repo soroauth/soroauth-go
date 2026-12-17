@@ -105,11 +105,14 @@ These live next to the code they describe.
 
 ## Repository meta
 
-| Document                                                     | Answers                                                                     |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| [pull request template](../.github/pull_request_template.md) | What every pull request must state, including the wire-format checklist.    |
-| [Memory Audit](memory-audit.md)                              | Audit report identifying where key material and secrets are held in memory. |
-| [CLAUDE.md](../CLAUDE.md)                                    | The original build specification for this project, kept for reference.      |
+| Document                                                     | Answers                                                                                               |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| [pull request template](../.github/pull_request_template.md) | What every pull request must state, including the wire-format checklist.                              |
+| [Memory Audit](memory-audit.md)                              | Audit report identifying where key material and secrets are held in memory.                           |
+| [CLAUDE.md](../CLAUDE.md)                                    | The original build specification for this project, kept for reference.                                |
+| [caps](caps.md)                                              | Every CAP the library implements or depends on, what it governs, and where in the code it is enforced. |
+| [conventions](conventions.md)                                | Every enforced repository convention and the check or file that enforces it.                          |
+| [supply-chain](supply-chain.md)                              | The 12 supply-chain scan checks, their severities, and the advisory-policy rules.                     |
 
 - [`signers.md`](signers.md): Signer interfaces, threat models, evidence, and
   caveats.
