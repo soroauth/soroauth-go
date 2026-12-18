@@ -8,6 +8,25 @@ this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Add `RuleInvocationDepth` ("invocation-depth") to the host rule set as an
+  offline-checked rule. The sub-invocation tree is bounded at `MaxDecodeDepth`
+  (64) levels, the library's decode-safety bound. `validateInvocationRules` now
+  returns a `*HostRuleError` wrapping `ErrDecodeLimit`, so callers can branch on
+  it. (#877)
+- Confirm with the real host (`soroban-env-host = "=30.0.1"`) that negative
+  nonces and `i64::MAX` are accepted at pre-registration. `testdata/host-probe`
+  gains `entry_with_nonce` and two boundary tests. The `newNonce` doc comment is
+  updated to cross-reference the probe evidence. (#878)
+- Extend the Python parity harness to cover vectors in subdirectories of
+  `testdata/vectors/` (including `passkey/`) by switching from a shallow glob to
+  `glob.glob("**/*.json", recursive=True)`. (#880)
+- Add `docs/host-rule-violations.md` documenting what the host does with an
+  entry that violates each offline rule, with the host version it was observed
+  on. `testdata/host-probe` gains helpers and tests for invocation depth,
+  account signature count, and value depth. (#881)
+
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)
