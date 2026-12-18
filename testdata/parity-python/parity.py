@@ -217,7 +217,7 @@ def check_vector(path: Path) -> CaseResult:
 
 def run(vectors_dir: Path) -> list[CaseResult]:
     """Check every vector in ``vectors_dir`` and return the per-vector results."""
-    paths = sorted(Path(p) for p in glob.glob(os.fspath(vectors_dir / "*.json")))
+    paths = sorted(Path(p) for p in glob.glob(str(vectors_dir / "**" / "*.json"), recursive=True))
     if not paths:
         raise SystemExit(
             f"parity harness: no vectors found in {vectors_dir}; "

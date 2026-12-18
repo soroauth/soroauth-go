@@ -40,6 +40,24 @@ func delegateChain(t *testing.T, depth int, signature func(level int) xdr.ScVal)
 
 func voidSignature(int) xdr.ScVal { return voidVal() }
 
+// deepSubInvocation builds a chain of sub-invocations depth levels deep.
+func deepSubInvocation(depth int) xdr.SorobanAuthorizedInvocation {
+	contractId := xdr.ContractId(xdr.Hash{7})
+	inv := xdr.SorobanAuthorizedInvocation{
+		Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+			ContractFn: &xdr.InvokeContractArgs{
+				ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &contractId},
+				FunctionName:    "f",
+			},
+		},
+	}
+	if depth > 1 {
+		inv.SubInvocations = []xdr.SorobanAuthorizedInvocation{deepSubInvocation(depth - 1)}
+	}
+	return inv
+}
+
 // accountSigWithKeys builds a classic account signature vector whose maps
 // carry the given public keys in the given order.
 func accountSigWithKeys(keys ...[]byte) xdr.ScVal {
@@ -291,6 +309,16 @@ func ruleViolationCases() []ruleViolationCase {
 					return accountSigWithKeys(keyOf(9), keyOf(3))
 				}))
 			},
+		},
+		{
+			name: "sub-invocation tree deeper than MaxDecodeDepth",
+			rule: RuleInvocationDepth,
+			entry: func(t *testing.T) xdr.SorobanAuthorizationEntry {
+				e := withArgs(t)
+				e.RootInvocation = deepSubInvocation(MaxDecodeDepth + 1)
+				return e
+			},
+			also: []error{ErrDecodeLimit},
 		},
 		{
 			name: "create-contract with the Stellar Asset executable",

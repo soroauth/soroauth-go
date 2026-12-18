@@ -53,6 +53,7 @@ navigation.
 | [analyzer-heuristics](analyzer-heuristics.md)         | What each risk-analyzer heuristic catches and what it misses.                                                      |
 | [canonical-json](canonical-json.md)                   | The versioned JSON representation of an authorization entry, and what the decoder refuses.                         |
 | [host-rules](host-rules.md)                           | Every rule the Soroban host enforces on an entry, with its source, and the delegate tree depth and breadth limits. |
+| [host-rule-violations](host-rule-violations.md)       | What the host does with an entry that violates each rule, recorded from testdata/host-probe against soroban-env-host 30.0.1. |
 | [root-package-assessment](root-package-assessment.md) | Why the root package is not split into subpackages, with the dependency graph that settles it.                     |
 | [glossary](glossary.md)                               | What credential arm, preimage, payload, nonce and delegate ordering mean, with the CAP that defines each.          |
 | [security-analysis](security-analysis.md)             | How CodeQL and dependency review run in CI, and how static-analysis findings are triaged.                          |

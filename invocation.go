@@ -40,7 +40,10 @@ type AuthorizeInvocationParams struct {
 // source, because a predictable nonce is a signature an attacker can anticipate.
 //
 // The value is signed, so roughly half of all nonces are negative. That is
-// normal and is covered by the legacy_negative_nonce golden vector.
+// normal and is covered by the legacy_negative_nonce golden vector. The host
+// accepts both negative values and i64::MAX at the structural level (confirmed
+// by testdata/host-probe against soroban-env-host 30.0.1); the semantic
+// rejection for a reused nonce happens at execution time, not at pre-registration.
 func newNonce() (xdr.Int64, error) {
 	var buf [8]byte
 	if _, err := rand.Read(buf[:]); err != nil {
