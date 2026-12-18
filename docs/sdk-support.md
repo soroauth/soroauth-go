@@ -41,8 +41,8 @@ someone decides the SDK's change is one this library wants.
 There is no fixed schedule, and not every SDK release triggers an upgrade. The
 pin moves when the SDK ships something this library needs:
 
-- protocol helpers a supported network requires (the README's CAP-85 section
-  names the pending case: Protocol 28 helpers, when the SDK releases them),
+- protocol helpers a supported network requires (see the CAP-85 section below
+  for the Protocol 28 assessment; the helpers landed in v0.7.0),
 - a security fix in the SDK or in the XDR types it carries,
 - an XDR change that affects the authorization-entry wire format.
 
@@ -58,7 +58,7 @@ An SDK bump is a commit like any other, and it carries the same evidence:
 - A bump that touches protocol behaviour also gets a live run (`make e2e`)
   before it lands.
 - The change is recorded in `CHANGELOG.md`, and the README floor, the CAP-85
-  section and this page move together in the same commit. A breaking SDK change
+  section, the Bindings table and this page move together in the same commit. A breaking SDK change
   moves soroauth's own version accordingly, since this project adheres to
   Semantic Versioning (see `CHANGELOG.md`).
 
@@ -95,6 +95,51 @@ When the floor moves again, move it everywhere in one commit: `go.mod`, every
 `adapters/*/go.mod`, the README's install line, CONTRIBUTING's setup section,
 this page, and `CHANGELOG.md`. A floor that is only true in `go.mod` is a floor
 nobody can act on.
+
+## CAP-85 and Protocol 28
+
+CAP-85 introduces externally managed contract executables. It does **not** add a
+Soroban credential arm or a signing-preimage variant, so soroauth's authorization
+preimage construction requires no CAP-85-specific change.
+
+The current SDK pin, `go-stellar-sdk` v0.7.3, already includes Protocol 28 XDR
+support: the SDK's own changelog records CAP-85 and CAP-83 support in v0.7.0.
+The earlier text on this page described Protocol 28 helpers as a "pending case";
+that is no longer accurate — the helpers landed in v0.7.0 and the pin is v0.7.3.
+
+The full assessment, with evidence (live RPC output, XDR lines checked), lives in
+the README's [CAP-85 / Protocol 28](../README.md#cap-85--protocol-28) section.
+That section and this page move together whenever the SDK pin changes: a bump that
+touches protocol behaviour gets a new golden vector and, when observable behaviour
+changes, a live e2e run before it lands.
+
+Re-check this assessment when the Go SDK pin changes or a later CAP changes
+authorization-entry XDR or the signing preimage.
+
+## Bindings
+
+Five language bindings live in the `bindings/` directory. The table below states
+the publish status, registry, and coordinates for each.
+
+| Binding | Directory | Published | Registry | Package name | Version |
+| ------- | --------- | --------- | -------- | ------------ | ------- |
+| Node.js (Wasm) | `bindings/node/` | Yes | npm (`registry.npmjs.org`) | `@soroauth/node` | 0.1.0 |
+| Python (CFFI) | `bindings/python/` | No | — | `soroauth` (name reserved; not yet uploaded to PyPI) | 0.1.0 |
+| Rust crate | `bindings/rust/` | No | — | `soroauth` (not published to crates.io; `publish = false`) | 0.1.0 |
+| JVM (FFM) | `bindings/jvm/` | No | — | `org.soroauth:soroauth-jvm` (name and coordinates defined in `pom.xml`; not yet published to Maven Central) | 0.1.0 |
+| C shared library | `bindings/c/` | No | — | `libsoroauth` (C ABI; distributed as a release artifact, not through a package registry) | — |
+
+**Notes:**
+
+- The Node.js binding (`@soroauth/node`) is the only one currently installable
+  from a registry. Install it with `npm install @soroauth/node`.
+- All other bindings are built from source. Each `README.md` inside its
+  `bindings/<lang>/` directory describes how to build and use it.
+- Unpublished bindings carry version numbers in their manifests (`pyproject.toml`,
+  `Cargo.toml`, `pom.xml`), but those numbers do not correspond to published
+  releases.
+- The C binding has no package manifest; it is distributed as a compiled
+  `.so`/`.dylib` alongside `libsoroauth.h` via GitHub release assets.
 
 ## For consumers
 

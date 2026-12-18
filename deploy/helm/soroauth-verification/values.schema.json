@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "soroauth-verification chart values",
+  "description": "JSON Schema for the soroauth-verification Helm chart values. A wrong type or unknown key is rejected at install time (helm install --validate).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "replicaCount": {
+      "description": "Number of pod replicas. Minimum 1; at least 2 recommended to satisfy the default PodDisruptionBudget (minAvailable: 1).",
+      "type": "integer",
+      "minimum": 1,
+      "default": 2
+    },
+    "image": {
+      "description": "Container image settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "description": "Container image repository. The chart overrides the entry point to run the verification server.",
+          "type": "string",
+          "default": "ghcr.io/soroauth/soroauth-go"
+        },
+        "pullPolicy": {
+          "description": "Image pull policy. Use IfNotPresent in production; Always is acceptable in development.",
+          "type": "string",
+          "enum": ["Always", "IfNotPresent", "Never"],
+          "default": "IfNotPresent"
+        },
+        "tag": {
+          "description": "Image tag. Prefer a release tag or digest over 'latest' in production.",
+          "type": "string",
+          "default": "latest"
+        },
+        "digest": {
+          "description": "Image digest (e.g. sha256:abc123). When non-empty this takes precedence over tag. Recommended in production for reproducible deployments.",
+          "type": "string",
+          "default": ""
+        }
+      },
+      "required": ["repository", "pullPolicy", "tag", "digest"]
+    },
+    "imagePullSecrets": {
+      "description": "List of Kubernetes Secret names used to pull the image from a private registry.",
+      "type": "array",
+      "items": {"type": "object"},
+      "default": []
+    },
+    "nameOverride": {
+      "description": "Override the chart name component of generated resource names.",
+      "type": "string",
+      "default": ""
+    },
+    "fullnameOverride": {
+      "description": "Override the full name of generated resources, bypassing both the release name and the chart name.",
+      "type": "string",
+      "default": ""
+    },
+    "auth": {
+      "description": "Bearer-token authentication. The chart fails closed: it refuses to render without existingSecret. Never put the token in values.yaml or a ConfigMap.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "description": "Name of a pre-existing Kubernetes Secret that carries the bearer token. Required; the chart will not render without it.",
+          "type": "string"
+        },
+        "secretKey": {
+          "description": "Key inside the Secret whose value is the bearer token.",
+          "type": "string",
+          "default": "auth-token"
+        }
+      },
+      "required": ["existingSecret", "secretKey"]
+    },
+    "service": {
+      "description": "Kubernetes Service configuration for the API listener.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Service type. ClusterIP is the default; use LoadBalancer or NodePort to expose externally.",
+          "type": "string",
+          "enum": ["ClusterIP", "NodePort", "LoadBalancer", "ExternalName"],
+          "default": "ClusterIP"
+        },
+        "port": {
+          "description": "Port the Service exposes. The container listens on the same port.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 8080
+        },
+        "annotations": {
+          "description": "Additional annotations added to the Service resource.",
+          "type": "object",
+          "default": {}
+        }
+      },
+      "required": ["type", "port", "annotations"]
+    },
+    "metrics": {
+      "description": "Prometheus metrics listener configuration. Kept separate from the API listener so it can be scraped without exposing /verify.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Enable the metrics listener and its Service.",
+          "type": "boolean",
+          "default": true
+        },
+        "port": {
+          "description": "Port the metrics listener binds to. The corresponding Service exposes this port.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 9090
+        },
+        "service": {
+          "description": "Metrics Service settings.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "description": "Annotations added to the metrics Service, e.g. for Prometheus service discovery.",
+              "type": "object",
+              "default": {}
+            }
+          },
+          "required": ["annotations"]
+        },
+        "serviceMonitor": {
+          "description": "Prometheus Operator ServiceMonitor. Requires the Prometheus Operator CRDs. Disabled by default so plain clusters do not reject the chart.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Create a ServiceMonitor resource.",
+              "type": "boolean",
+              "default": false
+            },
+            "interval": {
+              "description": "Prometheus scrape interval.",
+              "type": "string",
+              "default": "30s"
+            },
+            "scrapeTimeout": {
+              "description": "Prometheus scrape timeout. Must be less than interval.",
+              "type": "string",
+              "default": "10s"
+            },
+            "labels": {
+              "description": "Additional labels added to the ServiceMonitor. Use these to match your Prometheus Operator's serviceMonitorSelector.",
+              "type": "object",
+              "default": {}
+            }
+          },
+          "required": ["enabled", "interval", "scrapeTimeout", "labels"]
+        }
+      },
+      "required": ["enabled", "port", "service", "serviceMonitor"]
+    },
+    "config": {
+      "description": "Server configuration. Each value is passed to the container as an environment variable and controls the behaviour documented in docs/verification-service.md.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readTimeout": {
+          "description": "Maximum duration to read an entire request, including the body.",
+          "type": "string",
+          "default": "5s"
+        },
+        "readHeaderTimeout": {
+          "description": "Maximum duration to read request headers.",
+          "type": "string",
+          "default": "5s"
+        },
+        "writeTimeout": {
+          "description": "Maximum duration to write the response.",
+          "type": "string",
+          "default": "10s"
+        },
+        "idleTimeout": {
+          "description": "Maximum time to wait for the next request on a keep-alive connection.",
+          "type": "string",
+          "default": "120s"
+        },
+        "maxBodyBytes": {
+          "description": "Maximum request body size in bytes. Requests larger than this are rejected with 413.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 1048576
+        },
+        "maxConcurrentRequests": {
+          "description": "Maximum number of requests processed concurrently. Excess requests receive 503.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 64
+        },
+        "rateLimitPerSecond": {
+          "description": "Sustained request rate per second allowed per client IP.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        },
+        "rateLimitBurst": {
+          "description": "Maximum burst size above rateLimitPerSecond that a client may consume instantaneously.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 100
+        }
+      },
+      "required": [
+        "readTimeout",
+        "readHeaderTimeout",
+        "writeTimeout",
+        "idleTimeout",
+        "maxBodyBytes",
+        "maxConcurrentRequests",
+        "rateLimitPerSecond",
+        "rateLimitBurst"
+      ]
+    },
+    "resources": {
+      "description": "Compute resource requests and limits for the verification service container.",
+      "type": "object",
+      "properties": {
+        "requests": {
+          "type": "object",
+          "properties": {
+            "cpu": {"type": "string"},
+            "memory": {"type": "string"}
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "cpu": {"type": "string"},
+            "memory": {"type": "string"}
+          }
+        }
+      }
+    },
+    "probes": {
+      "description": "Kubernetes readiness, liveness, and startup probe configuration. All three use /healthz, which is unauthenticated and reports process liveness.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "readiness": {
+          "description": "Readiness probe parameters.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "initialDelaySeconds": {"type": "integer", "minimum": 0, "default": 2},
+            "periodSeconds": {"type": "integer", "minimum": 1, "default": 10},
+            "timeoutSeconds": {"type": "integer", "minimum": 1, "default": 2},
+            "failureThreshold": {"type": "integer", "minimum": 1, "default": 3}
+          },
+          "required": ["initialDelaySeconds", "periodSeconds", "timeoutSeconds", "failureThreshold"]
+        },
+        "liveness": {
+          "description": "Liveness probe parameters.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "initialDelaySeconds": {"type": "integer", "minimum": 0, "default": 10},
+            "periodSeconds": {"type": "integer", "minimum": 1, "default": 20},
+            "timeoutSeconds": {"type": "integer", "minimum": 1, "default": 2},
+            "failureThreshold": {"type": "integer", "minimum": 1, "default": 3}
+          },
+          "required": ["initialDelaySeconds", "periodSeconds", "timeoutSeconds", "failureThreshold"]
+        },
+        "startup": {
+          "description": "Startup probe parameters. Gives the container time to initialise before the liveness probe begins.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "initialDelaySeconds": {"type": "integer", "minimum": 0, "default": 1},
+            "periodSeconds": {"type": "integer", "minimum": 1, "default": 2},
+            "timeoutSeconds": {"type": "integer", "minimum": 1, "default": 2},
+            "failureThreshold": {"type": "integer", "minimum": 1, "default": 30}
+          },
+          "required": ["initialDelaySeconds", "periodSeconds", "timeoutSeconds", "failureThreshold"]
+        }
+      },
+      "required": ["readiness", "liveness", "startup"]
+    },
+    "podSecurityContext": {
+      "description": "Security context applied to the pod. Defaults enforce non-root execution and a seccomp profile.",
+      "type": "object"
+    },
+    "securityContext": {
+      "description": "Security context applied to the container. Defaults drop all capabilities and disallow privilege escalation.",
+      "type": "object"
+    },
+    "podAnnotations": {
+      "description": "Annotations added to every pod.",
+      "type": "object",
+      "default": {}
+    },
+    "podLabels": {
+      "description": "Additional labels added to every pod.",
+      "type": "object",
+      "default": {}
+    },
+    "nodeSelector": {
+      "description": "Node selector for pod scheduling.",
+      "type": "object",
+      "default": {}
+    },
+    "tolerations": {
+      "description": "Tolerations for pod scheduling.",
+      "type": "array",
+      "default": []
+    },
+    "affinity": {
+      "description": "Affinity rules for pod scheduling.",
+      "type": "object",
+      "default": {}
+    },
+    "terminationGracePeriodSeconds": {
+      "description": "Seconds to wait after SIGTERM before the pod is forcibly killed.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 30
+    },
+    "podDisruptionBudget": {
+      "description": "PodDisruptionBudget to protect availability during voluntary disruptions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create a PodDisruptionBudget resource.",
+          "type": "boolean",
+          "default": true
+        },
+        "minAvailable": {
+          "description": "Minimum number of pods that must remain available during a voluntary disruption.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 1
+        }
+      },
+      "required": ["enabled", "minAvailable"]
+    },
+    "autoscaling": {
+      "description": "Horizontal Pod Autoscaler configuration.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Create an HPA resource. When enabled, replicaCount sets the initial replica count only.",
+          "type": "boolean",
+          "default": false
+        },
+        "minReplicas": {
+          "description": "Minimum replica count enforced by the HPA.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 2
+        },
+        "maxReplicas": {
+          "description": "Maximum replica count the HPA will scale to.",
+          "type": "integer",
+          "minimum": 1,
+          "default": 10
+        },
+        "targetCPUUtilizationPercentage": {
+          "description": "Target average CPU utilisation percentage that triggers scaling.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 70
+        }
+      },
+      "required": ["enabled", "minReplicas", "maxReplicas", "targetCPUUtilizationPercentage"]
+    }
+  },
+  "required": ["replicaCount", "image", "auth", "service", "metrics", "config", "resources", "probes", "podDisruptionBudget", "autoscaling"]
+}
