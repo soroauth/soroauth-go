@@ -407,6 +407,16 @@ var (
 	// RuleDelegateDepth, so errors.Is(err, ErrHostRuleViolation) also matches,
 	// and a tree deeper than MaxDelegateDepth matches ErrDecodeLimit as well.
 	ErrDelegateDepthLimit = errors.New("delegate tree exceeds the depth limit")
+
+	// ErrNoNextProtocol is returned by EnableNextProtocol when no not-yet-live
+	// protocol behaviour is currently gated behind the flag.
+	//
+	// A value of 0 for nextProtocolVersion means this build has no future
+	// protocol seam open. The flag exists as a lifecycle mechanism; when a
+	// new CAP lands, the constant is set, this error stops being returned, and
+	// the flag unlocks the gated behaviour. When the protocol goes live the
+	// flag and this error are removed in the same minor release.
+	ErrNoNextProtocol = errors.New("no not-yet-live protocol version is currently gated behind a flag")
 )
 
 // NoMatchingCredentialNodeError is returned when no credential node in the

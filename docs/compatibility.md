@@ -1,55 +1,30 @@
-# Compatibility and deprecation policy
+# Protocol Compatibility Matrix
 
-This page describes what a release promises. The project is currently `v0.1.0`:
-the pre-1.0 status is real, so consumers should pin a version and run the
-frozen-vector and integration tests before upgrading.
+This document is generated from `compatmatrix.go` by `go generate ./...`.
+Do not edit it by hand; run `go generate` to regenerate.
 
-## Compatibility surfaces
+Each cell shows what `CheckProtocolCompatibility` returns for that
+credential arm at that protocol version:
 
-| Surface       | Promise                                                                                                        | How to detect a change                               |
-| ------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Go API        | Exported Go names and their documented semantics remain source-compatible within a minor release.              | `go test`, `go vet`, and the package docs.           |
-| Wire output   | Signed preimages, authorization-entry XDR, and assembled transaction bytes must not change accidentally.       | Frozen vectors, parity tests, and the release notes. |
-| CLI flags     | Existing commands and flags keep their meaning; a renamed or removed flag is a breaking change.                | `soroauth man`, CLI tests, and the changelog.        |
-| JSON          | Object names and documented fields are stable; new fields are additive unless the release notes say otherwise. | CLI JSON tests and the command reference.            |
-| Vector schema | Vector files carry a schema version and loaders reject unknown versions.                                       | `make vectors-check` and the vector README.          |
-| SDK support   | The supported `go-stellar-sdk` floor and pin are recorded in `docs/sdk-support.md`.                            | The compatibility table and `go.mod`.                |
+- **accepted** — the arm exists at that protocol and behaves as defined.
+- **rejected** — the protocol predates the arm; the transaction cannot be decoded.
+- **accepted\*** — accepted, but with semantics that differ from an earlier protocol.
+- **unknown** — not decided by any cited rule.
 
-An implementation detail is not a compatibility promise merely because it is
-visible in a log. In contrast, anything a caller must parse, sign, store, or
-reproduce is a public surface and must be reviewed as such.
+| Credential arm | Protocol 19 | Protocol 20 | Protocol 21 | Protocol 26 | Protocol 27 | Protocol 28 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `source_account` | rejected | accepted | accepted | accepted | accepted | accepted |
+| `address` | rejected | accepted | accepted | accepted | accepted\* | accepted\* |
+| `address_v2` | rejected | rejected | rejected | rejected | accepted | accepted |
+| `address_with_delegates` | rejected | rejected | rejected | rejected | accepted | accepted |
 
-## Versioning
+## Sources
 
-Releases follow Semantic Versioning. Before 1.0, minor releases may still
-contain intentional breaking changes, but they must be called out prominently in
-`CHANGELOG.md`, with migration guidance when a caller has to change code or
-stored data. Patch releases are for fixes that preserve the documented API and
-wire behavior. A wire-format correction is treated as security-sensitive even
-when its Go signature is unchanged.
+- [CAP-46-11](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0046-11.md) — Soroban Authorization Framework (Protocol 20)
+- [CAP-71-01](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0071-01.md) — Delegated Signers (Protocol 27)
+- [CAP-71-02](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0071-02.md) — Address-Bound V2 Credentials (Protocol 27)
 
-The release version is the module tag and the CLI's `version` output. Generated
-vectors and protocol references are versioned separately where their schema is
-independent of the Go module.
-
-## Deprecation and support
-
-Deprecate an exported name or CLI flag before removing it. The deprecation must
-say what replaces it, appear in Go documentation or `soroauth man`, and be
-listed in the changelog. Keep the deprecated path working for at least the next
-minor release when practical; security fixes may shorten that window, but the
-reason must be documented.
-
-The project supports the current release line and the immediately previous minor
-line for fixes that affect security or make the documented workflow unusable.
-Older lines are best-effort only. A release is not supported merely because its
-tag remains downloadable. See `SUPPORT.md` for the reporting channel, and never
-include secret seeds in a compatibility report.
-
-## Upgrade checklist
-
-1. Read the release's `CHANGELOG.md` and `docs/sdk-support.md`.
-2. Run the frozen-vector, parity, CLI, and integration tests.
-3. Compare JSON output and transaction bytes if your application stores either.
-4. Re-check the signer and RPC operational assumptions after any adapter or
-   verification-service change.
+The `accepted*` verdict (DifferentSemantics) means `SOROBAN_CREDENTIALS_ADDRESS`
+entries are accepted from Protocol 27 on, but the host additionally exposes an
+empty delegate list to `__check_auth` (CAP-71-01). The authorization bytes and
+the signature are unchanged.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/stellar/go-stellar-sdk/network"
 	"github.com/stellar/go-stellar-sdk/xdr"
 
 	"github.com/soroauth/soroauth-go/internal/xdrcopy"
@@ -18,6 +19,8 @@ type authorizeConfig struct {
 	allowResignAddresses []string
 	hook                 hookList
 	auditSink            AuditSink
+	expectedPassphrase   string
+	hasNetworkCheck      bool
 }
 
 // AuthorizeOption adjusts how AuthorizeEntry behaves.
@@ -72,6 +75,30 @@ func AllowResign(addresses ...string) AuthorizeOption {
 	return func(c *authorizeConfig) {
 		c.allowResign = true
 		c.allowResignAddresses = addresses
+	}
+}
+
+// WithNetworkCheck adds a network-passphrase guard at preimage-build time.
+//
+// When set, AuthorizeEntry refuses the call with ErrWrongNetwork if
+// networkPassphrase and expected do not produce the same network ID. The check
+// runs before the signer is called, so a misconfigured caller is caught here
+// rather than producing a payload whose signature the target network rejects.
+//
+// This is the stateless counterpart of PinSignerToNetwork. Use it when the
+// expectation comes from a configuration value that should agree with the
+// passphrase the caller supplies to every AuthorizeEntry call. The two guards
+// compose: WithNetworkCheck catches the mismatch at the call site, and a
+// pinned signer also catches it in Sign if the check is somehow bypassed.
+//
+// The expected passphrase may be a human-readable passphrase or a constant
+// from go-stellar-sdk's network package; both are compared by their SHA-256
+// network IDs, so "Public Global Stellar Network ; September 2015" and any
+// alias that hashes to the same ID are considered equivalent.
+func WithNetworkCheck(expected string) AuthorizeOption {
+	return func(c *authorizeConfig) {
+		c.expectedPassphrase = expected
+		c.hasNetworkCheck = true
 	}
 }
 
@@ -265,6 +292,21 @@ func AuthorizeEntry(
 	var config authorizeConfig
 	for _, opt := range opts {
 		opt(&config)
+	}
+
+	// Network check: if the caller supplied WithNetworkCheck, verify that the
+	// expected passphrase and the caller-supplied passphrase produce the same
+	// network ID before any work is done. This catches a misconfigured caller
+	// (a signer configured for testnet signing an entry for mainnet) at the
+	// call site rather than producing a payload that the target network rejects.
+	if config.hasNetworkCheck {
+		got := network.ID(networkPassphrase)
+		want := network.ID(config.expectedPassphrase)
+		if !bytes.Equal(got[:], want[:]) {
+			return xdr.SorobanAuthorizationEntry{}, fmt.Errorf(
+				"soroauth: authorize entry: network passphrase mismatch (got %x, want %x): %w",
+				got, want, ErrWrongNetwork)
+		}
 	}
 
 	// Source-account entries carry no signature of their own; the transaction

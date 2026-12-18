@@ -207,6 +207,7 @@ exact
 exactly
 commit
 commits
+compatmatrix
 sha
 shas
 checksum

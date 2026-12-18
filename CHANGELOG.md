@@ -8,6 +8,21 @@ this project adheres to
 
 ## [Unreleased]
 
+- feat(protocol): report which CAP each validation rule enforces — add
+  `CAPCitation` to `HostRule` and `HostRuleError`; `TestHostRulesAreWellFormed`
+  rejects rules added without a citation. (#875)
+- feat(protocol): detect an entry built for a different network before signing —
+  add `WithNetworkCheck` option to `AuthorizeEntry`; document both network
+  guards in `docs/signing-flow.md`. (#876)
+- feat(protocol): prepare for the next protocol version behind a flag — add
+  `NextProtocolFlag`, `EnableNextProtocol`, `IsNextProtocolEnabled`, and
+  `ErrNoNextProtocol`; currently a no-op seam with documented removal process.
+  (#874)
+- feat(protocol): a compatibility statement per protocol version, generated and
+  tested — add `CompatibilityMatrix`, `GenerateCompatibilityDoc`, and
+  `cmd/gen-compat-doc`; `docs/compatibility.md` is generated from code and drift
+  fails CI. (#873)
+
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)

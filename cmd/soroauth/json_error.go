@@ -70,6 +70,7 @@ var sentinelJSONErrors = []sentinelJSONError{
 	{soroauth.ErrSignerRotation, "signer_rotation", "--secret-env", "the signer's key was rotated part-way through the batch"},
 	{soroauth.ErrMergePayloadMismatch, "merge_payload_mismatch", "--entry", "entries have different signing payloads"},
 	{soroauth.ErrMergeSignatureConflict, "merge_signature_conflict", "--entry", "entries have conflicting signatures for the same node"},
+	{soroauth.ErrNoNextProtocol, "no_next_protocol", "", "no not-yet-live protocol version is currently gated behind a flag"},
 	// Last: every host-rule violation matches it, and the rules with their
 	// own sentinel (duplicate delegate, too many signatures, delegate depth)
 	// are reported by that more precise code above.

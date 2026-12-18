@@ -399,6 +399,9 @@ func TestHostRulesAreWellFormed(t *testing.T) {
 		if !strings.Contains(rule.Source, "soroban-env-") {
 			t.Errorf("rule %s cites %q, which names no rs-soroban-env crate", rule.ID, rule.Source)
 		}
+		if rule.CAPCitation == "" {
+			t.Errorf("rule %s has no CAPCitation; add the CAP and section, or \"host-implementation-only\"", rule.ID)
+		}
 		if seen[rule.ID] {
 			t.Errorf("rule %s is listed twice", rule.ID)
 		}
@@ -722,6 +725,28 @@ func TestHostRuleErrorMessagesStayShort(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "MaxDelegateDepth") {
 		t.Errorf("message %q lost the violation itself", err)
+	}
+}
+
+// TestHostRuleErrorExposesCAPCitation confirms that a HostRuleError carries the
+// CAPCitation from the violated rule so callers do not have to look it up
+// separately.
+func TestHostRuleErrorExposesCAPCitation(t *testing.T) {
+	for _, tc := range ruleViolationCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := tc.entry(t)
+			err := ValidateEntry(entry)
+			if err == nil {
+				t.Fatal("ValidateEntry accepted a known-invalid entry; want a HostRuleError")
+			}
+			var hre *HostRuleError
+			if !errors.As(err, &hre) {
+				t.Fatalf("error is %T, want *HostRuleError", err)
+			}
+			if hre.CAPCitation == "" {
+				t.Errorf("HostRuleError for rule %q has an empty CAPCitation", hre.Rule)
+			}
+		})
 	}
 }
 
