@@ -16,9 +16,9 @@ this project adheres to
   returns a `*HostRuleError` wrapping `ErrDecodeLimit`, so callers can branch on
   it. (#877)
 - Confirm with the real host (`soroban-env-host = "=30.0.1"`) that negative
-  nonces and `i64::MAX` are accepted at pre-registration.
-  `testdata/host-probe` gains `entry_with_nonce` and two boundary tests. The
-  `newNonce` doc comment is updated to cross-reference the probe evidence. (#878)
+  nonces and `i64::MAX` are accepted at pre-registration. `testdata/host-probe`
+  gains `entry_with_nonce` and two boundary tests. The `newNonce` doc comment is
+  updated to cross-reference the probe evidence. (#878)
 - Extend the Python parity harness to cover vectors in subdirectories of
   `testdata/vectors/` (including `passkey/`) by switching from a shallow glob to
   `glob.glob("**/*.json", recursive=True)`. (#880)
