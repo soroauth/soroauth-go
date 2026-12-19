@@ -8,6 +8,10 @@ this project adheres to
 
 ## [Unreleased]
 
+- feat(integrations): `soroauth bundle create` and `bundle verify` for offline
+  review; `/readyz` self-verifying readiness; header, upload and startup bounds
+  against hostile clients; a devcontainer and workflow toolchain drift check
+  (#836, #838, #840, #842)
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)

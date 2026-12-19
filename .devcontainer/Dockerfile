@@ -44,6 +44,7 @@ COPY e2e/contracts/stellar-cli.version /opt/devcontainer/pins/e2e/contracts/stel
 COPY e2e/contracts/stellar-cli.sha256 /opt/devcontainer/pins/e2e/contracts/stellar-cli.sha256
 COPY bindings/rust/rust-toolchain.toml /opt/devcontainer/pins/bindings/rust/rust-toolchain.toml
 COPY testdata/parity-rust/rust-toolchain.toml /opt/devcontainer/pins/testdata/parity-rust/rust-toolchain.toml
+COPY testdata/host-probe/rust-toolchain.toml /opt/devcontainer/pins/testdata/host-probe/rust-toolchain.toml
 COPY .devcontainer/pins.sh .devcontainer/install-toolchains.sh /opt/devcontainer/
 
 RUN bash /opt/devcontainer/install-toolchains.sh /opt/devcontainer/pins \

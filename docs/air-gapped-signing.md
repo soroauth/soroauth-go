@@ -127,6 +127,48 @@ payload-binding check:
   physical theft, malware on the offline machine that reads the seed from
   memory), the air gap does not help.
 
+## The offline bundle
+
+A bundle is the artefact that crosses the gap in step 1: one readable JSON file
+with the entry, its preimage, the expected payload and the checks, so nothing is
+assembled by hand.
+
+```bash
+# Online machine: build the bundle. The file's SHA-256 is printed to stderr.
+soroauth bundle create --entry - --network testnet --valid-until 1234567 \
+    --out bundle.json < entry-to-sign.b64
+
+# Offline machine: check it, with the digest read over a separate channel.
+soroauth bundle verify --bundle bundle.json --expect-digest <sha256>
+```
+
+Neither command uses the network. `create` also takes a transaction envelope and
+records one item per authorization entry.
+
+### Format, version 1
+
+| Field                | Meaning                                                  |
+| -------------------- | -------------------------------------------------------- |
+| `format`             | Always `soroauth-offline-bundle`.                        |
+| `version`            | `1`. A reader refuses a version it does not know.        |
+| `network_passphrase` | The network every payload is bound to.                   |
+| `valid_until_ledger` | The expiration every payload is bound to.                |
+| `steps`              | The procedure, for a reader who has only the file.       |
+| `entries[]`          | One object per authorization entry, with the keys below. |
+
+Each entry has `operation_index` and `entry_index` (both 0 for a bare entry),
+`entry` (base64 XDR), `summary` (what `soroauth inspect` reports), `preimage`
+(base64 `HashIdPreimage`), `payload` (hex SHA-256 of the preimage) and
+`signatures` (the address and verdict of each credential node).
+`source_account: true` marks an entry that has no payload of its own.
+
+`verify` recomputes every derived field from `entry`, the passphrase and the
+expiration. It exits 4 and prints `FAIL <part>: <reason>`, for example
+`FAIL entries[0].payload`, when a field disagrees, a signature is invalid or
+cannot be checked offline, or the digest differs. Without `--expect-digest` it
+proves only that the bundle agrees with itself: whoever replaces the whole file
+can make it agree, so compare the digest or read the summary.
+
 ## Command reference
 
 ### Offline machine commands

@@ -80,6 +80,7 @@ commands:
   delegates      wrap an entry in a delegated-signer credential
   inspect        print an entry's structure as JSON
   verify         check an entry's signatures without submitting it
+  bundle         make and check an offline review bundle
   diff           compare two entries and report what changed
   tree           render an entry's delegate tree as ASCII, DOT, or JSON
   tui            interactive TUI for inspecting and signing an entry
@@ -223,6 +224,7 @@ var cliSubcommands = map[string]cliSubcommand{
 	"inspect":   runInspect,
 	"diff":      runDiff,
 	"verify":    runVerify,
+	"bundle":    runBundle,
 	"tree": func(args []string, stdout, stderr io.Writer, getenv func(string) string, _ io.Reader) error {
 		return runTree(args, stdout, stderr, getenv)
 	},

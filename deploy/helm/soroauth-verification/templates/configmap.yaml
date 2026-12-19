@@ -14,6 +14,9 @@ data:
   # The int64 conversion is required: Helm parses an unquoted YAML integer as a
   # float, and quota would render 1048576 as 1.048576e+06, which the service
   # then refuses as a malformed bound.
+  BODY_READ_TIMEOUT: {{ .Values.config.bodyReadTimeout | quote }}
+  READY_CHECK_INTERVAL: {{ .Values.config.readyCheckInterval | quote }}
+  MAX_HEADER_BYTES: {{ .Values.config.maxHeaderBytes | int64 | quote }}
   MAX_BODY_BYTES: {{ .Values.config.maxBodyBytes | int64 | quote }}
   MAX_CONCURRENT_REQUESTS: {{ .Values.config.maxConcurrentRequests | int64 | quote }}
   RATE_LIMIT_PER_SECOND: {{ .Values.config.rateLimitPerSecond | int64 | quote }}

@@ -24,7 +24,7 @@ pin_go() {
 
 # The lowest Node release the repository's tooling accepts.
 pin_node_min() {
-  jq -r '.engines.node // empty' "$1/testdata/gen/package.json" | sed -n 's/^>=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'
+  sed -n 's/.*"node"[[:space:]]*:[[:space:]]*">=\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' "$1/testdata/gen/package.json"
 }
 
 pin_stellar() {
@@ -39,3 +39,18 @@ pin_rust_channels() {
       sed -n 's/^channel *= *"\(.*\)".*/\1/p' "$f"
     done | sort -u
 }
+
+# Run directly (not sourced), this prints the versions the dev container and CI
+# are expected to use, without building the image:
+#
+#   bash .devcontainer/pins.sh
+print_pins() {
+  printf 'go %s\n' "$(pin_go "$1")"
+  printf 'node >=%s\n' "$(pin_node_min "$1")"
+  pin_rust_channels "$1" | sed 's/^/rust /'
+  printf 'stellar-cli %s\n' "$(pin_stellar "$1")"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  print_pins "$(cd "$(dirname "$0")/.." && pwd)"
+fi
