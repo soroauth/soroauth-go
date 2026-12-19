@@ -8,6 +8,14 @@ this project adheres to
 
 ## [Unreleased]
 
+- feat(wasm): state the `@soroauth/wasm` versioning policy and require a
+  deprecation release before an export is removed (#835)
+- feat(extension): limit the browser extension to `http://localhost`, expose the
+  two modules its gate imports, and require a reason for every grant (#837)
+- feat(examples): add authentication, request bounds, structured logs and a
+  signing policy to the remote signer example (#843)
+- feat(packaging): run every binding's consumer smoke test from one image (#844)
+
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)

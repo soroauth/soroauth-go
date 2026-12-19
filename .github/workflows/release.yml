@@ -457,6 +457,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The export removal check compares against the previous release tag.
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
@@ -468,6 +471,10 @@ jobs:
           cache-dependency-path: wasm/ts/package-lock.json
       - name: record tool versions
         run: bash .github/scripts/record-tool-versions.sh go . node wasm/ts/package-lock.json
+      - name: no export removed without a deprecation release
+        env:
+          SOROAUTH_REQUIRE_RELEASE_BASELINE: '1'
+        run: go test -count=1 ./scripts/wasmapi
       - name: python sdk parity
         run: |
           python3 -m venv .venv-parity

@@ -414,4 +414,4 @@ auditwheel
 delocate
 manylinux
 initialisation
-GOMAXPROCS
+GOMAXPROCSwasmapi

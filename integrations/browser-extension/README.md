@@ -86,6 +86,16 @@ A gate that is present but throws, declines, or resolves to anything other than
 `true` is a refusal: an error in the extension can never silently downgrade to
 signing anyway.
 
+## Permissions
+
+The manifest asks for no API or host permission. What it does ask for is one
+content script and a set of web-accessible resources, both limited to
+`http://localhost/*`. Each has a stated reason in
+[`permissions.json`](permissions.json), and `permissions_test.go` (part of
+`go test ./...`) fails when the manifest gains a grant without one, keeps a
+reason for a grant it dropped, or exposes a file the gate does not load. To
+serve a page from another origin, add it to the manifest and give its reason.
+
 ## Build and test
 
 The extension vendors the wasm core and the typed wrapper from the repository

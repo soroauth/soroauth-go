@@ -21,6 +21,7 @@
     "ci-action.yml",
     "ci-image.yml",
     "ci-packaging.yml",
+    "ci-binding-smoke.yml",
     "ci-sdk-main.yml",
     "ci-devcontainer.yml",
     "ci-python.yml",
@@ -390,6 +391,15 @@
         "docker",
         "jq",
         "python3"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ]
+    },
+    "ci-binding-smoke.yml/smoke": {
+      "requires": [
+        "docker"
       ],
       "os": [
         "linux",

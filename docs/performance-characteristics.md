@@ -7,6 +7,22 @@ delegates paths differ by up to 7 allocs between the toolchains). **Benchmark
 tool:**
 `go test -run '^$' -bench . -benchmem -count=1 . | tee /tmp/bench.out && go run ./scripts/checkbench /tmp/bench.out testdata/bench/budgets.json`
 
+## Binding smoke image: CI time
+
+`ci / binding smoke` runs all five bindings' consumer smoke tests from one image
+([`packaging/smoke/`](../packaging/smoke/)). Baseline, from the newest
+successful run of each separate workflow when the image was added:
+
+| Job                              | Run         | Duration |
+| -------------------------------- | ----------- | -------- |
+| `ci / rust`, crate over the core | 46382322183 | 20 s     |
+| `ci / jvm`, ubuntu-latest        | 46297987558 | 33 s     |
+| `ci / jvm`, macos-latest         | 46297987558 | 70 s     |
+| `ci / python`, `ci / node`       | none        | unknown  |
+
+The shared job has not been timed, so no improvement is claimed. It builds the
+image on every run and replaces none of the jobs above.
+
 ## Signing path
 
 All signing-path budgets carry ~40% headroom over the measured maximum, so a Go

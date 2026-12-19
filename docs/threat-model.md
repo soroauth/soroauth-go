@@ -215,6 +215,28 @@ cannot check. Each claim cites the code that enforces the check.
   `max_live_until_ledger` are also rejected by the network; the library does not
   cap
 
+## Browser extension permissions
+
+The [reference extension](../integrations/browser-extension/) can complete a
+passkey signature, so what its manifest grants is the reach of anyone who
+compromises it.
+
+| Grant                                        | Scope                | What a compromise gets                                              |
+| -------------------------------------------- | -------------------- | ------------------------------------------------------------------- |
+| API permissions (`permissions`)              | none                 | No tabs, storage, cookies, scripting or network-interception APIs.  |
+| Host permissions (`host_permissions`)        | none                 | No cross-origin requests with extension privileges.                 |
+| `content_scripts`, one script                | `http://localhost/*` | Script in pages on that origin only, at `document_start`.           |
+| `web_accessible_resources`, the gate's files | `http://localhost/*` | Those pages can load the files, and so can detect that it is there. |
+
+The reasons are in
+[`permissions.json`](../integrations/browser-extension/permissions.json), and a
+test fails on a grant without one.
+
+What this does not protect against: the gate runs in the page's own world, so a
+malicious or compromised page on a matched origin can replace
+`globalThis.soroauthExplain` or call WebAuthn without it. The narrow match
+limits where the extension acts; it does not make the page trustworthy.
+
 ## Summary
 
 | Boundary     | Library assumes                                         | Library checks                                                                                               | Library cannot check                                                           |

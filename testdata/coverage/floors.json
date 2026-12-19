@@ -42,6 +42,11 @@
       "reason": "the signing path's deep copy: every entry-returning function goes through it and aliasing here mutates caller input",
       "signing_path": true
     },
+    "github.com/soroauth/soroauth-go/examples/remote-signer": {
+      "measured": 83.6,
+      "floor": 80.0,
+      "reason": "the remote signer adopters copy: authentication, request bounds and the signing policy must keep refusing"
+    },
     "github.com/soroauth/soroauth-go/remote": {
       "measured": 66.94,
       "floor": 66.9,
@@ -115,7 +120,6 @@
   },
   "excluded": {
     "github.com/soroauth/soroauth-go/cmd/gencorpus": "dev tool, exercised by CI itself: CI regenerates the fuzz seed corpus and fails on drift",
-    "github.com/soroauth/soroauth-go/examples/remote-signer": "no tests by design: examples are documentation and are exercised by golden/e2e runs",
     "github.com/soroauth/soroauth-go/internal/readmesnippets": "no tests by design: its snippets are owned by the root package's README/docs drift tests",
     "github.com/soroauth/soroauth-go/scripts/checkbench": "dev tool, exercised by CI itself: the bench job runs it on every push to main",
     "github.com/soroauth/soroauth-go/scripts/frozengen": "dev tool, exercised by CI itself: run inside an old release's worktree to generate the frozen set (testdata/frozen/README.md)"

@@ -13,6 +13,7 @@
     "branch-protection-drift.yml": "scheduled/manual workflow; compares the live ruleset against the committed policy and does not gate PRs",
     "ci-action.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
     "ci-adapters.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-binding-smoke.yml": "path-filtered push-only advisory workflow; does not gate every PR",
     "ci-browser-offline.yml": "path-filtered PR workflow; excluded from always-on PR budget by design",
     "ci-deploy.yml": "path-filtered PR workflow; excluded from always-on PR budget by design",
     "ci-devcontainer.yml": "path-filtered or push-only advisory workflow; does not gate every PR",

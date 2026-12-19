@@ -10,6 +10,25 @@ two-pass simulation requirement) and [ARCHITECTURE.md](../ARCHITECTURE.md) (the
 signing flow). The passkey-specific path has its own guide:
 [passkeys.md](passkeys.md).
 
+## Upgrading the `@soroauth/wasm` package
+
+A browser application ships its own copy of the package, so it upgrades on its
+own schedule.
+
+1. Pin an exact version. Releases are below 1.0 and a minor release may break
+   you; the [versioning policy](../wasm/ts/README.md#versioning-and-deprecation)
+   says what is guaranteed.
+2. Upgrade the package as a whole. `soroauth.wasm` and `wasm_exec.js` must come
+   from the same version, including any copy your build or CDN configuration
+   serves. Update Subresource Integrity hashes at the same time.
+3. Move off anything marked `@deprecated` before going further. A removal is
+   always preceded by a stable release that deprecates it, so upgrading one
+   release at a time shows you the warning before the break.
+4. Run your own signing tests against known payloads. The deprecation guarantee
+   covers which exports exist, not how they behave.
+
+No export is deprecated today.
+
 ## The mental model shift
 
 Hand-rolled signing code usually signs _bytes it assembled itself_. soroauth's

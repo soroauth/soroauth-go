@@ -10,7 +10,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://localhost/*"],
+      "matches": ["http://localhost/*"],
       "js": ["src/content.js"],
       "run_at": "document_start"
     }
@@ -19,14 +19,16 @@
     {
       "resources": [
         "src/injected.js",
+        "src/core.js",
         "src/report.js",
         "src/overlay.js",
         "src/signing.js",
         "vendor/index.js",
+        "vendor/errors.js",
         "vendor/soroauth.wasm",
         "vendor/wasm_exec.js"
       ],
-      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://localhost/*"]
+      "matches": ["http://localhost/*"]
     }
   ]
 }
