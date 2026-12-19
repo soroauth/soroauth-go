@@ -336,6 +336,10 @@ func TestServiceMatchesSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshalling the risk envelope body: %v", err)
 	}
+	batchBody, err := json.Marshal(map[string]any{"network": passphrase, "entries": []map[string]string{{"entry": signed}, {"entry": "!!!"}}})
+	if err != nil {
+		t.Fatalf("marshalling the batch body: %v", err)
+	}
 	oversize := `{"entry":"` + strings.Repeat("A", 2<<20) + `","network":"testnet"}`
 
 	cases := []struct {
@@ -361,6 +365,11 @@ func TestServiceMatchesSpec(t *testing.T) {
 		{"verify oversize body", "POST", "POST", "/verify", oversize, true, false, http.StatusRequestEntityTooLarge},
 		{"verify single entry", "POST", "POST", "/verify", string(validBody), true, true, http.StatusOK},
 		{"verify envelope", "POST", "POST", "/verify", string(envelopeBody), true, true, http.StatusOK},
+		{"batch wrong method", "GET", "POST", "/verify/batch", "", false, false, http.StatusMethodNotAllowed},
+		{"batch unauthenticated", "POST", "POST", "/verify/batch", string(batchBody), false, false, http.StatusUnauthorized},
+		{"batch no entries", "POST", "POST", "/verify/batch", `{"network":"testnet","entries":[]}`, true, false, http.StatusBadRequest},
+		{"batch oversize body", "POST", "POST", "/verify/batch", oversize, true, false, http.StatusRequestEntityTooLarge},
+		{"batch mixed entries", "POST", "POST", "/verify/batch", string(batchBody), true, true, http.StatusOK},
 		{"risk wrong method", "GET", "POST", "/risk", "", false, false, http.StatusMethodNotAllowed},
 		{"risk unauthenticated", "POST", "POST", "/risk", string(riskBody), false, false, http.StatusUnauthorized},
 		{"risk malformed json", "POST", "POST", "/risk", "{", true, false, http.StatusBadRequest},

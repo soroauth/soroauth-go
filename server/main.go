@@ -113,6 +113,8 @@ type config struct {
 	// MaxConcurrentRequests bounds the number of /verify handlers running at
 	// once. A request over the bound is refused with 503 rather than queued.
 	MaxConcurrentRequests int
+	// MaxBatchEntries bounds the entries one /verify/batch request carries.
+	MaxBatchEntries int
 
 	// AuditLog is the path of the append-only decision-record file. Empty
 	// disables records.
@@ -147,6 +149,7 @@ func defaultConfig() config {
 		ShutdownTimeout:       defaultShutdownTimeout,
 		MaxBodyBytes:          maxRequestBodySize,
 		MaxConcurrentRequests: defaultMaxConcurrent,
+		MaxBatchEntries:       defaultMaxBatchEntries,
 		RateLimitPerSecond:    defaultRateLimitPerSecond,
 		RateLimitBurst:        defaultRateLimitBurst,
 	}
@@ -185,6 +188,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if cfg.MaxConcurrentRequests, err = intEnv(getenv, "MAX_CONCURRENT_REQUESTS", cfg.MaxConcurrentRequests); err != nil {
 		return config{}, err
 	}
+	if cfg.MaxBatchEntries, err = intEnv(getenv, "MAX_BATCH_ENTRIES", cfg.MaxBatchEntries); err != nil {
+		return config{}, err
+	}
 	if cfg.RateLimitPerSecond, err = intEnv(getenv, "RATE_LIMIT_PER_SECOND", cfg.RateLimitPerSecond); err != nil {
 		return config{}, err
 	}
@@ -197,6 +203,9 @@ func loadConfig(getenv func(string) string) (config, error) {
 	}
 	if cfg.MaxConcurrentRequests <= 0 {
 		return config{}, fmt.Errorf("MAX_CONCURRENT_REQUESTS must be positive, got %d", cfg.MaxConcurrentRequests)
+	}
+	if cfg.MaxBatchEntries <= 0 {
+		return config{}, fmt.Errorf("MAX_BATCH_ENTRIES must be positive, got %d", cfg.MaxBatchEntries)
 	}
 	if cfg.RateLimitPerSecond <= 0 {
 		return config{}, fmt.Errorf("RATE_LIMIT_PER_SECOND must be positive, got %d", cfg.RateLimitPerSecond)

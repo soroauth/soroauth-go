@@ -8,6 +8,29 @@ as `soroauth verify --json`. `/risk` returns the structural analyzer's findings
 with their stable identifiers and severities, so a reviewer with an entry and a
 browser can see what the analyzer sees without linking Go.
 
+## Batch verification
+
+`POST /verify/batch` takes many entries and answers with one result per entry,
+in the order submitted:
+
+```json
+{ "network": "testnet", "entries": [{ "entry": "<base64>" }] }
+```
+
+```json
+{ "results": [{ "index": 0, "verdict": "verified", "report": {} }] }
+```
+
+`verdict` is `verified`, `unsigned`, `invalid`, `cannot_check` or `error` (the
+entry could not be evaluated; `error` says why, and the other entries are
+unaffected). For a multi-node entry the worst node decides: `invalid`, then
+`cannot_check`, then `unsigned`. Items are authorization entries, not envelopes,
+and each may carry `valid_until_ledger`.
+
+A batch holds at most 100 entries (`MAX_BATCH_ENTRIES`); a larger one is a 413.
+It also has to fit `MAX_BODY_BYTES`, and it counts as one request against the
+rate and concurrency limits.
+
 ## The contract
 
 The HTTP surface — every endpoint, status code, error shape and the exact JSON
@@ -80,6 +103,7 @@ falling back silently.
 | `WRITE_TIMEOUT`           | `10s`             | Response write deadline.                                                                                                                                                                |
 | `IDLE_TIMEOUT`            | `120s`            | Keep-alive idle timeout.                                                                                                                                                                |
 | `MAX_BODY_BYTES`          | `1048576` (1 MiB) | Request body cap. An entry that decodes within the library's own depth limit fits well under it.                                                                                        |
+| `MAX_BATCH_ENTRIES`       | `100`             | Entries one `/verify/batch` request may carry. A larger batch is refused with `413`.                                                                                                    |
 | `MAX_CONCURRENT_REQUESTS` | `64`              | In-flight `/verify` handlers. A request over the bound is refused with `503` and `Retry-After`, never queued.                                                                           |
 | `RATE_LIMIT_PER_SECOND`   | `50`              | Sustained requests per second per caller. A request over the rate is refused with `429` and `Retry-After` before its body is read.                                                      |
 | `RATE_LIMIT_BURST`        | `100`             | Per-caller bucket depth: back-to-back requests allowed after an idle period. Must be at least `RATE_LIMIT_PER_SECOND`.                                                                  |

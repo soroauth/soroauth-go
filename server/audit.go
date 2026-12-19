@@ -48,7 +48,7 @@ type AuditRecord struct {
 	Timestamp time.Time `json:"timestamp"`
 	// RequestID identifies one request across all of its per-entry records.
 	RequestID string `json:"request_id"`
-	// Operation is the route that made the decision ("/verify" or "/risk").
+	// Operation is the route that made the decision ("/verify", "/verify/batch" or "/risk").
 	Operation string `json:"operation"`
 	// Decision is verified, rejected or error.
 	Decision AuditDecision `json:"decision"`

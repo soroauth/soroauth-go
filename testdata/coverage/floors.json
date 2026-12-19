@@ -21,6 +21,16 @@
       "floor": 83.6,
       "reason": "the CLI is the documented surface for payload, sign, simulate and submit; parsing regressions reach users first"
     },
+    "github.com/soroauth/soroauth-go/conformance": {
+      "measured": 82.3,
+      "floor": 82.2,
+      "reason": "the suite every binding and external implementation is graded by: a bug here passes a wrong implementation. Measured with go1.26.12 when the floor was added"
+    },
+    "github.com/soroauth/soroauth-go/conformance/cmd/conformance-run": {
+      "measured": 88.5,
+      "floor": 88.4,
+      "reason": "the runner third parties invoke; its exit code is the verdict. Measured with go1.26.12 when the floor was added"
+    },
     "github.com/soroauth/soroauth-go/e2e": {
       "measured": 84.0,
       "floor": 83.9,
@@ -30,6 +40,11 @@
       "measured": 86.41,
       "floor": 86.4,
       "reason": "the exported-doc-comment gate: a bug here silently stops enforcing documentation"
+    },
+    "github.com/soroauth/soroauth-go/internal/conformanceexec": {
+      "measured": 82.1,
+      "floor": 82.0,
+      "reason": "runs an external implementation under the conformance suite: losing a crash or a timeout here would pass a broken implementation. Measured with go1.26.12 when the floor was added"
     },
     "github.com/soroauth/soroauth-go/internal/decodepolicy": {
       "measured": 83.9,

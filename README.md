@@ -777,8 +777,12 @@ soroauth wasm-budget --json
 The default budget is 7 MiB (7340032 bytes), a ceiling set above the size the
 build actually produces (6211959 bytes, measured with go1.25.4 on darwin/arm64)
 rather than an aspiration. A binary exactly at the budget passes; only one
-strictly larger fails. `--prev-size` is optional, and a negative `delta` means
-the artifact shrank.
+strictly larger fails. The report also lists, per export, the code bytes it
+reaches and the bytes only it reaches. `--baseline <report.json>` compares
+against an earlier `--json` report and names the export that grew. The breakdown
+follows direct calls only and is diagnostic; the total is still the gate.
+
+`--prev-size` is optional, and a negative `delta` means the artifact shrank.
 
 Stdout carries only the result, on the over-budget path too — the diagnostic
 goes to stderr — so `soroauth wasm-budget --json | jq .exceeded` works whether
@@ -1485,6 +1489,7 @@ reports the structure; it does not replace the rest of the Stellar toolchain.
 | wasm-budget   | --out               | <value> | path to the wasm artifact to measure                                                                  |
 | wasm-budget   | --budget            | <value> | maximum allowed size in bytes                                                                         |
 | wasm-budget   | --prev-size         | <value> | previous release's size, for a delta                                                                  |
+| wasm-budget   | --baseline          | <value> | earlier JSON report, to attribute growth per export                                                   |
 | wasm-budget   | --build-cmd         | <value> | command to build the artifact before measuring                                                        |
 | wasm-budget   | --json              | —       | output the result as JSON                                                                             |
 | wasm-budget   | --quiet             | —       | print nothing on success; the exit code is the result                                                 |

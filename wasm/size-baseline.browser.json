@@ -1,0 +1,57 @@
+{
+  "size": 7593936,
+  "budget": 7340032,
+  "exceeded": false,
+  "exports": [
+    {
+      "name": "analyze",
+      "reachable_bytes": 1262279,
+      "exclusive_bytes": 22081
+    },
+    {
+      "name": "authorizeWithSeed",
+      "reachable_bytes": 1523049,
+      "exclusive_bytes": 78977
+    },
+    {
+      "name": "inspect",
+      "reachable_bytes": 1242428,
+      "exclusive_bytes": 4867
+    },
+    {
+      "name": "passkeySignature",
+      "reachable_bytes": 1024245,
+      "exclusive_bytes": 4965
+    },
+    {
+      "name": "passkeySignatureFromDER",
+      "reachable_bytes": 1277953,
+      "exclusive_bytes": 121888
+    },
+    {
+      "name": "payload",
+      "reachable_bytes": 1276479,
+      "exclusive_bytes": 5079
+    },
+    {
+      "name": "preimage",
+      "reachable_bytes": 1305113,
+      "exclusive_bytes": 6481
+    },
+    {
+      "name": "renderInvocations",
+      "reachable_bytes": 1224696,
+      "exclusive_bytes": 7311
+    },
+    {
+      "name": "renderTree",
+      "reachable_bytes": 1236525,
+      "exclusive_bytes": 8198
+    },
+    {
+      "name": "writeSignature",
+      "reachable_bytes": 1447383,
+      "exclusive_bytes": 8537
+    }
+  ]
+}

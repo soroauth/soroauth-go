@@ -8,6 +8,12 @@ this project adheres to
 
 ## [Unreleased]
 
+- Add `POST /verify/batch` to the verification service: one verdict per entry,
+  in order, bounded by `MAX_BATCH_ENTRIES` (#839)
+- Let the conformance runner test an external implementation over a subprocess
+  contract with a JSON report, and give it coverage floors (#841)
+- Run `buf breaking` against the previous release in the gRPC workflow (#845)
+- Break `wasm-budget` down per export and name the one that grew (#846)
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)
