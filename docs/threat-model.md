@@ -215,6 +215,94 @@ cannot check. Each claim cites the code that enforces the check.
   `max_live_until_ledger` are also rejected by the network; the library does not
   cap
 
+## Non-goals
+
+These are attacks and failures this library does not protect against. Each says
+why it is out of scope and what you have to do instead.
+
+### A compromised or coerced signer
+
+**Why out of scope:** a signature made with a stolen key, by a malicious
+`Signer` implementation, or by a user tricked into approving, is a valid
+signature. The library signs the payload it is given and cannot tell intent from
+theft. `SignerFunc` output is not checked at all.
+
+**What mitigates it instead:** keep keys in a KMS, HSM or hardware wallet, use
+multisig or an account contract with a threshold and spending limits, use short
+expirations, and follow [key_compromise.md](key_compromise.md). Show the user
+what they are signing (`Inspect`, the risk analyzer) before asking.
+
+### Verifying a contract signature offline
+
+**Why out of scope:** for a `C…` address, what counts as a valid signature is
+whatever that contract's `__check_auth` accepts, evaluated by the host against
+ledger state. There is no key or format to check offline, so `VerifyEntry`
+reports such a node as `cannot_check`. See
+[verification-limits.md](verification-limits.md).
+
+**What mitigates it instead:** run an enforcing simulation, which executes
+`__check_auth`, and treat only an accepted transaction as proof. Never treat
+`cannot_check` as `verified`.
+
+### Knowing the network's expiration cap
+
+**Why out of scope:** the host rejects a `signatureExpirationLedger` above
+`max_live_until_ledger`, which follows from the network's maximum entry TTL
+setting and the current ledger. Both live on the network and validators can
+change the setting; offline code cannot know either. The library stores the
+`validUntilLedger` you give it and does not cap it.
+
+**What mitigates it instead:** read the latest ledger from your RPC, choose a
+short window with `ExpirationAfter`, and run the enforcing simulation before
+submitting. If you need the limit itself, read the state archival config setting
+from the network.
+
+### Nonce replay and consumption state
+
+**Why out of scope:** the host records consumed nonces in ledger entries. The
+library cannot know whether a nonce has been used, and signing the same entry
+twice is not detected across processes.
+
+**What mitigates it instead:** the host refuses a reused nonce. Take a fresh
+entry from simulation for every new transaction and keep expirations short.
+
+### What the invocation does
+
+**Why out of scope:** a signature covers the invocation tree exactly, but the
+library does not interpret contract code. It cannot tell a transfer you meant
+from one an attacker built. The risk analyzer is heuristic; see
+[analyzer-heuristics.md](analyzer-heuristics.md).
+
+**What mitigates it instead:** build the invocation yourself or compare the
+recorded tree with what you intended (contract, function, arguments and every
+sub-invocation) before signing.
+
+### A dishonest RPC endpoint or a wrong network passphrase
+
+**Why out of scope:** the library performs no network trust decision. It signs
+the entry and passphrase you pass in.
+
+**What mitigates it instead:** use an RPC endpoint you trust, set the passphrase
+from your own configuration rather than from the endpoint's reply, and check the
+entry as described above.
+
+### Whether an account's policy is satisfied
+
+**Why out of scope:** delegate thresholds, session windows and spending limits
+are contract logic. A fully signed tree can still be refused, and a partly
+signed one accepted.
+
+**What mitigates it instead:** know the account contract you sign for and
+confirm with an enforcing simulation.
+
+### Secrets held in process memory
+
+**Why out of scope:** Go's runtime can copy memory, and the library cannot
+guarantee that key material is erased. See [memory-audit.md](memory-audit.md).
+
+**What mitigates it instead:** use a remote or hardware signer so the key never
+enters your process.
+
 ## Summary
 
 | Boundary     | Library assumes                                         | Library checks                                                                                               | Library cannot check                                                           |

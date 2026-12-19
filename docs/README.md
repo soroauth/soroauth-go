@@ -27,6 +27,7 @@ navigation.
 | [labels](labels.md)                                               | What each complexity and area label means, who applies it, and who has the final say on complexity.                |
 | [signers](signers.md)                                             | Which signer to use for a given threat model, and what evidence backs each one.                                    |
 | [adding-a-signer](adding-a-signer.md)                             | How to add a signer adapter, run the conformance suite, and document its custody model.                            |
+| [delegate-walkthrough](delegate-walkthrough.md)                   | One delegated signing scenario, byte by byte: entry, preimage, payload and signed result.                          |
 | [signing-flow](signing-flow.md)                                   | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.               |
 | [passkeys](passkeys.md)                                           | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                     |
 | [migrating](migrating.md)                                         | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                |
@@ -101,7 +102,7 @@ These live next to the code they describe.
 | [server/openapi](../server/openapi/README.md)                       | The OpenAPI 3.0 specification and conformance check for `soroauth-server`.                   |
 | [WAVE9_ARCHIVE](WAVE9_ARCHIVE.md)                                   | Archive of the Wave 9 issue backlog, recording which items shipped and which did not.        |
 | [performance-characteristics](performance-characteristics.md)       | Measured costs of main operations, per-operation/per-arm budgets, and delegate tree scaling. |
-| [threat-model](threat-model.md)                                     | Trust boundaries: caller, signer, RPC endpoint, entry source, network.                       |
+| [threat-model](threat-model.md)                                     | Trust boundaries and non-goals: what the library assumes, checks and cannot protect against. |
 
 ## Repository meta
 

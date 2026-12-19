@@ -129,6 +129,14 @@ updates:
       prefix: "chore"
     ignore:
       - dependency-name: "@stellar/stellar-sdk"
+  # The extension has no dependencies of its own; this entry means any added
+  # one is watched. Its tests run on node:test and the wrapper pinned in wasm/ts.
+  - package-ecosystem: "npm"
+    directory: "/integrations/browser-extension"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"
   - package-ecosystem: "npm"
     directory: "/wasm/ts"
     schedule:

@@ -365,7 +365,9 @@ function buildAssertion(payloadHex, { flags = 0x05 } = {}) {
 
 test("the extension signs an explained entry with a passkey", { skip }, async () => {
   const soroauth = await core();
-  const v = vector("v2_single_testnet.json");
+  // A passkey signs for a contract account; the library refuses this signature
+  // shape on a classic G account.
+  const v = vector("v2_contract_address_testnet.json");
   const { payloadHex } = soroauth.preimage(
     v.unsigned_entry_xdr,
     v.valid_until_ledger,
