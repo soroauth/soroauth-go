@@ -22,7 +22,7 @@ path = "src/main.rs"
 # refuses to run against anything else. Never widen this to a semver range.
 # 28.0.0 is the current release and carries the CAP-71 arms
 # (SOROBAN_CREDENTIALS_ADDRESS_V2 and ..._WITH_DELEGATES) the vectors exercise.
-stellar-xdr = { version = "=28.0.0", features = ["base64"] }
+stellar-xdr = { version = "=30.0.0", features = ["base64"] }
 
 # These are pinned by Cargo.lock, which is committed, rather than by an exact
 # requirement here; they are not part of what the harness is comparing.
