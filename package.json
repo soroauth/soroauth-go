@@ -11,9 +11,9 @@
     "diagrams:check": "node docs/diagrams/render.mjs --check"
   },
   "devDependencies": {
-    "@viz-js/viz": "3.31.0",
-    "cspell": "^10.5.2",
-    "prettier": "3.10.1"
+    "@viz-js/viz": "3.32.0",
+    "cspell": "^10.7.0",
+    "prettier": "3.10.3"
   },
   "engines": {
     "node": ">=22.12.0"
