@@ -26,7 +26,7 @@ path = "conformance/run.rs"
 # require_pinned refuses to run against anything else. 28.0.0 is the release
 # carrying the CAP-71 arms, and the same pin the parity harness proves
 # against — the policy is stated in README.md and never widened to a range.
-stellar-xdr = { version = "=28.0.0", features = ["base64"] }
+stellar-xdr = { version = "=30.0.0", features = ["base64"] }
 # The strkey version stellar-xdr 28.0.0 itself resolves (see Cargo.lock);
 # pinned exactly for the same reason.
 stellar-strkey = "=0.0.13"
