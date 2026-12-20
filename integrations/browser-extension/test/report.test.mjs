@@ -506,3 +506,53 @@ test("the panel shows the payload hash the authenticator will sign", { skip }, a
   const panel = renderReport(report, makeDocument(), { payloadHex });
   assert.ok(collectText(panel).includes(payloadHex), "the full payload hash is shown");
 });
+
+// --- passkey signature is only produced for contract addresses ---
+
+test("a passkey signature is only produced for a contract address, not a legacy address", { skip }, async () => {
+  const soroauth = await core();
+  // Legacy (V1) entry: preimage returns ErrSourceAccountCredentials,
+  // so no payload exists to sign with a passkey.
+  const legacyV = vector("legacy_single_testnet.json");
+  await assert.rejects(
+    signEntryWithPasskey({
+      core: soroauth,
+      entryXdr: legacyV.unsigned_entry_xdr,
+      validUntilLedger: legacyV.valid_until_ledger,
+      networkPassphrase: legacyV.network_passphrase,
+      publicKeyHex: "04" + "00".repeat(32), // valid P-256 key
+      expectedPayloadHex: "5dd421bd7c8454d1e152e4418b3c879cf4b7b5ba6442329c6b549a692937f8e8",
+      credentials: {
+        get: async () => {
+          throw new Error("must not be called");
+        },
+      },
+    }),
+    /source account credentials/,
+  );
+
+  // V2 (contract) entry: preimage succeeds and a passkey signature is produced.
+  const v2V = vector("v2_single_testnet.json");
+  const { payloadHex } = soroauth.preimage(
+    v2V.unsigned_entry_xdr,
+    v2V.valid_until_ledger,
+    v2V.network_passphrase,
+  );
+  const { publicKeyHex, assertion } = buildAssertion(payloadHex);
+
+  const result = await signEntryWithPasskey({
+    core: soroauth,
+    entryXdr: v2V.unsigned_entry_xdr,
+    validUntilLedger: v2V.valid_until_ledger,
+    networkPassphrase: v2V.network_passphrase,
+    publicKeyHex,
+    expectedPayloadHex: payloadHex,
+    credentials: {
+      get: async () => assertion,
+    },
+  });
+
+  assert.equal(result.payloadHex, payloadHex);
+  assert.equal(result.signatureScvalB64.length > 0, true);
+  assert.notEqual(result.entryB64, v2V.unsigned_entry_xdr);
+});

@@ -96,11 +96,46 @@
       "id": "error.payload_zeroed_preimage",
       "op": "payload",
       "input": {
-        "preimage_xdr_b64": "AAAACgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        "preimage_xdr_b64": "AAAACgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
       },
       "expect": {
         "ok": false,
         "kind_in": ["ERROR", "DECODE_LIMIT"]
+      }
+    },
+    {
+      "id": "freighter.sign_via_wallet_matches_golden_path",
+      "op": "authorize_with_seed",
+      "vector": "legacy_single_testnet",
+      "override": {
+        "for_address": "soroauth-vector-signer-1"
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "freighter.wrong_network_signature_refused",
+      "op": "authorize_with_seed",
+      "vector": "v2_single_testnet",
+      "override": {
+        "network_passphrase": "Public Global Stellar Network ; September 2015"
+      },
+      "expect": {
+        "ok": false,
+        "kind_in": ["ERROR"]
+      }
+    },
+    {
+      "id": "freighter.refuses_corruption",
+      "op": "authorize_with_seed",
+      "vector": "v2_single_testnet",
+      "override": {
+        "seed_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": {
+        "ok": false,
+        "kind_in": ["ERROR"]
       }
     }
   ]

@@ -50,6 +50,35 @@ import (
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
+// SOROAUTH_ERR_* constants mirror the C enum values in libsoroauth.h.
+// These are the stable numeric codes the C ABI uses to identify each sentinel.
+// Incrementing or reordering these is a breaking ABI change.
+const (
+	SOROAUTH_ERR_SOURCE_ACCOUNT_CREDENTIALS = 1
+	SOROAUTH_ERR_UNSUPPORTED_CREDENTIALS = 2
+	SOROAUTH_ERR_NO_MATCHING_CREDENTIAL_NODE = 3
+	SOROAUTH_ERR_DUPLICATE_DELEGATE = 4
+	SOROAUTH_ERR_SIGNATURE_MISMATCH = 5
+	SOROAUTH_ERR_MISSING_SIGNER = 6
+	SOROAUTH_ERR_ALREADY_SIGNED = 7
+	SOROAUTH_ERR_INVALID_EXPIRATION = 8
+	SOROAUTH_ERR_TOO_MANY_SIGNATURES = 9
+	SOROAUTH_ERR_DECODE_LIMIT = 10
+	SOROAUTH_ERR_NO_INVOKE_OPERATION = 11
+	SOROAUTH_ERR_UNSUPPORTED_ENVELOPE = 12
+	SOROAUTH_ERR_UNSIGNED_CREDENTIAL_NODE = 13
+	SOROAUTH_ERR_DELEGE_PLAN_UNMATCHED = 14
+	SOROAUTH_ERR_NONCE_ALREADY_RESERVED = 15
+	SOROAUTH_ERR_NONCE_DUPLICATE = 16
+	SOROAUTH_ERR_SIGNER_ROTATION = 17
+	SOROAUTH_ERR_MERGE_PAYLOAD_MISMATCH = 18
+	SOROAUTH_ERR_MERGE_SIGNATURE_CONFLICT = 19
+	SOROAUTH_ERR_HOST_RULE_VIOLATION = 20
+	SOROAUTH_ERR_DELEGATE_DEPTH_LIMIT = 21
+	SOROAUTH_ERR_LAST = 22 /* sentinel: the last code; incrementors must update this */
+)
+)
+
 // catchPanic is deferred at the top of every //export function that returns
 // *C.char. It converts a Go panic into the ABI's error envelope so a host
 // process (Node, JVM, Python, Rust) sees a terminal error for that call
@@ -153,6 +182,162 @@ func kindOf(err error) string {
 		return "MERGE_SIGNATURE_CONFLICT"
 	default:
 		return "ERROR"
+	}
+}
+
+// errorCode returns the stable numeric code for a Go sentinel error, or 0 if
+// the error is not one of the exported sentinels.
+func errorCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, soroauth.ErrSourceAccountCredentials):
+		return int(SOROAUTH_ERR_SOURCE_ACCOUNT_CREDENTIALS)
+	case errors.Is(err, soroauth.ErrUnsupportedCredentials):
+		return int(SOROAUTH_ERR_UNSUPPORTED_CREDENTIALS)
+	case errors.Is(err, soroauth.ErrNoMatchingCredentialNode):
+		return int(SOROAUTH_ERR_NO_MATCHING_CREDENTIAL_NODE)
+	case errors.Is(err, soroauth.ErrDuplicateDelegate):
+		return int(SOROAUTH_ERR_DUPLICATE_DELEGATE)
+	case errors.Is(err, soroauth.ErrSignatureMismatch):
+		return int(SOROAUTH_ERR_SIGNATURE_MISMATCH)
+	case errors.Is(err, soroauth.ErrMissingSigner):
+		return int(SOROAUTH_ERR_MISSING_SIGNER)
+	case errors.Is(err, soroauth.ErrAlreadySigned):
+		return int(SOROAUTH_ERR_ALREADY_SIGNED)
+	case errors.Is(err, soroauth.ErrInvalidExpiration):
+		return int(SOROAUTH_ERR_INVALID_EXPIRATION)
+	case errors.Is(err, soroauth.ErrTooManySignatures):
+		return int(SOROAUTH_ERR_TOO_MANY_SIGNATURES)
+	case errors.Is(err, soroauth.ErrDecodeLimit):
+		return int(SOROAUTH_ERR_DECODE_LIMIT)
+	case errors.Is(err, soroauth.ErrNoInvokeOperation):
+		return int(SOROAUTH_ERR_NO_INVOKE_OPERATION)
+	case errors.Is(err, soroauth.ErrUnsupportedEnvelope):
+		return int(SOROAUTH_ERR_UNSUPPORTED_ENVELOPE)
+	case errors.Is(err, soroauth.ErrUnsignedCredentialNode):
+		return int(SOROAUTH_ERR_UNSIGNED_CREDENTIAL_NODE)
+	case errors.Is(err, soroauth.ErrDelegatePlanUnmatched):
+		return int(SOROAUTH_ERR_DELEGE_PLAN_UNMATCHED)
+	case errors.Is(err, soroauth.ErrNonceAlreadyReserved):
+		return int(SOROAUTH_ERR_NONCE_ALREADY_RESERVED)
+	case errors.Is(err, soroauth.ErrNonceDuplicate):
+		return int(SOROAUTH_ERR_NONCE_DUPLICATE)
+	case errors.Is(err, soroauth.ErrSignerRotation):
+		return int(SOROAUTH_ERR_SIGNER_ROTATION)
+	case errors.Is(err, soroauth.ErrMergePayloadMismatch):
+		return int(SOROAUTH_ERR_MERGE_PAYLOAD_MISMATCH)
+	case errors.Is(err, soroauth.ErrMergeSignatureConflict):
+		return int(SOROAUTH_ERR_MERGE_SIGNATURE_CONFLICT)
+	case errors.Is(err, soroauth.ErrHostRuleViolation):
+		return int(SOROAUTH_ERR_HOST_RULE_VIOLATION)
+	case errors.Is(err, soroauth.ErrDelegateDepthLimit):
+		return int(SOROAUTH_ERR_DELEGATE_DEPTH_LIMIT)
+	default:
+		return 0
+	}
+}
+
+// errorMessage returns the human-readable message for a Go sentinel error.
+func errorMessage(err error) string {
+	switch err {
+	case nil:
+		return ""
+	case errors.Is(err, soroauth.ErrSourceAccountCredentials):
+		return ErrSourceAccountCredentials.Error()
+	case errors.Is(err, soroauth.ErrUnsupportedCredentials):
+		return ErrUnsupportedCredentials.Error()
+	case errors.Is(err, soroauth.ErrNoMatchingCredentialNode):
+		return ErrNoMatchingCredentialNode.Error()
+	case errors.Is(err, soroauth.ErrDuplicateDelegate):
+		return ErrDuplicateDelegate.Error()
+	case errors.Is(err, soroauth.ErrSignatureMismatch):
+		return ErrSignatureMismatch.Error()
+	case errors.Is(err, soroauth.ErrMissingSigner):
+		return ErrMissingSigner.Error()
+	case errors.Is(err, soroauth.ErrAlreadySigned):
+		return ErrAlreadySigned.Error()
+	case errors.Is(err, soroauth.ErrInvalidExpiration):
+		return ErrInvalidExpiration.Error()
+	case errors.Is(err, soroauth.ErrTooManySignatures):
+		return ErrTooManySignatures.Error()
+	case errors.Is(err, soroauth.ErrDecodeLimit):
+		return ErrDecodeLimit.Error()
+	case errors.Is(err, soroauth.ErrNoInvokeOperation):
+		return ErrNoInvokeOperation.Error()
+	case errors.Is(err, soroauth.ErrUnsupportedEnvelope):
+		return ErrUnsupportedEnvelope.Error()
+	case errors.Is(err, soroauth.ErrUnsignedCredentialNode):
+		return ErrUnsignedCredentialNode.Error()
+	case errors.Is(err, soroauth.ErrDelegatePlanUnmatched):
+		return ErrDelegatePlanUnmatched.Error()
+	case errors.Is(err, soroauth.ErrNonceAlreadyReserved):
+		return ErrNonceAlreadyReserved.Error()
+	case errors.Is(err, soroauth.ErrNonceDuplicate):
+		return ErrNonceDuplicate.Error()
+	case errors.Is(err, soroauth.ErrSignerRotation):
+		return ErrSignerRotation.Error()
+	case errors.Is(err, soroauth.ErrMergePayloadMismatch):
+		return ErrMergePayloadMismatch.Error()
+	case errors.Is(err, soroauth.ErrMergeSignatureConflict):
+		return ErrMergeSignatureConflict.Error()
+	case errors.Is(err, soroauth.ErrHostRuleViolation):
+		return ErrHostRuleViolation.Error()
+	case errors.Is(err, soroauth.ErrDelegateDepthLimit):
+		return ErrDelegateDepthLimit.Error()
+	default:
+		return err.Error()
+	}
+}
+
+// goErrorCode converts a SoroauthErrorCode (int) to a C string message.
+// This is the implementation backing the //export SoroauthErrorMessage function.
+func goErrorMessage(code int) string {
+	switch code {
+	case int(SOROAUTH_ERR_SOURCE_ACCOUNT_CREDENTIALS):
+		return ErrSourceAccountCredentials.Error()
+	case int(SOROAUTH_ERR_UNSUPPORTED_CREDENTIALS):
+		return ErrUnsupportedCredentials.Error()
+	case int(SOROAUTH_ERR_NO_MATCHING_CREDENTIAL_NODE):
+		return ErrNoMatchingCredentialNode.Error()
+	case int(SOROAUTH_ERR_DUPLICATE_DELEGATE):
+		return ErrDuplicateDelegate.Error()
+	case int(SOROAUTH_ERR_SIGNATURE_MISMATCH):
+		return ErrSignatureMismatch.Error()
+	case int(SOROAUTH_ERR_MISSING_SIGNER):
+		return ErrMissingSigner.Error()
+	case int(SOROAUTH_ERR_ALREADY_SIGNED):
+		return ErrAlreadySigned.Error()
+	case int(SOROAUTH_ERR_INVALID_EXPIRATION):
+		return ErrInvalidExpiration.Error()
+	case int(SOROAUTH_ERR_TOO_MANY_SIGNATURES):
+		return ErrTooManySignatures.Error()
+	case int(SOROAUTH_ERR_DECODE_LIMIT):
+		return ErrDecodeLimit.Error()
+	case int(SOROAUTH_ERR_NO_INVOKE_OPERATION):
+		return ErrNoInvokeOperation.Error()
+	case int(SOROAUTH_ERR_UNSUPPORTED_ENVELOPE):
+		return ErrUnsupportedEnvelope.Error()
+	case int(SOROAUTH_ERR_UNSIGNED_CREDENTIAL_NODE):
+		return ErrUnsignedCredentialNode.Error()
+	case int(SOROAUTH_ERR_DELEGE_PLAN_UNMATCHED):
+		return ErrDelegatePlanUnmatched.Error()
+	case int(SOROAUTH_ERR_NONCE_ALREADY_RESERVED):
+		return ErrNonceAlreadyReserved.Error()
+	case int(SOROAUTH_ERR_NONCE_DUPLICATE):
+		return ErrNonceDuplicate.Error()
+	case int(SOROAUTH_ERR_SIGNER_ROTATION):
+		return ErrSignerRotation.Error()
+	case int(SOROAUTH_ERR_MERGE_PAYLOAD_MISMATCH):
+		return ErrMergePayloadMismatch.Error()
+	case int(SOROAUTH_ERR_MERGE_SIGNATURE_CONFLICT):
+		return ErrMergeSignatureConflict.Error()
+	case int(SOROAUTH_ERR_HOST_RULE_VIOLATION):
+		return ErrHostRuleViolation.Error()
+	case int(SOROAUTH_ERR_DELEGATE_DEPTH_LIMIT):
+		return ErrDelegateDepthLimit.Error()
+	default:
+		return "soroauth: unknown error code"
 	}
 }
 
@@ -535,7 +720,19 @@ func SoroauthRenderTree(entryB64 *C.char) (ret *C.char) {
 	if err != nil {
 		return failResult(err)
 	}
-	return okResult(func(r *result) { r.Tree = soroauth.DelegateTreeASCII(info) })
+	return okResult(func(r *result) { r.Tree = soroauth.DelegateTreeASCII(info) )
+}
+
+// SoroauthErrorMessage returns the human-readable message for a
+// SoroauthErrorCode. The caller owns the returned string and must free it with
+// SoroauthFree.
+//
+//export SoroauthErrorMessage
+func SoroauthErrorMessage(code C.int) (ret *C.char) {
+	defer catchPanic(&ret)
+	soroauthCode := int(code)
+	ret = C.CString(goErrorMessage(soroauthCode))
+	return
 }
 
 // requirePassphrase refuses an empty network passphrase here, where the ABI
