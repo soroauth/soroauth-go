@@ -51,7 +51,7 @@ jobs:
 
       - name: install stellar-cli
         run: |
-          curl -sSfL https://raw.githubusercontent.com/stellar/stellar-cli/main/install.sh | sh
+          bash scripts/install-stellar-cli.sh
           stellar --version
       - name: record tool versions
         run: bash .github/scripts/record-tool-versions.sh go . node testdata/gen/package-lock.json rust e2e/contracts/Cargo.lock stellar
@@ -117,7 +117,7 @@ jobs:
 
       - name: install stellar-cli
         run: |
-          curl -sSfL https://raw.githubusercontent.com/stellar/stellar-cli/main/install.sh | sh
+          bash scripts/install-stellar-cli.sh
           stellar --version
       - name: record tool versions
         run: bash .github/scripts/record-tool-versions.sh go . rust e2e/contracts/Cargo.lock stellar
