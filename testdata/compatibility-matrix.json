@@ -1,7 +1,7 @@
 {
   "go": {
     "version": "1.26.3",
-    "toolchain": ""
+    "toolchain": "1.26.3"
   },
   "go-stellar-sdk": {
     "resolved": "v0.9.0"

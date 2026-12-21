@@ -11,6 +11,8 @@ workdir="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$workdir"
 
 go_version="$(awk '$1 == "go" { print $2 }' go.mod)"
+toolchain_version="$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2; exit }' go.mod)"
+[ -n "$toolchain_version" ] || toolchain_version="$go_version"
 sdk_version="$(go list -m -f '{{.Version}}' github.com/stellar/go-stellar-sdk 2>/dev/null || echo "unknown")"
 
 # ArmProtocolVersion, read from the package. The program is written into a
@@ -81,7 +83,7 @@ cat <<JSONEOF
 {
   "go": {
     "version": "$go_version",
-    "toolchain": ""
+    "toolchain": "$toolchain_version"
   },
   "go-stellar-sdk": {
     "resolved": "$sdk_version"

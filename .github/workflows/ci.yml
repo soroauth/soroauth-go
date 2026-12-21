@@ -91,6 +91,10 @@ jobs:
           fi
       - name: vet
         run: go vet ./...
+      - name: all Go modules use the pinned toolchain and are tidy
+        run: make modules-check
+      - name: compatibility matrix is reproducible
+        run: make matrix-check
       - name: check mutable action references
         run: |
           # Issue #662 asked for this to catch every unpinned reference, not
