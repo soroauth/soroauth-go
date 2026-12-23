@@ -67,12 +67,12 @@ the per-node allocation cost. 54 is the deepest chain `WithDelegates` accepts
 (`MaxDelegateDepth`); the benchmark measured 63 nodes until that limit made 63 a
 refusal. The table gives the budgets:
 
-| Nodes | allocs/op | B/op   | vs-nodes-16               |
-| ----- | --------- | ------ | ------------------------- |
-| 1     | 120       | 7450   | —                         |
-| 4     | 160       | 10400  | +33% allocs, +39% bytes   |
-| 16    | 330       | 26300  | +106% allocs, +153% bytes |
-| 54    | 565       | 46000  | +71% allocs, +75% bytes   |
+| Nodes | allocs/op | B/op  | vs-nodes-16               |
+| ----- | --------- | ----- | ------------------------- |
+| 1     | 120       | 7450  | —                         |
+| 4     | 160       | 10400 | +33% allocs, +39% bytes   |
+| 16    | 330       | 26300 | +106% allocs, +153% bytes |
+| 54    | 565       | 46000 | +71% allocs, +75% bytes   |
 
 Measured on 2026-12-23 (Intel(R) Xeon(R) Processor @ 2.30GHz, 4 vCPU,
 linux/amd64, go1.27.5), a 16-node chain costs 173 allocs / 13803 B and a 54-node

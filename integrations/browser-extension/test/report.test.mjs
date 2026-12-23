@@ -535,8 +535,10 @@ test("a passkey signature is only produced for an entry with a payload, not a so
     /credentials are source-account/,
   );
 
-  // V2 (contract) entry: preimage succeeds and a passkey signature is produced.
-  const v2V = vector("v2_single_testnet.json");
+  // An entry for a contract address: preimage succeeds and a passkey
+  // signature is produced. v2_single_testnet.json, used before, is for a
+  // classic G account, whose signature must be the account signature vector.
+  const v2V = vector("v2_contract_address_testnet.json");
   const { payloadHex } = soroauth.preimage(
     v2V.unsigned_entry_xdr,
     v2V.valid_until_ledger,
