@@ -183,7 +183,6 @@
     "github.com/soroauth/soroauth-go/cmd/gencorpus": "dev tool, exercised by CI itself: CI regenerates the fuzz seed corpus and fails on drift",
     "github.com/soroauth/soroauth-go/cmd/wasmtypesgen": "dev tool, exercised by the wasm TypeScript job, which fails when generated raw response interfaces drift from Go JSON response structs",
     "github.com/soroauth/soroauth-go/conformance/cmd/conformance-diff": "dev tool, exercised by CI itself: the C, Node, Python and Rust binding jobs (ci.yml, ci-node.yml, ci-python.yml, ci-rust.yml) run it on each binding's NDJSON and fail on any disagreement; the conformance package it wraps carries its own floor",
-    "github.com/soroauth/soroauth-go/examples/remote-signer": "no tests by design: examples are documentation and are exercised by golden/e2e runs",
     "github.com/soroauth/soroauth-go/integrations/action": "no statements by design: the package holds only tests (action_test.go, envelope_test.go) that drive the composite GitHub Action and the built CLI, so there is nothing to measure",
     "github.com/soroauth/soroauth-go/internal/readmesnippets": "no tests by design: its snippets are owned by the root package's README/docs drift tests",
     "github.com/soroauth/soroauth-go/internal/readmesnippets/quickstart": "no tests by design: the README Quickstart program, run as a subprocess by the root package's TestQuickstartProducesASignedEntry",
