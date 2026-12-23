@@ -1,6 +1,12 @@
 {
   "name": "main",
-  "required_status_checks": [],
+  "required_status_checks": [
+    "auto-merge",
+    "contracts build and test",
+    "golden vectors are reproducible",
+    "supply chain scan",
+    "vet and test"
+  ],
   "required_review_thread_resolution": true,
   "required_pull_request_reviews": {
     "required_approving_review_count": 0,

@@ -98,14 +98,21 @@ locally.
 ## Pull request checks
 
 A pull request reports two workflows: `ci.yml` and `security.yml`. The branch
-ruleset requires exactly four jobs:
+ruleset requires exactly five checks, the same for every pull request from
+anyone:
 
 | Required check                    | Workflow / job                  |
 | --------------------------------- | ------------------------------- |
+| `supply chain scan`               | `security.yml` / `supply-chain` |
 | `vet and test`                    | `ci.yml` / `build`              |
 | `golden vectors are reproducible` | `ci.yml` / `golden-drift`       |
 | `contracts build and test`        | `ci.yml` / `contracts`          |
-| `supply chain scan`               | `security.yml` / `supply-chain` |
+| `auto-merge`                      | `merge-gate.yml` / `gate`       |
+
+`auto-merge` waits for a maintainer to approve the pull request's latest commit
+(a comment that is just `/approve`, or an Approve review), then merges it once
+the other four are green. A new push needs a new approval. See
+[docs/merge-gate.md](docs/merge-gate.md).
 
 Everything else on a pull request is advisory: the remaining jobs in `ci.yml`
 (including the path-filtered browser, deploy, OpenAPI and Terraform jobs, which
