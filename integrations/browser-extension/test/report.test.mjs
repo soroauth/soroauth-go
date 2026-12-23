@@ -522,7 +522,7 @@ test("a passkey signature is only produced for a contract address, not a legacy 
       entryXdr: legacyV.unsigned_entry_xdr,
       validUntilLedger: legacyV.valid_until_ledger,
       networkPassphrase: legacyV.network_passphrase,
-      publicKeyHex: "04" + "00".repeat(32), // valid P-256 key
+      publicKeyHex: "04" + "00".repeat(64), // a well-formed 65-byte uncompressed key
       expectedPayloadHex: "5dd421bd7c8454d1e152e4418b3c879cf4b7b5ba6442329c6b549a692937f8e8",
       credentials: {
         get: async () => {
