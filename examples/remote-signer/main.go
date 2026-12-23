@@ -1,12 +1,21 @@
+// Command remote-signer runs the reference remote signer and its client on
+// loopback, with the controls a deployment needs around them. It is a starting
+// point to read and adapt, not a production service; see README.md.
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/stellar/go-stellar-sdk/keypair"
 	"github.com/stellar/go-stellar-sdk/network"
@@ -16,62 +25,118 @@ import (
 	"github.com/soroauth/soroauth-go/remote"
 )
 
+const validUntil = 1234567
+
 func main() {
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "remote signer example:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
+// contractID is the one contract the demo policy signs for.
+var contractID = xdr.ContractId(sha256.Sum256([]byte("remote-signer-example-contract")))
+
+func invocation(function string) xdr.SorobanAuthorizedInvocation {
+	id := contractID
+	return xdr.SorobanAuthorizedInvocation{
+		Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+			ContractFn: &xdr.InvokeContractArgs{
+				ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id},
+				FunctionName:    xdr.ScSymbol(function),
+				Args:            []xdr.ScVal{},
+			},
+		},
+	}
+}
+
+// newHandler assembles the server: guard, then the reference protocol server,
+// then the policy in front of the key.
+func newHandler(key *keypair.Full, token string, limit *limiter, log *logger) http.Handler {
+	signer := policySigner{
+		Signer:   soroauth.NewEd25519Signer(key),
+		network:  xdr.Hash(network.ID(network.TestNetworkPassphrase)),
+		contract: contractID,
+		function: "approve",
+		log:      log,
+	}
+	return guard(remote.NewServer(signer), token, limit, log)
+}
+
+// mismatchedRequest asks for a signature over a digest that is not the hash of
+// the preimage it shows: the attack the protocol exists to stop.
+func mismatchedRequest(address string) ([]byte, error) {
+	preimage := xdr.HashIdPreimage{
+		Type: xdr.EnvelopeTypeEnvelopeTypeSorobanAuthorization,
+		SorobanAuthorization: &xdr.HashIdPreimageSorobanAuthorization{
+			NetworkId:                 xdr.Hash(network.ID(network.TestNetworkPassphrase)),
+			Nonce:                     1,
+			SignatureExpirationLedger: validUntil,
+			Invocation:                invocation("approve"),
+		},
+	}
+	encoded, err := xdr.MarshalBase64(preimage)
+	if err != nil {
+		return nil, fmt.Errorf("encode preimage: %w", err)
+	}
+	other := sha256.Sum256([]byte("something else entirely"))
+	return json.Marshal(remote.Request{
+		Version:  remote.Version,
+		Address:  address,
+		Preimage: encoded,
+		Payload:  hex.EncodeToString(other[:]),
+	})
+}
+
+func run(ctx context.Context, out, logs io.Writer) error {
+	log := &logger{out: logs}
+
 	key, err := keypair.Random()
 	if err != nil {
 		return fmt.Errorf("generate demo signing key: %w", err)
 	}
+	// A real deployment provisions the token from a secret store.
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return fmt.Errorf("generate demo token: %w", err)
+	}
+	token := hex.EncodeToString(secret)
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("listen on loopback: %w", err)
 	}
-	defer listener.Close()
-
-	server := remote.NewServer(soroauth.NewEd25519Signer(key))
-	server.Approver = func(approval remote.Approval) {
-		inspectPreimage(approval)
+	server := &http.Server{
+		Handler:           newHandler(key, token, newLimiter(200*time.Millisecond, 10), log),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    8 << 10,
 	}
-	httpServer := &http.Server{Handler: server}
-	go func() {
-		_ = httpServer.Serve(listener)
-	}()
-	defer httpServer.Close()
+	go func() { _ = server.Serve(listener) }()
+	defer server.Close()
+	url := "http://" + listener.Addr().String()
 
-	client := remote.NewSigner("http://"+listener.Addr().String(), key.Address())
-	contractID := xdr.ContractId(sha256.Sum256([]byte("remote-signer-example-contract")))
-	invocation := xdr.SorobanAuthorizedInvocation{
-		Function: xdr.SorobanAuthorizedFunction{
-			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
-			ContractFn: &xdr.InvokeContractArgs{
-				ContractAddress: xdr.ScAddress{
-					Type:       xdr.ScAddressTypeScAddressTypeContract,
-					ContractId: &contractID,
-				},
-				FunctionName: xdr.ScSymbol("approve"),
-				Args:         []xdr.ScVal{},
-			},
-		},
+	authorized := &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: bearer{token: token, next: http.DefaultTransport},
+	}
+	sign := func(function string, client *http.Client) (xdr.SorobanAuthorizationEntry, error) {
+		return soroauth.AuthorizeInvocation(ctx, soroauth.AuthorizeInvocationParams{
+			Signer:            remote.NewSigner(url, key.Address(), remote.WithHTTPClient(client)),
+			Invocation:        invocation(function),
+			ValidUntilLedger:  validUntil,
+			NetworkPassphrase: network.TestNetworkPassphrase,
+		})
 	}
 
-	fmt.Printf("client: requesting a signature for %s\n", key.Address())
-	entry, err := soroauth.AuthorizeInvocation(ctx, soroauth.AuthorizeInvocationParams{
-		Signer:            client,
-		Invocation:        invocation,
-		ValidUntilLedger:  1234567,
-		NetworkPassphrase: network.TestNetworkPassphrase,
-	})
+	// 1. An authenticated request the policy allows.
+	entry, err := sign("approve", authorized)
 	if err != nil {
-		return fmt.Errorf("authorize invocation through remote signer: %w", err)
+		return fmt.Errorf("authorize through remote signer: %w", err)
 	}
-
 	report, err := soroauth.VerifyEntry(entry, network.TestNetworkPassphrase)
 	if err != nil {
 		return fmt.Errorf("verify remotely signed entry: %w", err)
@@ -79,48 +144,42 @@ func run(ctx context.Context) error {
 	if !report.Verified() {
 		return fmt.Errorf("remote signature did not verify: %+v", report.Nodes)
 	}
-	encoded, err := xdr.MarshalBase64(entry)
-	if err != nil {
-		return fmt.Errorf("encode signed entry: %w", err)
+	fmt.Fprintln(out, "allowed: signature verified")
+
+	// 2. The same request without a token.
+	if _, err := sign("approve", &http.Client{Timeout: 10 * time.Second}); err == nil {
+		return fmt.Errorf("an unauthenticated request was signed")
 	}
-	fmt.Println("client: signature verified")
-	fmt.Printf("signed entry XDR (base64): %s\n", encoded)
+	fmt.Fprintln(out, "refused: no token")
+
+	// 3. An authenticated request outside the policy.
+	if _, err := sign("transfer", authorized); err == nil {
+		return fmt.Errorf("a request outside the policy was signed")
+	} else {
+		fmt.Fprintln(out, "refused: outside the policy:", err)
+	}
+
+	// 4. A digest that does not match the preimage.
+	body, err := mismatchedRequest(key.Address())
+	if err != nil {
+		return err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url+remote.Path, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build mismatched request: %w", err)
+	}
+	response, err := authorized.Do(request)
+	if err != nil {
+		return fmt.Errorf("send mismatched request: %w", err)
+	}
+	defer response.Body.Close()
+	var answer remote.Response
+	if err := json.NewDecoder(response.Body).Decode(&answer); err != nil {
+		return fmt.Errorf("decode refusal: %w", err)
+	}
+	if response.StatusCode == http.StatusOK || answer.Signature != "" {
+		return fmt.Errorf("a mismatched digest was signed")
+	}
+	fmt.Fprintln(out, "refused: digest mismatch:", answer.Error)
 	return nil
-}
-
-func inspectPreimage(approval remote.Approval) {
-	encoded, err := xdr.MarshalBase64(approval.Preimage)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "server: encode inspected preimage: %v\n", err)
-		return
-	}
-	fmt.Println("server: inspected decoded preimage before signing")
-	fmt.Printf("  address: %s\n", approval.Address)
-	fmt.Printf("  variant: %s\n", approval.Preimage.Type)
-	fmt.Printf("  payload: %x\n", approval.Payload)
-	fmt.Printf("  preimage XDR (base64): %s\n", encoded)
-
-	var invocation xdr.SorobanAuthorizedInvocation
-	switch approval.Preimage.Type {
-	case xdr.EnvelopeTypeEnvelopeTypeSorobanAuthorization:
-		if approval.Preimage.SorobanAuthorization != nil {
-			invocation = approval.Preimage.SorobanAuthorization.Invocation
-			fmt.Printf("  nonce: %d\n", approval.Preimage.SorobanAuthorization.Nonce)
-			fmt.Printf("  valid until ledger: %d\n", approval.Preimage.SorobanAuthorization.SignatureExpirationLedger)
-		}
-	case xdr.EnvelopeTypeEnvelopeTypeSorobanAuthorizationWithAddress:
-		if approval.Preimage.SorobanAuthorizationWithAddress != nil {
-			invocation = approval.Preimage.SorobanAuthorizationWithAddress.Invocation
-			fmt.Printf("  nonce: %d\n", approval.Preimage.SorobanAuthorizationWithAddress.Nonce)
-			fmt.Printf("  valid until ledger: %d\n", approval.Preimage.SorobanAuthorizationWithAddress.SignatureExpirationLedger)
-		}
-	}
-	if invocation.Function.ContractFn != nil {
-		contract, err := soroauth.FormatAddress(invocation.Function.ContractFn.ContractAddress)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "server: format inspected contract address: %v\n", err)
-			return
-		}
-		fmt.Printf("  invocation: %s.%s\n", contract, invocation.Function.ContractFn.FunctionName)
-	}
 }

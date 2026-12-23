@@ -8,6 +8,34 @@ the 32-byte payload, and write the signature back onto the entry — instead of
 trusting a server to hand over a payload. It calls through to the same Go code
 the native library and CLI use; there is no second implementation to drift.
 
+## Versioning and deprecation
+
+**The version.** The package has no version line of its own. The release
+workflow takes the repository's `vX.Y.Z` tag, publishes `@soroauth/wasm@X.Y.Z`
+from the tagged commit, and builds the wasm module from that same commit. Use
+the `wasm_exec.js` shipped in the same package as the module.
+
+**What is guaranteed.** An export is removed only after at least one published
+stable release has shipped it marked deprecated. "Export" means what
+[`api-surface.json`](https://github.com/soroauth/soroauth-go/blob/main/wasm/ts/api-surface.json)
+lists: the module's exports and the members of `Soroauth` and `LoadOptions`.
+
+**What is not guaranteed.** Releases are below 1.0, so this is not a semantic
+versioning promise: a minor release may change behaviour, parameter or result
+types, error messages, the size and bytes of the wasm module, or add required
+arguments. Pin an exact version.
+
+**Deprecating an export.** Add `"deprecated": {"since": "X.Y.Z", "use": "..."}`
+to its entry in `api-surface.json`, mark the declaration `@deprecated`, add a
+probe for it in `test/surface.test.mjs`, and release. Only then may a later
+release remove it. A deprecated export keeps costing bytes against the wasm size
+budget until it goes.
+
+**The check.** `go test ./scripts/wasmapi` fails when the file and the source
+disagree. Before publishing, the release workflow also compares the source with
+the previous stable release tag and fails on a removal that release did not mark
+deprecated.
+
 ## Exported Symbol Rationale & Limitations
 
 - `preimage`: Constructs and hashes authorization preimages locally. Throws for

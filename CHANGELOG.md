@@ -29,6 +29,13 @@ this project adheres to
   review; `/readyz` self-verifying readiness; header, upload and startup bounds
   against hostile clients; a devcontainer and workflow toolchain drift check
   (#836, #838, #840, #842)
+- feat(wasm): state the `@soroauth/wasm` versioning policy and require a
+  deprecation release before an export is removed (#835)
+- feat(extension): limit the browser extension to `http://localhost`, expose the
+  two modules its gate imports, and require a reason for every grant (#837)
+- feat(examples): add authentication, request bounds, structured logs and a
+  signing policy to the remote signer example (#843)
+- feat(packaging): run every binding's consumer smoke test from one image (#844)
 
 - Fail `make ci-local-check` on an unclassified workflow step, gate every
   exported sentinel error on a test that produces it at run time, close the

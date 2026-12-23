@@ -16,6 +16,7 @@
     "ci-action.yml",
     "ci-image.yml",
     "ci-packaging.yml",
+    "ci-binding-smoke.yml",
     "ci-sdk-main.yml",
     "ci-devcontainer.yml",
     "ci-python.yml",
@@ -550,6 +551,19 @@
         "the CLI inspects a golden vector on each platform",
         "assert runtime user, tools and image contents",
         "the two-platform index builds and covers both architectures"
+      ]
+    },
+    "ci-binding-smoke.yml/smoke": {
+      "requires": [
+        "docker"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ],
+      "run": [
+        "build the smoke image",
+        "run every binding's smoke test"
       ]
     },
     "ci-packaging.yml/homebrew": {

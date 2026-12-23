@@ -52,6 +52,11 @@
       "reason": "the signing path's deep copy: every entry-returning function goes through it and aliasing here mutates caller input",
       "signing_path": true
     },
+    "github.com/soroauth/soroauth-go/examples/remote-signer": {
+      "measured": 83.6,
+      "floor": 80.0,
+      "reason": "the remote signer adopters copy: authentication, request bounds and the signing policy must keep refusing"
+    },
     "github.com/soroauth/soroauth-go/internal/wasmcore": {
       "measured": 46.58,
       "floor": 46.5,
