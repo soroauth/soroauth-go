@@ -185,6 +185,22 @@
           "type": "string",
           "default": "120s"
         },
+        "bodyReadTimeout": {
+          "description": "Maximum time for a request body to arrive in full; a body still arriving gets 408 and the connection is closed (BODY_READ_TIMEOUT).",
+          "type": "string",
+          "default": "2s"
+        },
+        "readyCheckInterval": {
+          "description": "How long /readyz reuses its self-verification result (READY_CHECK_INTERVAL).",
+          "type": "string",
+          "default": "10s"
+        },
+        "maxHeaderBytes": {
+          "description": "Maximum size of the request line and headers in bytes; larger requests get 431 (MAX_HEADER_BYTES).",
+          "type": "integer",
+          "minimum": 1,
+          "default": 16384
+        },
         "maxBodyBytes": {
           "description": "Maximum request body size in bytes. Requests larger than this are rejected with 413.",
           "type": "integer",
