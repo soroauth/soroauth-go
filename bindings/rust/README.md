@@ -33,10 +33,10 @@ different crate with its own audit surface.
 
 ## Pin policy
 
-`stellar-xdr` is pinned exactly (`=30.0.0`, a release carrying the CAP-71
-arms), `Cargo.lock` is committed, tests run with `--locked`, and `build.rs`
-bakes the resolved version into the crate so `require_pinned` refuses to run
-against anything else. The same exactness covers every other dependency; see
+`stellar-xdr` is pinned exactly (`=30.0.0`, a release carrying the CAP-71 arms),
+`Cargo.lock` is committed, tests run with `--locked`, and `build.rs` bakes the
+resolved version into the crate so `require_pinned` refuses to run against
+anything else. The same exactness covers every other dependency; see
 `Cargo.toml`. Never widen a pin to a range: a byte-equality result is only
 evidence when it comes from a named build.
 
