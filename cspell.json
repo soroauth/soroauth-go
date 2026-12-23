@@ -603,7 +603,8 @@
     "plists",
     "Polin",
     "readyz",
-    "unreachability"
+    "unreachability",
+    "ciscokwiz"
   ],
   "ignorePaths": [
     "node_modules",

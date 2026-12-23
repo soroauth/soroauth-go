@@ -151,6 +151,16 @@ func TestCheckPullRequestWorkflows(t *testing.T) {
     types: [completed]
   workflow_dispatch:
 `)
+	commentGate := parseTriggerWorkflow(t, "merge-gate.yml", `on:
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: [ci, security]
+    types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+`)
 	manualOnly := parseTriggerWorkflow(t, "manual.yml", "on: workflow_dispatch\n")
 	branchFiltered := parseTriggerWorkflow(t, "branched.yml", `on:
   pull_request:
@@ -171,7 +181,7 @@ func TestCheckPullRequestWorkflows(t *testing.T) {
     types: [closed]
 `)
 
-	workflows := []Workflow{pushOnly, filteredNoSelf, filteredWithSelf, tagOnly, scheduled, workflowRunOnly, manualOnly, branchFiltered, ignoredOnly, ignoredSome, closedOnly}
+	workflows := []Workflow{pushOnly, filteredNoSelf, filteredWithSelf, tagOnly, scheduled, workflowRunOnly, commentGate, manualOnly, branchFiltered, ignoredOnly, ignoredSome, closedOnly}
 
 	for _, test := range []struct {
 		name         string
@@ -215,6 +225,13 @@ func TestCheckPullRequestWorkflows(t *testing.T) {
 		{
 			name:         "workflow_run and dispatch workflow is exempt",
 			changedFiles: []string{".github/workflows/after-ci.yml"},
+			wantFlagged:  nil,
+		},
+		{
+			// The merge gate runs from main on comments and finished runs by
+			// design, so it never runs as the pull request's own workflow.
+			name:         "issue_comment, workflow_run and schedule workflow is exempt",
+			changedFiles: []string{".github/workflows/merge-gate.yml"},
 			wantFlagged:  nil,
 		},
 		{
