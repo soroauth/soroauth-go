@@ -5,7 +5,7 @@
 name = "soroauth-parity-rust"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.84.0"
+rust-version = "1.87.0"
 publish = false
 
 [lib]
@@ -20,8 +20,9 @@ path = "src/main.rs"
 # Pinned exactly. A parity result is only evidence when it comes from a named
 # build; the harness reads this value back out of Cargo.lock at compile time and
 # refuses to run against anything else. Never widen this to a semver range.
-# 28.0.0 is the current release and carries the CAP-71 arms
-# (SOROBAN_CREDENTIALS_ADDRESS_V2 and ..._WITH_DELEGATES) the vectors exercise.
+# 30.0.0 is the version soroban-env-host 30.0.1 decodes with and carries the
+# CAP-71 arms (SOROBAN_CREDENTIALS_ADDRESS_V2 and ..._WITH_DELEGATES) the
+# vectors exercise.
 stellar-xdr = { version = "=30.0.0", features = ["base64"] }
 
 # These are pinned by Cargo.lock, which is committed, rather than by an exact
