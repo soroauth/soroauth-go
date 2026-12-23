@@ -96,6 +96,27 @@ type ruleViolationCase struct {
 func ruleViolationCases() []ruleViolationCase {
 	return []ruleViolationCase{
 		{
+			// The depth gate this branch adds has no violation case, which
+			// TestEveryOfflineRuleHasAViolationTest refuses: a rule nobody can
+			// produce a violation for is a rule nobody has shown works.
+			name: "sub-invocation tree deeper than the host's budget",
+			rule: RuleInvocationDepth,
+			entry: func(t *testing.T) xdr.SorobanAuthorizationEntry {
+				entry := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 42)
+				// Build one chain MaxDecodeDepth+2 levels deep. The limit is
+				// inclusive, so the tree has to pass it rather than reach it.
+				deepest := entry.RootInvocation
+				deepest.SubInvocations = nil
+				for i := 0; i < MaxDecodeDepth+2; i++ {
+					parent := entry.RootInvocation
+					parent.SubInvocations = []xdr.SorobanAuthorizedInvocation{deepest}
+					deepest = parent
+				}
+				entry.RootInvocation = deepest
+				return entry
+			},
+		},
+		{
 			name: "delegates out of order",
 			rule: RuleDelegateOrder,
 			entry: func(t *testing.T) xdr.SorobanAuthorizationEntry {

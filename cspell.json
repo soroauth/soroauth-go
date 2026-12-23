@@ -598,7 +598,12 @@
     "Yubi",
     "ZNIWHGM",
     "zstd",
-    "ZUTV"
+    "ZUTV",
+    "permissioned",
+    "plists",
+    "Polin",
+    "readyz",
+    "unreachability"
   ],
   "ignorePaths": [
     "node_modules",

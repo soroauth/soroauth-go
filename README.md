@@ -1507,6 +1507,15 @@ reports the structure; it does not replace the rest of the Stellar toolchain.
 | verify        | --json               | —       | output as JSON                                                                                        |
 | verify        | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
 | verify        | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| bundle        | --entry              | <value> | create: the authorization entry or transaction envelope, as base64 XDR                                |
+| bundle        | --network            | <value> | create: testnet, futurenet, public, or a literal network passphrase                                   |
+| bundle        | --valid-until        | <value> | create: the last ledger at which the signature is valid                                               |
+| bundle        | --out                | <value> | create: write the bundle to this file                                                                 |
+| bundle        | --bundle             | <value> | verify: the bundle file, or - for stdin                                                               |
+| bundle        | --expect-digest      | <value> | verify: the expected SHA-256 of the bundle file                                                       |
+| bundle        | --json               | —       | output as JSON                                                                                        |
+| bundle        | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| bundle        | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
 | diff          | --config             | <value> | path to CLI configuration file                                                                        |
 | diff          | --before             | <value> | the first authorization entry, as base64 XDR                                                          |
 | diff          | --after              | <value> | the second authorization entry, as base64 XDR                                                         |

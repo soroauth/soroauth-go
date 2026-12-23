@@ -314,7 +314,7 @@ func BuildSite(cfg Config) error {
 	return verifySite(cfg.Out, sections, mdFiles)
 }
 
-var tableLinkPattern = regexp.MustCompile(`^\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|\s*(.+?)\s*\|?\s*$`)
+var tableLinkPattern = regexp.MustCompile(`^\|\s*\[([^\]]+)\]\(([^)]+)\)\s*\|\s*(.*?)\s*\|?\s*$`)
 
 // parseDocsIndex reads docs/README.md and extracts the navigation sections and
 // document entries, then verifies that every Markdown file under docs/ is
@@ -413,6 +413,20 @@ func parseDocsIndex(root string) ([]NavSection, map[string]NavItem, error) {
 	if len(unindexed) > 0 {
 		sort.Strings(unindexed)
 		return nil, nil, fmt.Errorf("documents in docs/ missing from docs/README.md: %s", strings.Join(unindexed, ", "))
+	}
+
+	// Ensure every indexed document has a one-line purpose (the "Answers" column).
+	// A missing purpose makes the index useless as a navigation aid and means the
+	// docsite's search index carries an empty summary for that page.
+	var noPurpose []string
+	for relMD, item := range byPath {
+		if strings.TrimSpace(item.Description) == "" {
+			noPurpose = append(noPurpose, relMD)
+		}
+	}
+	if len(noPurpose) > 0 {
+		sort.Strings(noPurpose)
+		return nil, nil, fmt.Errorf("documents in docs/README.md missing a one-line purpose (\"Answers\" column): %s", strings.Join(noPurpose, ", "))
 	}
 
 	// Add docs/README.md itself as the first entry in "Start here" so the

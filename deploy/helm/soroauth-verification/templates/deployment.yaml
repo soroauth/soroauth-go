@@ -79,7 +79,7 @@ spec:
                 name: {{ include "soroauth.fullname" . }}
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             {{- toYaml .Values.probes.readiness | nindent 12 }}
           livenessProbe:

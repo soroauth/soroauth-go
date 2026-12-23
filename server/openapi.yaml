@@ -49,6 +49,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Readiness
+      description: |
+        Reports whether the service can serve a verification: it verifies a
+        committed golden vector and reuses the result for
+        READY_CHECK_INTERVAL. It needs no authentication.
+      responses:
+        "200":
+          description: The self-verification passes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyStatus"
+        "405":
+          description: The endpoint is GET-only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: The self-verification is failing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /verify:
     post:
       operationId: verify
@@ -328,6 +355,14 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    ReadyStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ready]
     HealthStatus:
       type: object
       additionalProperties: false

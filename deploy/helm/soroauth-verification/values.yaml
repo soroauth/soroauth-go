@@ -54,6 +54,9 @@ config:
   readHeaderTimeout: 5s
   writeTimeout: 10s
   idleTimeout: 120s
+  bodyReadTimeout: 2s
+  readyCheckInterval: 10s
+  maxHeaderBytes: 16384
   maxBodyBytes: 1048576
   maxConcurrentRequests: 64
   rateLimitPerSecond: 50
@@ -67,9 +70,9 @@ resources:
     cpu: 1000m
     memory: 512Mi
 
-# Readiness and liveness both use /healthz: it is unauthenticated and reports
-# process liveness. There is no separate readiness endpoint to point at, and
-# using /verify for a probe would spend a caller's quota.
+# Both endpoints are unauthenticated. Readiness uses /readyz, which fails while
+# the service cannot verify a committed vector; liveness and startup use
+# /healthz, which only reports that the process is up.
 probes:
   readiness:
     initialDelaySeconds: 2

@@ -79,6 +79,7 @@ func TestEveryJSONSubcommandUsesVersionedErrorSchema(t *testing.T) {
 		"doctor":        {"--rpc-url", "http://127.0.0.1:0", "--json"},
 		"cross-compile": {"--targets", "invalid/target", "--json"},
 		"verify":        {"--entry", "not-base64", "--json"},
+		"bundle":        {"create", "--entry", "not-base64", "--network", "testnet", "--valid-until", "1", "--json"},
 		"diff":          {"--json"},
 		"completions":   {"--json"},
 		"man":           {"--out", filepath.Join(t.TempDir(), "soroauth.1"), "--json"},

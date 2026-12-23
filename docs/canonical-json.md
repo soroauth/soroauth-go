@@ -141,3 +141,46 @@ that parses but cannot be represented on the wire is never returned.
 `MaxCanonicalJSONBytes` is 8 MiB. `MaxDecodeDepth` (64) bounds the recursive
 invocation, delegate, `ScVal`, and JSON scan depth. A refusal for either bound
 matches `ErrDecodeLimit` with `errors.Is`.
+
+## What depends on the canonical form
+
+The following artifacts are byte-pinned to the canonical form and break silently
+if the form changes without a schema-version bump:
+
+- **Test fixtures** in `testdata/vectors/*.json` (`unsigned_entry_xdr`,
+  `signed_entry_xdr`, `preimage_xdr`). `TestHostRulesDocumentMatchesCode` and
+  `golden_test.go` assert byte equality.
+- **Fuzz corpus** in `testdata/fuzz/`. Each seed was produced by the library; a
+  form change makes those seeds parse as schema-version mismatches and masks
+  real bugs.
+- **Cross-implementation parity tests** (`testdata/parity-rust/`,
+  `testdata/parity-js/`). The JS generator (`testdata/gen/gen.mjs`) uses the
+  same field ordering as the Go implementation; they are compared byte-for-byte
+  in CI.
+- **Stored documents.** Any JSON blob persisted outside the library (a database,
+  a file, an on-chain data entry) and later decoded by this library must have
+  been produced under the same form rules.
+
+## Breaking change rule
+
+A change to the canonical form is a breaking change. The following properties
+are load-bearing for all consumers listed above:
+
+- **Key ordering.** Map keys are emitted in struct field declaration order, not
+  alphabetically. Reordering a struct's fields reorders the JSON keys.
+- **Number formatting.** Small integers are plain JSON numbers. Large integers
+  (outside −2^53 … 2^53) are decimal strings. Hash and ID fields are lowercase
+  hex strings. Binary fields (raw key bytes, signatures) are standard base64.
+- **String escaping.** Strings that are valid UTF-8 are emitted as JSON strings
+  with the minimum necessary escaping. Strings that are not valid UTF-8 are
+  base64-encoded and tagged.
+- **Absent vs. empty.** A nil slice is omitted entirely (`omitempty`). An empty
+  non-nil slice is `[]`. These are distinct values.
+- **Address forms.** A `G…` account address is never substituted for the
+  equivalent raw 32-byte key, and vice versa.
+
+If any of these must change, increment the schema version in `CanonicalVersion`
+before merging. The idempotence property test (`TestCanonicalJSONIdempotent`)
+catches accidental form drift automatically, but it cannot detect a deliberate
+change that happens to be idempotent — the schema version is the human-readable
+escape hatch.

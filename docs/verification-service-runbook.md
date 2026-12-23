@@ -22,6 +22,21 @@ protection because an attacker can submit expensive or malformed input.
 | `RATE_LIMIT_PER_SECOND`   | `50`             | Sustained per-caller rate; excess requests receive 429 with `Retry-After`.   |
 | `RATE_LIMIT_BURST`        | `100`            | Per-caller burst depth; must be at least `RATE_LIMIT_PER_SECOND`.            |
 
+`BODY_READ_TIMEOUT` (`2s`), `MAX_HEADER_BYTES` (`16384`) and
+`READY_CHECK_INTERVAL` (`10s`) are described in
+[limits against hostile clients](verification-service.md#limits-against-hostile-clients).
+
+## Probes
+
+- **Liveness**, `GET /healthz`: the process is up and answering HTTP. A failure
+  means restart it.
+- **Readiness**, `GET /readyz`: the instance has verified the committed vector
+  `legacy_single_testnet` through the same decode and verification calls
+  `/verify` uses. A failure returns 503 and means stop routing to it; the reason
+  is in the log. The result is reused for `READY_CHECK_INTERVAL` (default
+  `10s`), so probing costs nothing between refreshes. It does not test
+  authentication, the audit log or the concurrency limit.
+
 Health is `GET /healthz`; metrics are exposed on the metrics listener. The API
 contract and response shapes are in `server/openapi.yaml`. Startup refuses a
 public bind without authentication, which is an intentional fail-closed rule.
@@ -82,9 +97,9 @@ at a trusted edge. If the API is exposed directly, set `AUTH_TOKEN` and protect
 the secret with the deployment platform's secret store. The reference deployment
 is the Helm chart in `deploy/helm/soroauth-verification/` (or the plain
 manifests in `deploy/kubernetes/`); it runs the server from the published image,
-points readiness and liveness at `/healthz`, and refuses to render without an
-existing token Secret. The service limits body size, timeouts, and concurrency,
-but it does not provide DDoS protection or replace network policy.
+points readiness at `/readyz` and liveness at `/healthz`, and refuses to render
+without an existing token Secret. The service limits body size, timeouts, and
+concurrency, but it does not provide DDoS protection or replace network policy.
 
 Requests are untrusted and may be malformed; responses are advisory checks of
 the supplied entry, not proof that a transaction will succeed on a particular

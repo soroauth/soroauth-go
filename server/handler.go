@@ -72,6 +72,8 @@ type server struct {
 	// sem bounds in-flight /verify requests. A slot is taken before the body
 	// is read, so a slow or stalled upload cannot pile up past the bound.
 	sem chan struct{}
+	// ready caches the self-verification behind /readyz.
+	ready *readiness
 }
 
 // newServer builds a server from a resolved configuration. Every dependency the
@@ -113,6 +115,7 @@ func newServer(cfg config) *server {
 		metrics: newServiceMetrics(),
 		limiter: newCallerLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst, time.Second),
 		sem:     make(chan struct{}, cfg.MaxConcurrentRequests),
+		ready:   newReadiness(),
 	}
 }
 
@@ -125,6 +128,7 @@ func newServer(cfg config) *server {
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.healthzHandler)
+	mux.HandleFunc("/readyz", s.readyzHandler)
 	mux.HandleFunc("/verify", s.verifyHandler)
 	mux.HandleFunc("/verify/batch", s.verifyBatchHandler)
 	mux.HandleFunc("/risk", s.riskHandler)
@@ -242,7 +246,6 @@ func (s *server) verifyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
 	requestID := newRequestID()
 	// fail records the rejected request and writes the error response. If the
 	// record cannot be written, the request fails with 500 instead: a decision
@@ -261,19 +264,9 @@ func (s *server) verifyHandler(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, status, msg)
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, status, err := s.readBody(w, r)
 	if err != nil {
-		// An oversize body is reported as 413 rather than 400: the request
-		// was well-formed but too large, so retrying it unchanged can never
-		// succeed and the caller should know why at a glance.
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			s.metrics.recordLimitRejection(limitBody)
-			fail("", http.StatusRequestEntityTooLarge,
-				fmt.Sprintf("request body exceeds the %d-byte limit", s.cfg.MaxBodyBytes))
-			return
-		}
-		fail("", http.StatusBadRequest, "reading request body: "+err.Error())
+		fail("", status, err.Error())
 		return
 	}
 
@@ -495,6 +488,9 @@ type statusRecorder struct {
 	bytes  int
 }
 
+// Unwrap lets http.ResponseController reach the connection's deadlines.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (r *statusRecorder) WriteHeader(code int) {
 	if r.status == 0 {
 		r.status = code
@@ -571,6 +567,8 @@ func routeLabel(path string) string {
 		return routeRisk
 	case "/healthz":
 		return routeHealthz
+	case "/readyz":
+		return routeReadyz
 	default:
 		return routeUnmatched
 	}
@@ -583,5 +581,6 @@ const (
 	routeVerifyBatch = "/verify/batch"
 	routeRisk        = "/risk"
 	routeHealthz     = "/healthz"
+	routeReadyz      = "/readyz"
 	routeUnmatched   = "unmatched"
 )

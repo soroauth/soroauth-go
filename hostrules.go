@@ -60,7 +60,12 @@ const (
 	RuleAddressType = "address-type"
 	// RuleAccountSignature: a signed classic-account node carries 1 to 20
 	// {public_key, signature} maps with strictly ascending public keys.
+	// MAX_ACCOUNT_SIGNATURES = 20, read at soroban-env-host 30.0.1.
 	RuleAccountSignature = "account-signature"
+	// RuleInvocationDepth: the authorized invocation tree fits within
+	// MaxDecodeDepth (64), which is below the host's DEFAULT_HOST_DEPTH_LIMIT
+	// (100) at soroban-env-host/src/budget/limits.rs:41 (30.0.1).
+	RuleInvocationDepth = "invocation-depth"
 	// RuleCreateContractAuth: an authorized create-contract call names a Wasm
 	// or external-reference executable and an address-based contract ID.
 	RuleCreateContractAuth = "create-contract-auth"
@@ -162,7 +167,7 @@ var hostRules = []HostRule{
 	{
 		ID:      RuleAccountSignature,
 		Summary: "A signed classic-account node carries 1 to 20 {public_key, signature} maps with strictly ascending public keys.",
-		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:25, 64-67 and 181-213",
+		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:25 (MAX_ACCOUNT_SIGNATURES), 64-67 and 181-213 (read at soroban-env-host 30.0.1)",
 		Offline: true,
 	},
 	{
@@ -172,15 +177,24 @@ var hostRules = []HostRule{
 		Offline: true,
 	},
 	{
+		ID:      RuleInvocationDepth,
+		Summary: fmt.Sprintf("The sub-invocation tree is at most %d levels deep (MaxDecodeDepth); the library's decode-safety bound, not a host limit.", MaxDecodeDepth),
+		Source:  "soroban-env-host/src/budget/limits.rs:41 (DEFAULT_HOST_DEPTH_LIMIT = 100); soroauth decode.go:MaxDecodeDepth",
+		Offline: true,
+	},
+	{
 		ID:      RuleNonceUnused,
 		Summary: "The (address, nonce) pair has not been consumed before.",
 		Source:  "soroban-env-host/src/auth.rs:3058-3063",
 		Why:     "needs ledger state",
 	},
 	{
-		ID:      RuleExpirationReached,
-		Summary: "The current ledger is not past the signature expiration ledger.",
-		Source:  "soroban-env-host/src/auth.rs:2663-2673",
+		ID: RuleExpirationReached,
+		// The host rejects when current_ledger > signatureExpirationLedger (> not >=),
+		// so the expiration ledger itself is still valid (verify_and_consume_nonce,
+		// soroban-env-host/src/auth.rs:2663-2673, 30.0.1).
+		Summary: "The current ledger is not past the signature expiration ledger; the expiration ledger itself is still valid (host rejects when current_ledger > expiration_ledger, not >=).",
+		Source:  "soroban-env-host/src/auth.rs:2663-2673 verify_and_consume_nonce (30.0.1)",
 		Why:     "needs the current ledger",
 	},
 	{
@@ -621,8 +635,10 @@ func validateSymbol(symbol, path string) error {
 // nothing else on the host's depth budget (auth.rs:809; constructor arguments
 // at account_contract.rs:111).
 func validateInvocationRules(invocation xdr.SorobanAuthorizedInvocation, path string, depth int) error {
-	if err := checkTraversalDepth(depth); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if depth > MaxDecodeDepth {
+		return ruleError(RuleInvocationDepth, path,
+			fmt.Sprintf("%s: sub-invocation depth %d exceeds the %d-level limit (MaxDecodeDepth)", path, depth, MaxDecodeDepth),
+			ErrDecodeLimit)
 	}
 
 	function := invocation.Function

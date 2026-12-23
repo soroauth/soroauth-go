@@ -57,7 +57,7 @@ spec:
                 name: soroauth-verification
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: /readyz
               port: http
             initialDelaySeconds: 2
             periodSeconds: 10

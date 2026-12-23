@@ -20,6 +20,6 @@ binds `:8080`, and reads `AUTH_TOKEN` from `soroauth-auth`. The service refuses
 to start a non-loopback bind without that token, so a missing or empty Secret is
 a failing pod rather than an open service.
 
-`/healthz` is the readiness and liveness endpoint. It needs no token, so a probe
-never spends a caller's rate budget. The metrics listener is `:9090` and its
-Service is separate from the API.
+`/readyz` is the readiness endpoint and `/healthz` the liveness endpoint. It
+needs no token, so a probe never spends a caller's rate budget. The metrics
+listener is `:9090` and its Service is separate from the API.

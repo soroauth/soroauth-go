@@ -124,6 +124,7 @@ help:
 	@echo "  make build         build the CLI to $(BIN)"
 	@echo "  make server        build the verification service to $(BIN_DIR)/soroauth-server"
 	@echo "  make man           build the CLI and emit its man page to $(BIN_DIR)/soroauth.1"
+	@echo "  make toolchain-versions print the pinned toolchain versions"
 	@echo "  make site          build the browsable documentation site into _site/"
 	@echo "  make vectors       regenerate testdata/vectors from the pinned reference libraries"
 	@echo "  make vectors-check regenerate and fail if the committed vectors changed"
@@ -595,3 +596,8 @@ changelog-check:
 
 clean:
 	rm -rf $(BIN_DIR) _site wasm/dist wasm/ts/dist wasm/ts/node_modules .venv-parity
+
+# The versions CI and the dev container use, read from the files that pin them.
+.PHONY: toolchain-versions
+toolchain-versions:
+	@bash .devcontainer/pins.sh

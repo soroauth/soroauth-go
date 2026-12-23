@@ -202,6 +202,13 @@ through a pipe. Reading `$?` or piping the output (e.g.,
 and gives the status of the right-hand side of the pipe (`cat`), which has
 caused real mistakes.
 
+To see the versions CI and the dev container use, without building the image,
+run `make toolchain-versions` (or `bash .devcontainer/pins.sh`). Nothing
+restates them: they are read from `go.mod`, `testdata/gen/package.json`, every
+`rust-toolchain.toml` and `e2e/contracts/stellar-cli.version`.
+`devcontainer_test.go` fails `go test ./...` when a workflow types a different
+Go, Node or Rust version, or a Rust pin file does not reach the container.
+
 ## Make targets
 
 The Makefile wraps the common tasks, so the commands below exist in one place

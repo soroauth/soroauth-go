@@ -55,6 +55,16 @@ const (
 	defaultShutdownTimeout   = 10 * time.Second
 	defaultMaxConcurrent     = 64
 
+	// defaultMaxHeaderBytes bounds the request line and headers. net/http
+	// allows 4096 bytes of slack on top, and would otherwise allow 1 MiB.
+	defaultMaxHeaderBytes = 16 << 10
+	// defaultBodyReadTimeout bounds one request body's upload. It is shorter
+	// than ReadTimeout because the upload holds a concurrency slot.
+	defaultBodyReadTimeout = 2 * time.Second
+	// defaultReadyCheckInterval is how long a self-verification result is
+	// reused by /readyz.
+	defaultReadyCheckInterval = 10 * time.Second
+
 	// Rate limits are per caller and apply before the body is read. The
 	// defaults are deliberately generous for a verification service — one
 	// caller can sustain 50 requests a second, with a burst of 100 after an
@@ -108,6 +118,13 @@ type config struct {
 	IdleTimeout       time.Duration
 	ShutdownTimeout   time.Duration
 
+	// MaxHeaderBytes bounds the request line and headers.
+	MaxHeaderBytes int
+	// BodyReadTimeout bounds the upload of one request body.
+	BodyReadTimeout time.Duration
+	// ReadyCheckInterval is how often /readyz repeats its self-verification.
+	ReadyCheckInterval time.Duration
+
 	// MaxBodyBytes is the request body cap.
 	MaxBodyBytes int64
 	// MaxConcurrentRequests bounds the number of /verify handlers running at
@@ -148,6 +165,9 @@ func defaultConfig() config {
 		IdleTimeout:           defaultIdleTimeout,
 		ShutdownTimeout:       defaultShutdownTimeout,
 		MaxBodyBytes:          maxRequestBodySize,
+		MaxHeaderBytes:        defaultMaxHeaderBytes,
+		BodyReadTimeout:       defaultBodyReadTimeout,
+		ReadyCheckInterval:    defaultReadyCheckInterval,
 		MaxConcurrentRequests: defaultMaxConcurrent,
 		MaxBatchEntries:       defaultMaxBatchEntries,
 		RateLimitPerSecond:    defaultRateLimitPerSecond,
@@ -182,6 +202,15 @@ func loadConfig(getenv func(string) string) (config, error) {
 	if cfg.IdleTimeout, err = durationEnv(getenv, "IDLE_TIMEOUT", cfg.IdleTimeout); err != nil {
 		return config{}, err
 	}
+	if cfg.MaxHeaderBytes, err = intEnv(getenv, "MAX_HEADER_BYTES", cfg.MaxHeaderBytes); err != nil {
+		return config{}, err
+	}
+	if cfg.BodyReadTimeout, err = durationEnv(getenv, "BODY_READ_TIMEOUT", cfg.BodyReadTimeout); err != nil {
+		return config{}, err
+	}
+	if cfg.ReadyCheckInterval, err = durationEnv(getenv, "READY_CHECK_INTERVAL", cfg.ReadyCheckInterval); err != nil {
+		return config{}, err
+	}
 	if cfg.MaxBodyBytes, err = int64Env(getenv, "MAX_BODY_BYTES", cfg.MaxBodyBytes); err != nil {
 		return config{}, err
 	}
@@ -198,6 +227,26 @@ func loadConfig(getenv func(string) string) (config, error) {
 		return config{}, err
 	}
 
+	// net/http reads a zero timeout as "no timeout", which would let a slow
+	// client hold a connection indefinitely.
+	for _, bound := range []struct {
+		name  string
+		value time.Duration
+	}{
+		{"READ_TIMEOUT", cfg.ReadTimeout},
+		{"READ_HEADER_TIMEOUT", cfg.ReadHeaderTimeout},
+		{"WRITE_TIMEOUT", cfg.WriteTimeout},
+		{"IDLE_TIMEOUT", cfg.IdleTimeout},
+		{"BODY_READ_TIMEOUT", cfg.BodyReadTimeout},
+		{"READY_CHECK_INTERVAL", cfg.ReadyCheckInterval},
+	} {
+		if bound.value <= 0 {
+			return config{}, fmt.Errorf("%s must be positive, got %s", bound.name, bound.value)
+		}
+	}
+	if cfg.MaxHeaderBytes <= 0 {
+		return config{}, fmt.Errorf("MAX_HEADER_BYTES must be positive, got %d", cfg.MaxHeaderBytes)
+	}
 	if cfg.MaxBodyBytes <= 0 {
 		return config{}, fmt.Errorf("MAX_BODY_BYTES must be positive, got %d", cfg.MaxBodyBytes)
 	}
@@ -359,25 +408,11 @@ func main() {
 
 	srv := newServer(cfg)
 
-	api := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           srv.handler(),
-		ReadTimeout:       cfg.ReadTimeout,
-		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
-		WriteTimeout:      cfg.WriteTimeout,
-		IdleTimeout:       cfg.IdleTimeout,
-	}
+	api := newHTTPServer(cfg, cfg.Addr, srv.handler())
 
 	var metrics *http.Server
 	if !metricsDisabled(cfg.MetricsAddr) {
-		metrics = &http.Server{
-			Addr:              cfg.MetricsAddr,
-			Handler:           srv.metricsHandler(),
-			ReadTimeout:       cfg.ReadTimeout,
-			ReadHeaderTimeout: cfg.ReadHeaderTimeout,
-			WriteTimeout:      cfg.WriteTimeout,
-			IdleTimeout:       cfg.IdleTimeout,
-		}
+		metrics = newHTTPServer(cfg, cfg.MetricsAddr, srv.metricsHandler())
 	}
 
 	errCh := make(chan error, 2)

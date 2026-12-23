@@ -74,6 +74,17 @@ See [service configuration](verification-service.md#configuration) and the
 [operator runbook](verification-service-runbook.md) for active limits and
 operating signals.
 
+## Hostile clients
+
+The connection bounds and their defaults are listed in
+[limits against hostile clients](verification-service.md#limits-against-hostile-clients).
+For sizing, the relevant ones are that a stalled upload holds a concurrency slot
+for at most `BODY_READ_TIMEOUT` (2s), headers are bounded by `MAX_HEADER_BYTES`
+(16 KiB) and `READ_HEADER_TIMEOUT` (5s), and buffered body memory is at most
+`MAX_CONCURRENT_REQUESTS` times `MAX_BODY_BYTES` (64 MiB at the defaults). These
+are configured bounds, checked by `server/hostile_test.go`, not load
+measurements.
+
 ## Repeat the measurements
 
 Run the existing per-arm library benchmark to isolate verification cost from

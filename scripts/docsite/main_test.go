@@ -106,6 +106,36 @@ func TestUnindexedDocInDocsDirFails(t *testing.T) {
 	}
 }
 
+func TestDocWithMissingPurposeFails(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("# Root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// "nopurpose.md" is indexed but its "Answers" column is empty.
+	docsReadme := "# Documentation\n\n## Start here\n\n| Document | Answers |\n| --- | --- |\n| [README](../README.md) | Root doc |\n| [faq](faq.md) | FAQ |\n| [nopurpose](nopurpose.md) |  |\n"
+	if err := os.WriteFile(filepath.Join(root, "docs", "README.md"), []byte(docsReadme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "faq.md"), []byte("# FAQ\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "docs", "nopurpose.md"), []byte("# No Purpose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := BuildSite(Config{
+		Root:    root,
+		Out:     filepath.Join(t.TempDir(), "site"),
+		Version: "v0.1.0",
+	})
+	if err == nil || !strings.Contains(err.Error(), "nopurpose.md") {
+		t.Fatalf("expected error naming docs/nopurpose.md for missing purpose, got %v", err)
+	}
+}
+
 func TestBrokenInternalLinkAndAnchorDetection(t *testing.T) {
 	t.Run("broken link", func(t *testing.T) {
 		root := t.TempDir()
