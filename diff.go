@@ -23,10 +23,12 @@ import (
 type ChangeKind string
 
 const (
-	// ChangeKindArm is a different credential arm. It always moves the payload,
-	// because the arm selects the HashIdPreimage variant: legacy signs
-	// ENVELOPE_TYPE_SOROBAN_AUTHORIZATION, while V2 and the delegates arm sign
-	// ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS (CAP-71-01).
+	// ChangeKindArm is a different credential arm. The arm selects the
+	// HashIdPreimage variant: legacy signs ENVELOPE_TYPE_SOROBAN_AUTHORIZATION,
+	// while V2 and the delegates arm sign
+	// ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS (CAP-71-01). So it moves
+	// the payload between legacy and an address-bound arm, and to or from
+	// source-account, but not between V2 and the delegates arm alone.
 	ChangeKindArm ChangeKind = "arm"
 
 	// ChangeKindAddress is a different top-level address. It moves the payload
@@ -440,10 +442,12 @@ func DiffEntries(a, b xdr.SorobanAuthorizationEntry) (EntryDiff, error) {
 	if armA != armB {
 		changes = append(changes, Change{
 			Kind: ChangeKindArm, Path: "credentials.type", From: armA, To: armB,
-			// The arm selects the HashIdPreimage variant, so it always moves
-			// the payload — except between two arms that have no payload at
-			// all, which cannot happen here since armA != armB.
-			AffectsPayload: true,
+			// The arm selects the HashIdPreimage variant, so a change moves the
+			// payload when the variant changes or one side has no payload.
+			// address_v2 and address_with_delegates share the address-bound
+			// variant (CAP-71-01), so moving between those two alone leaves
+			// every byte of the payload, and every signature over it, intact.
+			AffectsPayload: armChangeMovesPayload(a.Credentials.Type, b.Credentials.Type),
 		})
 	}
 
@@ -717,6 +721,27 @@ func (d EntryDiff) String() string {
 // refuses anything else rather than describing it as unknown: a diff that
 // reported an arm it cannot read would be a diff a caller could trust less than
 // it appears.
+// armChangeMovesPayload reports whether changing an entry's credential arm from
+// a to b changes its payload. It does when either side is source-account,
+// which has no payload, or when the two arms build different HashIdPreimage
+// variants. Arms that share a variant hash the same fields, so the arm itself
+// is not signed over.
+func armChangeMovesPayload(a, b xdr.SorobanCredentialsType) bool {
+	if a == b {
+		return false
+	}
+	behaviorA, errA := GetArmBehavior(xdr.SorobanCredentials{Type: a})
+	behaviorB, errB := GetArmBehavior(xdr.SorobanCredentials{Type: b})
+	if errA != nil || errB != nil {
+		return true
+	}
+	if behaviorA.CredentialTypeName() == CredentialTypeSourceAccount ||
+		behaviorB.CredentialTypeName() == CredentialTypeSourceAccount {
+		return true
+	}
+	return behaviorA.PreimageVariant() != behaviorB.PreimageVariant()
+}
+
 func armName(t xdr.SorobanCredentialsType) (string, error) {
 	switch t {
 	case xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount:
