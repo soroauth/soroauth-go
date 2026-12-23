@@ -608,6 +608,9 @@ this project adheres to
 
 ### Fixed
 
+- The Helm chart's values schema accepts the `bodyReadTimeout`,
+  `readyCheckInterval` and `maxHeaderBytes` settings the chart has carried
+  since #898, so `helm lint` and the kind install pass again. (#898)
 - The gRPC service's generated Go code now carries the header CI's pinned buf
   toolchain writes, so `generated code is in sync` passes again; the headers
   committed in #693 named a local protoc. (#693)
