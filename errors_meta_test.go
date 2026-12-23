@@ -106,6 +106,8 @@ func TestSentinelValuesAndMessagesAreDistinct(t *testing.T) {
 		"ErrChainExhausted":                     ErrChainExhausted,
 		"ErrQuorumNotMet":                       ErrQuorumNotMet,
 		"ErrQuorumDisagreement":                 ErrQuorumDisagreement,
+		"ErrPayloadAlreadySigned":               ErrPayloadAlreadySigned,
+		"ErrPayloadReplayGuardFull":             ErrPayloadReplayGuardFull,
 		"ErrUnsupportedFunctionType":            ErrUnsupportedFunctionType,
 		"ErrMergePayloadMismatch":               ErrMergePayloadMismatch,
 		"ErrMergeSignatureConflict":             ErrMergeSignatureConflict,

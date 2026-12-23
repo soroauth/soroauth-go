@@ -1,5 +1,25 @@
 // Package soroauth builds, signs, and inspects Soroban authorization entries
 //
+// # Context, blocking, and I/O
+//
+// Exported operations that accept context.Context may block while calling a
+// signer, RPC client, hardware device, or another caller-supplied backend, and
+// may perform I/O through that dependency. Call them with a deadline when
+// bounded latency matters. VerifyEntryContext is the exception: it performs
+// local verification only and accepts a context to permit cancellation during
+// validation; it does not perform I/O.
+//
+// Signer.Address has no context parameter because it is part of the Signer
+// interface, but an implementation may perform an expensive or remote lookup
+// there (CachedSigner exists for this case); callers should not assume that
+// Address is non-blocking.
+//
+// Pure APIs: ParseAddress, FormatAddress, Preimage, Payload, UpgradeToV2,
+// WithDelegates, ValidateDelegateOrder, Inspect, ExpirationAfter, ValidateEntry.
+//
+// These are local transformations or validation and do not perform I/O or call
+// user-provided code. Their documented input/output behavior is the full effect.
+//
 // # Authorized Function Types
 //
 // Soroban authorization entries carry a root invocation whose function type determines
@@ -166,6 +186,8 @@
 //	ErrChainExhausted
 //	ErrQuorumNotMet
 //	ErrQuorumDisagreement
+//	ErrPayloadAlreadySigned
+//	ErrPayloadReplayGuardFull
 //	ErrHostRuleViolation
 //	ErrDelegateDepthLimit
 //

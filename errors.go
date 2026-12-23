@@ -351,6 +351,14 @@ var (
 	// is wrong, and the chain does not guess which.
 	ErrQuorumDisagreement = errors.New("signers disagree on the signature")
 
+	// ErrPayloadAlreadySigned is returned when a replay-guarded signer sees a
+	// payload that is already being signed or remains in its bounded history.
+	ErrPayloadAlreadySigned = errors.New("payload already signed")
+
+	// ErrPayloadReplayGuardFull is returned when every replay-guard slot is
+	// occupied by in-flight requests and no completed record can be evicted.
+	ErrPayloadReplayGuardFull = errors.New("payload replay guard full")
+
 	// ErrSignerRotation is returned by AuthorizeAll when a VersionedSigner
 	// reports a different key version for a second entry in the same batch than
 	// it reported for the first.
