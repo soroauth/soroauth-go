@@ -25,7 +25,9 @@ servers:
   # kin-openapi's router match it without a host constraint. Clients pass the
   # base URL explicitly.
   - url: /
-    description: The base URL the service is deployed at. A non-loopback bind requires AUTH_TOKEN.
+    description:
+      The base URL the service is deployed at. A non-loopback bind requires
+      AUTH_TOKEN.
 paths:
   /healthz:
     get:
@@ -88,7 +90,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: Missing or invalid bearer token, when AUTH_TOKEN is configured.
+          description:
+            Missing or invalid bearer token, when AUTH_TOKEN is configured.
           content:
             application/json:
               schema:
@@ -120,7 +123,96 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: An unexpected internal error; the handler panicked and was recovered.
+          description:
+            An unexpected internal error; the handler panicked and was
+            recovered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: |
+            The service is at its concurrent-request bound. Retry, honouring the
+            `Retry-After` header.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /verify/batch:
+    post:
+      operationId: verifyBatch
+      summary: Verify many entries in one request, one verdict each
+      description: |
+        Verifies every entry submitted and answers with one result per entry, in
+        the order submitted. A malformed entry gets its own `error` verdict and
+        does not fail the batch. `cannot_check` stays distinct per entry.
+
+        A batch is bounded at 100 entries by default (`MAX_BATCH_ENTRIES`) and by
+        the request body limit. It counts as one request against the rate and
+        concurrency limits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BatchRequest"
+      responses:
+        "200":
+          description: The batch was processed. Read each result's verdict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchResponse"
+        "400":
+          description: Malformed JSON, a missing network, or no entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description:
+            Missing or invalid bearer token, when AUTH_TOKEN is configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "405":
+          description: The endpoint is POST-only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description:
+            The request body or the number of entries is past the configured
+            limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: |
+            The caller is past its request-rate limit. The limit is enforced
+            before the body is read, so the request did no decoding work. Retry,
+            honouring the `Retry-After` header.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description:
+            An unexpected internal error; the handler panicked and was
+            recovered.
           content:
             application/json:
               schema:
@@ -141,7 +233,9 @@ paths:
   /risk:
     post:
       operationId: risk
-      summary: Report structural risk findings for one entry or every entry in an envelope
+      summary:
+        Report structural risk findings for one entry or every entry in an
+        envelope
       description: |
         Runs `soroauth.Analyze` and returns its findings with their stable `code`
         identifiers and severities. A single authorization entry answers with a
@@ -179,7 +273,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: Missing or invalid bearer token, when AUTH_TOKEN is configured.
+          description:
+            Missing or invalid bearer token, when AUTH_TOKEN is configured.
           content:
             application/json:
               schema:
@@ -211,7 +306,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
-          description: An unexpected internal error; the handler panicked and was recovered.
+          description:
+            An unexpected internal error; the handler panicked and was
+            recovered.
           content:
             application/json:
               schema:
@@ -268,6 +365,63 @@ components:
             Optional. An assertion about the expiration the entry carries, not an
             input: the payload is always rebuilt from the entry's own stored
             expiration, and a disagreement is a 400.
+    BatchRequest:
+      type: object
+      additionalProperties: false
+      required: [network, entries]
+      properties:
+        network:
+          type: string
+          description: |
+            `testnet`, `futurenet`, `public`, or a literal network passphrase.
+        entries:
+          type: array
+          minItems: 1
+          description: At most `MAX_BATCH_ENTRIES` (default 100) entries.
+          items:
+            $ref: "#/components/schemas/BatchEntry"
+    BatchEntry:
+      type: object
+      additionalProperties: false
+      required: [entry]
+      properties:
+        entry:
+          type: string
+          description:
+            Base64 XDR of one authorization entry. Envelopes go to /verify.
+        valid_until_ledger:
+          type: integer
+          format: uint32
+          description:
+            Optional assertion about the expiration this entry carries.
+    BatchResponse:
+      type: object
+      additionalProperties: false
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchResult"
+    BatchResult:
+      type: object
+      additionalProperties: false
+      required: [index, verdict]
+      properties:
+        index:
+          type: integer
+          description: Zero-based position of the entry in the request.
+        verdict:
+          type: string
+          enum: [verified, unsigned, invalid, cannot_check, error]
+          description: |
+            The worst node verdict (invalid, then cannot_check, then unsigned),
+            or `error` when the entry could not be evaluated.
+        error:
+          type: string
+          description: Why the entry could not be evaluated, for `error` only.
+        report:
+          $ref: "#/components/schemas/EntryReport"
     VerifyResult:
       description: |
         One entry's report, or an array of them when the input was an envelope.
@@ -283,16 +437,21 @@ components:
       properties:
         operation_index:
           type: integer
-          description: One-based operation index, present only for an envelope entry.
+          description:
+            One-based operation index, present only for an envelope entry.
         entry_index:
           type: integer
-          description: One-based authorization-entry index, present only for an envelope entry.
+          description:
+            One-based authorization-entry index, present only for an envelope
+            entry.
         credential_type:
           type: string
           enum: [source_account, address, address_v2, address_with_delegates]
         address_bound:
           type: boolean
-          description: True for the arms whose payload binds the address into the signed bytes.
+          description:
+            True for the arms whose payload binds the address into the signed
+            bytes.
         address:
           type: string
           description: The entry's address, for the three address arms.
@@ -311,7 +470,9 @@ components:
             $ref: "#/components/schemas/NodeVerdict"
         note:
           type: string
-          description: A caveat about the whole report, such as a source-account entry having nothing to check.
+          description:
+            A caveat about the whole report, such as a source-account entry
+            having nothing to check.
     NodeVerdict:
       type: object
       additionalProperties: false
@@ -327,7 +488,8 @@ components:
             `cannot_check` is a distinct value, never `verified`.
         reason:
           type: string
-          description: Plain-language explanation when the verdict is not a bare pass.
+          description:
+            Plain-language explanation when the verdict is not a bare pass.
     RiskRequest:
       type: object
       additionalProperties: false
@@ -353,10 +515,13 @@ components:
       properties:
         operation_index:
           type: integer
-          description: One-based operation index, present only for an envelope entry.
+          description:
+            One-based operation index, present only for an envelope entry.
         entry_index:
           type: integer
-          description: One-based authorization-entry index, present only for an envelope entry.
+          description:
+            One-based authorization-entry index, present only for an envelope
+            entry.
         credential_type:
           type: string
           enum: [source_account, address, address_v2, address_with_delegates]

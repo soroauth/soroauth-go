@@ -95,6 +95,55 @@ its output is treated as the expected baseline by every other binding's CI job.
 A disagreement between the Go runner and a vector is a bug in the vector or in
 the library — the suite surfaces it either way.
 
+## Testing an external implementation
+
+An implementation that is not one of this repository's bindings does not need to
+read `cases.json` or the vectors. It provides a program, and the runner drives
+it:
+
+```sh
+go run ./conformance/cmd/conformance-run testdata/conformance/cases.json -- ./my-impl --flags
+```
+
+The contract is a subprocess:
+
+- The program is run once. Each line on its stdin is one request,
+  `{"id":"...","op":"preimage","inputs":{...}}`, with the inputs listed under
+  [Operations](#operations). Numbers are JSON integers. Stdin closes after the
+  last request.
+- It writes one result per request to stdout, as NDJSON in the output format
+  above, in any order. Diagnostics go to stderr.
+- It exits 0, within `-timeout` (default 60s).
+
+Expected values are never sent. The runner prints a JSON report:
+
+```json
+{
+  "schema_version": 1,
+  "pass": false,
+  "total": 2,
+  "passed": 1,
+  "failed": 1,
+  "cases": [
+    { "id": "payload.example", "op": "payload", "status": "pass" },
+    {
+      "id": "preimage.example",
+      "op": "preimage",
+      "status": "fail",
+      "reason": "preimage_xdr mismatch"
+    }
+  ],
+  "protocol_errors": []
+}
+```
+
+`protocol_errors` is omitted when empty. A missing or repeated row, an unknown
+id, an unreadable line, a non-zero exit or a timeout all fail the run. The
+runner exits 0 on a pass, 1 on a failure and 2 when it could not run.
+
+`go run ./conformance/cmd/conformance-run -answer` is a reference implementation
+of the contract, backed by the Go library.
+
 ## Adding a case
 
 1. Add a row to `cases.json` with a new `id`. Prefer `vector` over `input` where

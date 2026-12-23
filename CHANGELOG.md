@@ -14,6 +14,12 @@ this project adheres to
   every pull request, and make the remote signing protocol read each request and
   response exactly: trailing data, oversized bodies and non-canonical XDR are
   refused on both sides. (#779, #780, #781, #782)
+- Add `POST /verify/batch` to the verification service: one verdict per entry,
+  in order, bounded by `MAX_BATCH_ENTRIES` (#839)
+- Let the conformance runner test an external implementation over a subprocess
+  contract with a JSON report, and give it coverage floors (#841)
+- Run `buf breaking` against the previous release in the gRPC workflow (#845)
+- Break `wasm-budget` down per export and name the one that grew (#846)
 
 - Fail `make ci-local-check` on an unclassified workflow step, gate every
   exported sentinel error on a test that produces it at run time, close the
@@ -528,6 +534,19 @@ this project adheres to
 
 ### Fixed
 
+- Make `main` compile again after #941 and restore 150 lines of
+  `docs/signers.md` that a stray code fence had turned into a code block. #941
+  replaced `signertest`'s API without updating its four callers, redeclared
+  `receiverName`, left an unused import, and fenced the signer-selection,
+  trust-boundaries and threat-model-by-signer-type sections — which is why
+  docsite reported a broken `#trust-boundaries` anchor for a heading that was
+  visibly present. The callers keep their signature-verifying callbacks as
+  explicit assertions rather than losing that coverage to the narrower
+  replacement. (#941)
+- Record the 14 Signer implementations with no trust-boundary row as written
+  debt, so the gate added in #941 — which had never run — fails on a new
+  undocumented signer without blocking every change on security documentation
+  that has to be researched per signer. (#941)
 - Make `main` compile and pass again. Four failures had landed while required
   status checks were off the ruleset: `attestation_test.go` used `errors.Is` and
   `big.NewInt` with neither imported, so the root package's tests — the signing

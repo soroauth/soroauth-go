@@ -143,14 +143,14 @@
       "reason": "the WASI entry point that reads one JSON request on stdin and writes one response on stdout; a regression breaks every sandboxed WASI host that signs through it, and the js/wasm replay does not run this code"
     },
     "github.com/soroauth/soroauth-go/conformance": {
-      "measured": 78.89,
-      "floor": 78.8,
-      "reason": "the Go side of the cross-language conformance suite: the case schema, the loader and the oracle every binding's NDJSON is diffed against; a regression silently changes what the Node, Python, Rust and C bindings are held to"
+      "measured": 83.5,
+      "floor": 83.4,
+      "reason": "the shared conformance corpus and its runner contract: every binding is measured against it, so a gap here lets an implementation diverge unnoticed Re-measured on the merge of #897 with main: both sides changed this package (#939 extracted run() for testability, #897 added external-implementation support), so neither side's number described the merged tree. Measured with `go test -cover ./conformance/...`."
     },
     "github.com/soroauth/soroauth-go/conformance/cmd/conformance-run": {
-      "measured": 88.46,
-      "floor": 88.4,
-      "reason": "the Go runner that writes the conformance baseline described in testdata/conformance/README.md; a regression drops, reorders or re-encodes baseline rows, so a binding compared with it is compared with the wrong thing"
+      "measured": 91.8,
+      "floor": 91.7,
+      "reason": "the runner an external implementation is pointed at: its exit codes are the pass/fail signal, and a wrong one reports a failing implementation as conforming Re-measured on the merge of #897 with main: both sides changed this package (#939 extracted run() for testability, #897 added external-implementation support), so neither side's number described the merged tree. Measured with `go test -cover ./conformance/...`."
     },
     "github.com/soroauth/soroauth-go/internal/invariants": {
       "measured": 63.1,
@@ -166,6 +166,11 @@
       "measured": 72.48,
       "floor": 72.4,
       "reason": "the deterministic fixtures downstream test suites import; a regression changes the bytes those suites pin, or makes two calls with the same parameters disagree"
+    },
+    "github.com/soroauth/soroauth-go/internal/conformanceexec": {
+      "measured": 82.1,
+      "floor": 82.0,
+      "reason": "runs an external implementation as a subprocess for the conformance runner: it decides whether a foreign implementation answered, timed out or crashed, and reporting a crash as a non-answer would let a broken implementation look conforming. Added with the package in #897 and measured with `go test -cover ./internal/conformanceexec/...`; the floor-or-exclusion gate from #939 is what required it."
     }
   },
   "excluded": {
@@ -179,6 +184,7 @@
     "github.com/soroauth/soroauth-go/scripts/checkperf": "gate with no unit tests, exercised by CI itself: the bench job runs it against the committed performance budget and fails when a value is out of range. Added with the gate in #895. Worth noting rather than hiding: this is a gate with 0% unit coverage, the same shape this file already flags for scripts/changelog-check, and it deserves tests of its own.",
     "github.com/soroauth/soroauth-go/scripts/frozengen": "dev tool, exercised by CI itself: run inside an old release's worktree to generate the frozen set (testdata/frozen/README.md)",
     "github.com/soroauth/soroauth-go/scripts/gen-pkgmap": "generator with no tests, exercised by CI itself: the bench job regenerates the package map and fails on drift, so a broken generator fails that step rather than passing silently. Added with the generator in #895.",
-    "github.com/soroauth/soroauth-go/scripts/lib/scanfixtures": "no statements by design: a package clause plus the fixture corpus and the tests that prove each scripts/supply-chain-scan.sh check against it, so there is nothing to measure"
+    "github.com/soroauth/soroauth-go/scripts/lib/scanfixtures": "no statements by design: a package clause plus the fixture corpus and the tests that prove each scripts/supply-chain-scan.sh check against it, so there is nothing to measure",
+    "github.com/soroauth/soroauth-go/internal/readmesnippets/quickstart": "no tests by design: the README Quickstart program, run as a subprocess by the root package's TestQuickstartProducesASignedEntry"
   }
 }

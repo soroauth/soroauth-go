@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
@@ -789,45 +788,30 @@ func TestEd25519SignatureScVal(t *testing.T) {
 	}
 }
 
-func ExampleNewEd25519Signer() {
-	kp, _ := keypair.FromRawSeed([32]byte{1, 2, 3})
-	signer := NewEd25519Signer(kp)
-	fmt.Printf("signer address: %s\n", signer.Address())
+func TestSignerFuncReturnsADistinguishableUnverifiedSigner(t *testing.T) {
+	address := testKeypair(t, "soroauth-signer-func-distinct").Address()
+	signer := SignerFunc(address, func(context.Context, xdr.HashIdPreimage, [32]byte) (xdr.ScVal, error) {
+		return scBytes([]byte("sig")), nil
+	})
 
-	// Output: signer address: GARB7ZPWQWNBUT7MPECXZHJSZDJ7YNLOCRFR3I5Q7EAW55XSTCENUEPG
-}
-
-func ExampleNewAccountMultiSigner() {
-	kp1, _ := keypair.FromRawSeed([32]byte{1, 2, 3})
-	kp2, _ := keypair.FromRawSeed([32]byte{4, 5, 6})
-	// A multisig account address
-	account := "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
-	signer, err := NewAccountMultiSigner(account, kp1, kp2)
-	if err != nil {
-		fmt.Println("error:", err)
-		return
+	funcSigner, ok := signer.(*FuncSigner)
+	if !ok {
+		t.Fatalf("SignerFunc returned %T, want *FuncSigner", signer)
 	}
-	fmt.Printf("signer address: %s\n", signer.Address())
-
-	// Output: signer address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF
-}
-
-func ExampleNewPasskeySignerFromAssertion() {
-	var pubKey ecdsa.PublicKey
-	assertion := &WebAuthnAssertion{
-		AuthenticatorData: make([]byte, 37),
-		ClientDataJSON:    []byte(`{"type":"webauthn.get","challenge":"..."}`),
-		Signature:         make([]byte, 64),
-		ChallengeString:   "...",
+	if !funcSigner.Unverified() {
+		t.Error("FuncSigner.Unverified() = false, want true")
+	}
+	if unverified, ok := signer.(interface{ Unverified() bool }); !ok || !unverified.Unverified() {
+		t.Error("a SignerFunc is not detectable as unverified through the interface")
 	}
 
-	signer := NewPasskeySignerFromAssertion(
-		"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
-		&pubKey,
-		assertion,
-	)
-
-	fmt.Printf("signer address: %s\n", signer.Address())
-
-	// Output: signer address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF
+	// NewPasskeySigner also wraps a callback but is a different type, so a
+	// caller asking whether a signer came from SignerFunc gets a precise
+	// answer.
+	passkey := NewPasskeySigner(address, make([]byte, 37), func(context.Context, xdr.HashIdPreimage, [32]byte) (xdr.ScVal, error) {
+		return scBytes([]byte("sig")), nil
+	})
+	if _, ok := passkey.(*FuncSigner); ok {
+		t.Error("NewPasskeySigner returned *FuncSigner, want its own type")
+	}
 }

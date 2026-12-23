@@ -273,6 +273,7 @@ var commandSpecs = []commandSpec{
 			{Name: "out", Description: "path to the wasm artifact to measure", TakesValue: true},
 			{Name: "budget", Description: "maximum allowed size in bytes", TakesValue: true},
 			{Name: "prev-size", Description: "previous release's size, for a delta", TakesValue: true},
+			{Name: "baseline", Description: "earlier JSON report, to attribute growth per export", TakesValue: true},
 			{Name: "build-cmd", Description: "command to build the artifact before measuring", TakesValue: true},
 			{Name: "json", Description: "output the result as JSON", TakesValue: false},
 		},

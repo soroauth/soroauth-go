@@ -203,6 +203,7 @@
     "forgeable",
     "fpath",
     "Fprint",
+    "Fprintln",
     "friendbot",
     "frozengen",
     "Fulcio",

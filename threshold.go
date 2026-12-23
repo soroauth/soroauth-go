@@ -3,7 +3,9 @@ package soroauth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"sync"
@@ -41,7 +43,21 @@ type ThresholdSigner interface {
 	Begin(ctx context.Context) (int64, error)
 	// Contribute adds one party's share to the round and returns
 	// the accumulated signature, or nil if the threshold is not yet met.
+	//
+	// This form does not attribute the share to a registered party, so it
+	// is not included in Participants. Use ContributeFrom when the operator
+	// needs a trustworthy record of who contributed.
 	Contribute(ctx context.Context, round int64, share []byte) ([]byte, error)
+	// ContributeFrom adds one registered party's share to the round and
+	// returns the accumulated signature, or nil if the threshold is not yet
+	// met. The party is recorded out of band so Participants can report it;
+	// the signature bytes themselves are unchanged.
+	ContributeFrom(ctx context.Context, round int64, party string, share []byte) ([]byte, error)
+	// Participants returns the sorted addresses of the registered parties
+	// whose shares produced the completed threshold signature. It returns
+	// nil until the threshold is met. The report is out of band: it is not
+	// embedded in the signature ScVal, and it contains no share material.
+	Participants() []string
 	// IsComplete reports whether enough shares have been collected.
 	IsComplete() bool
 }
@@ -49,11 +65,12 @@ type ThresholdSigner interface {
 // thresholdSession holds the state of an active threshold signing
 // ceremony.
 type thresholdSession struct {
-	round     int64
-	shares    map[string][]byte
-	signers   []string
-	complete  bool
-	signature []byte
+	round        int64
+	shares       map[string][]byte
+	participants map[string]struct{}
+	signers      []string
+	complete     bool
+	signature    []byte
 }
 
 // NewThresholdSigner creates a threshold signer for account that
@@ -99,8 +116,9 @@ func NewThresholdSigner(account string, threshold int, parties ...string) (Thres
 		threshold: threshold,
 		parties:   parties,
 		session: &thresholdSession{
-			shares:  make(map[string][]byte),
-			signers: parties,
+			shares:       make(map[string][]byte),
+			participants: make(map[string]struct{}),
+			signers:      parties,
 		},
 	}, nil
 }
@@ -151,6 +169,7 @@ func (s *thresholdSignerImpl) Begin(ctx context.Context) (int64, error) {
 	}
 	s.session.round = int64(binary.BigEndian.Uint64(buf))
 	s.session.shares = make(map[string][]byte)
+	s.session.participants = make(map[string]struct{})
 	s.session.complete = false
 	s.session.signature = nil
 
@@ -160,6 +179,38 @@ func (s *thresholdSignerImpl) Begin(ctx context.Context) (int64, error) {
 // Contribute adds one party's share to the round and returns the
 // accumulated signature, or nil if the threshold is not yet met.
 func (s *thresholdSignerImpl) Contribute(ctx context.Context, round int64, share []byte) ([]byte, error) {
+	return s.contribute(ctx, round, "", share)
+}
+
+// ContributeFrom adds one registered party's share to the round and returns
+// the accumulated signature, or nil if the threshold is not yet met.
+//
+// The party must be one of those registered in NewThresholdSigner. A party
+// that is not registered, or that contributes twice in the same round, is
+// refused so the participant report cannot name a party that did not sign or
+// count one share twice. Only the address is kept for the report; the share
+// bytes are never exposed in Participants.
+func (s *thresholdSignerImpl) ContributeFrom(ctx context.Context, round int64, party string, share []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("soroauth: threshold signer contribute: %w", err)
+	}
+	registered := false
+	for _, p := range s.parties {
+		if p == party {
+			registered = true
+			break
+		}
+	}
+	if !registered {
+		return nil, fmt.Errorf("soroauth: threshold signer contribute: party %s is not registered", party)
+	}
+	return s.contribute(ctx, round, party, share)
+}
+
+// contribute is the shared body of Contribute and ContributeFrom. An empty
+// party is the anonymous form, keyed by a digest of the share rather than the
+// raw share bytes, and is deliberately omitted from the participant report.
+func (s *thresholdSignerImpl) contribute(ctx context.Context, round int64, party string, share []byte) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("soroauth: threshold signer contribute: %w", err)
 	}
@@ -173,12 +224,20 @@ func (s *thresholdSignerImpl) Contribute(ctx context.Context, round int64, share
 		return nil, fmt.Errorf("soroauth: threshold signer contribute: empty share: %w", ErrMissingSigner)
 	}
 
-	// Use the first 32 bytes of the share as the party identifier.
-	partyID := share
-	if len(partyID) > 32 {
-		partyID = partyID[:32]
+	var key string
+	if party != "" {
+		key = "party:" + party
+		if _, exists := s.session.shares[key]; exists {
+			return nil, fmt.Errorf("soroauth: threshold signer contribute: party %s already contributed in round %d", party, round)
+		}
+	} else {
+		digest := sha256.Sum256(share)
+		key = "anonymous:" + hex.EncodeToString(digest[:])
 	}
-	s.session.shares[string(partyID)] = share
+	s.session.shares[key] = append([]byte(nil), share...)
+	if party != "" {
+		s.session.participants[party] = struct{}{}
+	}
 
 	if len(s.session.shares) >= s.threshold {
 		sig := make([]byte, 64)
@@ -195,6 +254,24 @@ func (s *thresholdSignerImpl) Contribute(ctx context.Context, round int64, share
 		return s.session.signature, nil
 	}
 	return nil, nil
+}
+
+// Participants returns the sorted addresses of the registered parties whose
+// shares produced the completed signature. The report is computed only after
+// the threshold is met, contains only public party addresses, and is never
+// written into the signature ScVal, so the wire format does not change.
+func (s *thresholdSignerImpl) Participants() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.session.complete {
+		return nil
+	}
+	participants := make([]string, 0, len(s.session.participants))
+	for p := range s.session.participants {
+		participants = append(participants, p)
+	}
+	sort.Strings(participants)
+	return participants
 }
 
 // IsComplete reports whether enough shares have been collected.

@@ -9,6 +9,8 @@
 //     updating a separate generator configuration.
 //   - Every Markdown file under docs/ must be listed in docs/README.md; an
 //     unlisted file fails the build so the map and the site cannot drift.
+//   - Every protocol term on the list in glossary.go that a document uses must
+//     have a docs/glossary.md entry of at most two sentences.
 //   - Every internal link and heading anchor across all rendered pages is
 //     verified against the generated HTML before the build succeeds.
 //
@@ -193,6 +195,9 @@ func BuildSite(cfg Config) error {
 
 	mdFiles, err := collectMarkdownFiles(cfg.Root, cfg.Out, navByPath)
 	if err != nil {
+		return err
+	}
+	if err := checkGlossary(cfg.Root, mdFiles); err != nil {
 		return err
 	}
 	mdSet := make(map[string]bool, len(mdFiles))

@@ -73,12 +73,12 @@ jobs:
       - name: wasm size budget
         run: |
           go build -o bin/soroauth ./cmd/soroauth
-          ./bin/soroauth wasm-budget --target browser --json
+          ./bin/soroauth wasm-budget --target browser --baseline wasm/size-baseline.browser.json --json
       # The WASI artifact is a separate program with a separate ceiling; it is
       # measured in the same job, right after the build that produced it, so the
       # two targets cannot drift apart in CI.
       - name: wasi size budget
-        run: ./bin/soroauth wasm-budget --target wasi --json
+        run: ./bin/soroauth wasm-budget --target wasi --baseline wasm/size-baseline.wasi.json --json
       # Replays the golden vectors, the differential fuzzing corpus (and its
       # frozen regressions), and the fuzz seed corpus through the module. The
       # harness prints the case counts and the elapsed time and fails if the run

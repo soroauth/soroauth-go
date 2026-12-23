@@ -9,7 +9,7 @@ import (
 	"github.com/soroauth/soroauth-go"
 )
 
-// Delegates backs the README's "Delegates" section; see Quickstart's doc
+// Delegates backs the README's "Delegates" section; see SimulatedEntries's doc
 // comment for how the snippet markers relate to README.md.
 func Delegates(
 	ctx context.Context,

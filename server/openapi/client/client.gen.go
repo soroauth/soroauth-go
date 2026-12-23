@@ -16,6 +16,15 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for BatchResultVerdict.
+const (
+	BatchResultVerdictCannotCheck BatchResultVerdict = "cannot_check"
+	BatchResultVerdictError       BatchResultVerdict = "error"
+	BatchResultVerdictInvalid     BatchResultVerdict = "invalid"
+	BatchResultVerdictUnsigned    BatchResultVerdict = "unsigned"
+	BatchResultVerdictVerified    BatchResultVerdict = "verified"
+)
+
 // Defines values for EntryReportCredentialType.
 const (
 	EntryReportCredentialTypeAddress              EntryReportCredentialType = "address"
@@ -46,10 +55,10 @@ const (
 
 // Defines values for NodeVerdictVerdict.
 const (
-	CannotCheck NodeVerdictVerdict = "cannot_check"
-	Invalid     NodeVerdictVerdict = "invalid"
-	Unsigned    NodeVerdictVerdict = "unsigned"
-	Verified    NodeVerdictVerdict = "verified"
+	NodeVerdictVerdictCannotCheck NodeVerdictVerdict = "cannot_check"
+	NodeVerdictVerdictInvalid     NodeVerdictVerdict = "invalid"
+	NodeVerdictVerdictUnsigned    NodeVerdictVerdict = "unsigned"
+	NodeVerdictVerdictVerified    NodeVerdictVerdict = "verified"
 )
 
 // Defines values for RiskReportCredentialType.
@@ -59,6 +68,47 @@ const (
 	RiskReportCredentialTypeAddressWithDelegates RiskReportCredentialType = "address_with_delegates"
 	RiskReportCredentialTypeSourceAccount        RiskReportCredentialType = "source_account"
 )
+
+// BatchEntry defines model for BatchEntry.
+type BatchEntry struct {
+	// Entry Base64 XDR of one authorization entry. Envelopes go to /verify.
+	Entry string `json:"entry"`
+
+	// ValidUntilLedger Optional assertion about the expiration this entry carries.
+	ValidUntilLedger *uint32 `json:"valid_until_ledger,omitempty"`
+}
+
+// BatchRequest defines model for BatchRequest.
+type BatchRequest struct {
+	// Entries At most `MAX_BATCH_ENTRIES` (default 100) entries.
+	Entries []BatchEntry `json:"entries"`
+
+	// Network `testnet`, `futurenet`, `public`, or a literal network passphrase.
+	Network string `json:"network"`
+}
+
+// BatchResponse defines model for BatchResponse.
+type BatchResponse struct {
+	Results []BatchResult `json:"results"`
+}
+
+// BatchResult defines model for BatchResult.
+type BatchResult struct {
+	// Error Why the entry could not be evaluated, for `error` only.
+	Error *string `json:"error,omitempty"`
+
+	// Index Zero-based position of the entry in the request.
+	Index  int          `json:"index"`
+	Report *EntryReport `json:"report,omitempty"`
+
+	// Verdict The worst node verdict (invalid, then cannot_check, then unsigned),
+	// or `error` when the entry could not be evaluated.
+	Verdict BatchResultVerdict `json:"verdict"`
+}
+
+// BatchResultVerdict The worst node verdict (invalid, then cannot_check, then unsigned),
+// or `error` when the entry could not be evaluated.
+type BatchResultVerdict string
 
 // EntryReport defines model for EntryReport.
 type EntryReport struct {
@@ -201,6 +251,9 @@ type RiskJSONRequestBody = RiskRequest
 
 // VerifyJSONRequestBody defines body for Verify for application/json ContentType.
 type VerifyJSONRequestBody = VerifyRequest
+
+// VerifyBatchJSONRequestBody defines body for VerifyBatch for application/json ContentType.
+type VerifyBatchJSONRequestBody = BatchRequest
 
 // AsRiskReport returns the union data inside the RiskResult as a RiskReport
 func (t RiskResult) AsRiskReport() (RiskReport, error) {
@@ -411,6 +464,11 @@ type ClientInterface interface {
 	VerifyWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	Verify(ctx context.Context, body VerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// VerifyBatchWithBody request with any body
+	VerifyBatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	VerifyBatch(ctx context.Context, body VerifyBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 func (c *Client) Healthz(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -463,6 +521,30 @@ func (c *Client) VerifyWithBody(ctx context.Context, contentType string, body io
 
 func (c *Client) Verify(ctx context.Context, body VerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewVerifyRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) VerifyBatchWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyBatchRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) VerifyBatch(ctx context.Context, body VerifyBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewVerifyBatchRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -580,6 +662,46 @@ func NewVerifyRequestWithBody(server string, contentType string, body io.Reader)
 	return req, nil
 }
 
+// NewVerifyBatchRequest calls the generic VerifyBatch builder with application/json body
+func NewVerifyBatchRequest(server string, body VerifyBatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewVerifyBatchRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewVerifyBatchRequestWithBody generates requests for VerifyBatch with any type of body
+func NewVerifyBatchRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/verify/batch")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -635,6 +757,11 @@ type ClientWithResponsesInterface interface {
 	VerifyWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifyResponse, error)
 
 	VerifyWithResponse(ctx context.Context, body VerifyJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyResponse, error)
+
+	// VerifyBatchWithBodyWithResponse request with any body
+	VerifyBatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifyBatchResponse, error)
+
+	VerifyBatchWithResponse(ctx context.Context, body VerifyBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyBatchResponse, error)
 }
 
 type HealthzResponse struct {
@@ -718,6 +845,35 @@ func (r VerifyResponse) StatusCode() int {
 	return 0
 }
 
+type VerifyBatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *BatchResponse
+	JSON400      *ErrorResponse
+	JSON401      *ErrorResponse
+	JSON405      *ErrorResponse
+	JSON413      *ErrorResponse
+	JSON429      *ErrorResponse
+	JSON500      *ErrorResponse
+	JSON503      *ErrorResponse
+}
+
+// Status returns HTTPResponse.Status
+func (r VerifyBatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r VerifyBatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 // HealthzWithResponse request returning *HealthzResponse
 func (c *ClientWithResponses) HealthzWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*HealthzResponse, error) {
 	rsp, err := c.Healthz(ctx, reqEditors...)
@@ -759,6 +915,23 @@ func (c *ClientWithResponses) VerifyWithResponse(ctx context.Context, body Verif
 		return nil, err
 	}
 	return ParseVerifyResponse(rsp)
+}
+
+// VerifyBatchWithBodyWithResponse request with arbitrary body returning *VerifyBatchResponse
+func (c *ClientWithResponses) VerifyBatchWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VerifyBatchResponse, error) {
+	rsp, err := c.VerifyBatchWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyBatchResponse(rsp)
+}
+
+func (c *ClientWithResponses) VerifyBatchWithResponse(ctx context.Context, body VerifyBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*VerifyBatchResponse, error) {
+	rsp, err := c.VerifyBatch(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseVerifyBatchResponse(rsp)
 }
 
 // ParseHealthzResponse parses an HTTP response from a HealthzWithResponse call
@@ -885,6 +1058,81 @@ func ParseVerifyResponse(rsp *http.Response) (*VerifyResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest VerifyResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 405:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON405 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseVerifyBatchResponse parses an HTTP response from a VerifyBatchWithResponse call
+func ParseVerifyBatchResponse(rsp *http.Response) (*VerifyBatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &VerifyBatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BatchResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

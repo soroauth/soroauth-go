@@ -96,7 +96,7 @@ being signed ([passkeys](passkeys.md#step-0-the-browser-derives-the-payload)).
 
 ```ts
 // entryBase64Xdr comes from simulateTransaction in record mode, exactly as in
-// the README's Quickstart.
+// [Signing simulated entries](signing-simulated-entries.md).
 const { payloadHex } = soroauth.preimage(
   entryBase64Xdr,
   validUntilLedger,

@@ -126,6 +126,7 @@ func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.healthzHandler)
 	mux.HandleFunc("/verify", s.verifyHandler)
+	mux.HandleFunc("/verify/batch", s.verifyBatchHandler)
 	mux.HandleFunc("/risk", s.riskHandler)
 
 	var h http.Handler = mux
@@ -564,6 +565,8 @@ func routeLabel(path string) string {
 	switch path {
 	case "/verify":
 		return routeVerify
+	case "/verify/batch":
+		return routeVerifyBatch
 	case "/risk":
 		return routeRisk
 	case "/healthz":
@@ -576,8 +579,9 @@ func routeLabel(path string) string {
 // routeVerify and friends are the closed route-label set. They are constants so
 // a typo is a compile error rather than a new series.
 const (
-	routeVerify    = "/verify"
-	routeRisk      = "/risk"
-	routeHealthz   = "/healthz"
-	routeUnmatched = "unmatched"
+	routeVerify      = "/verify"
+	routeVerifyBatch = "/verify/batch"
+	routeRisk        = "/risk"
+	routeHealthz     = "/healthz"
+	routeUnmatched   = "unmatched"
 )

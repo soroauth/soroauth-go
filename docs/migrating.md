@@ -46,10 +46,11 @@ inputs, the mapping table below is where to look first.
 
 ## The four documented differences from the JS SDK
 
-If your old code was ported from `@stellar/stellar-sdk`'s `authorizeEntry`,
-these four deviations will bite during migration. They are deliberate and
-documented in the README's "Differences from the JS SDK" section; they are
-repeated here because each one changes what your migrated code must pass.
+[Moving from the JS SDK](migrating-from-js.md) lists every difference. If your
+old code was ported from `@stellar/stellar-sdk`'s `authorizeEntry`, these four
+deviations will bite during migration. They are deliberate and documented in the
+README's "Differences from the JS SDK" section; they are repeated here because
+each one changes what your migrated code must pass.
 
 1. **A signature is only written to a node whose address matches the target.**
    The JS reference writes to the top-level node when no target is given, even
@@ -70,9 +71,9 @@ repeated here because each one changes what your migrated code must pass.
 
 One additional strictness, adjacent to the four: **wrapping or upgrading an
 entry that already carries a signature returns `ErrAlreadySigned`**
-(`WithDelegates`, `UpgradeToV2`), where JS silently discards the old signature.
-The payload changes under both operations, so the old signature would no longer
-verify — JS loses that silently; soroauth refuses.
+(`WithDelegates`, `UpgradeToV2`). JS's `buildWithDelegatesEntry` replaces the
+old signature instead. The payload changes under both operations, so the old
+signature would no longer verify.
 
 The target-address rule also has an escape hatch for the one legitimate
 re-signing flow: `AllowResign()` lifts the already-signed guard, optionally
