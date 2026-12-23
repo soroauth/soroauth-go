@@ -44,7 +44,7 @@ FUZZTIME ?= 30s
 SOAKTIME ?= 2m
 
 # Internal targets: help check-index
-.PHONY: all help check-index branch-policy-check ci-local ci-local-check fmt vet test modules-check matrix matrix-check coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check reproducible-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential threeway wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test action-policy-test audit changelog-check
+.PHONY: all help check-index branch-policy-check ci-local ci-local-check fmt vet test modules-check matrix matrix-check coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check reproducible-check demo-check diagrams diagrams-check e2e e2e-local clean parity parity-rust host-probe differential threeway wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test action-policy-test audit changelog-check
 
 define CI_CHECK_INDEX
 Required: ci / vet and test
@@ -374,7 +374,39 @@ e2e:
 		exit 1; \
 	}
 	cd e2e/contracts && stellar contract build
-	$(GO) test -tags e2e -v ./e2e/...
+	$(GO) test -tags e2e -timeout $(E2E_TIMEOUT) -v ./e2e/...
+
+# The live suite runs well past go test's default 10-minute limit, so it gets
+# its own, kept under the 30-minute job limit in .github/workflows/e2e.yml.
+E2E_TIMEOUT ?= 25m
+
+# e2e-local runs the same scenarios against a throwaway local network started
+# with stellar-cli's quickstart container, so it needs neither testnet nor its
+# friendbot. The network's own passphrase, protocol and friendbot are read from
+# the RPC, so nothing here is testnet-shaped. Results go to RESULTS.local.md.
+E2E_LOCAL_NAME ?= soroauth-e2e
+E2E_LOCAL_RPC ?= http://localhost:8000/rpc
+e2e-local:
+	@command -v stellar >/dev/null 2>&1 || { \
+		echo "stellar-cli 28.0.0 is required to start the local network"; \
+		exit 1; \
+	}
+	@command -v docker >/dev/null 2>&1 || { \
+		echo "docker is required to run the local quickstart network"; \
+		exit 1; \
+	}
+	stellar container start local --name $(E2E_LOCAL_NAME)
+	@stop() { stellar container stop $(E2E_LOCAL_NAME) >/dev/null 2>&1 || true; }; \
+		trap stop EXIT; \
+		ready=""; \
+		for i in $$(seq 1 90); do \
+			if curl -fsS -X POST -H 'Content-Type: application/json' \
+				-d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' $(E2E_LOCAL_RPC) 2>/dev/null \
+				| grep -q '"healthy"'; then ready=1; break; fi; \
+			sleep 5; \
+		done; \
+		if [ -z "$$ready" ]; then echo "the local network's RPC never reported healthy"; exit 1; fi; \
+		SOROAUTH_RPC_URL=$(E2E_LOCAL_RPC) $(MAKE) e2e
 
 # The Python parity harness recomputes every vector's preimage and payload with
 # a third implementation. It needs its own pinned SDK, so it runs in a venv the
