@@ -64,7 +64,7 @@ fn signing_key() -> SigningKey {
 
 /// The uncompressed SEC1 encoding of a verifying key: 65 bytes, `0x04` first.
 fn sec1_public_key(key: &SigningKey) -> [u8; 65] {
-    let encoded = key.verifying_key().to_encoded_point(false);
+    let encoded = key.verifying_key().to_sec1_point(false);
     let mut bytes = [0u8; 65];
     bytes.copy_from_slice(encoded.as_bytes());
     bytes

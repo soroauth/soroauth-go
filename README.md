@@ -1354,7 +1354,7 @@ that soroauth's preimage, payload hash and final signed entry are byte-identical
 to the reference, and CI regenerates them on every push to catch drift. That
 agreement is cross-checked by two other implementations: the Python
 `stellar-sdk` v16.1.0 recomputes every vector's preimage and payload in CI
-(`make parity`), and the Rust `stellar-xdr` v28.0.0 crate — the XDR
+(`make parity`), and the Rust `stellar-xdr` v30.0.0 crate — the XDR
 implementation the Soroban host itself uses — does the same
 (`make parity-rust`). These parity pins were checked on 2026-10-17, so a bug
 shared by the Go and JS implementations cannot hide in the vectors.
