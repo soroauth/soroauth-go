@@ -99,7 +99,7 @@ func TestFallbackSigner(t *testing.T) {
 		var audit []ChainAttempt
 		chain, _ := NewFallbackSigner([]Signer{a, b}, WithChainAudit(func(x ChainAttempt) { audit = append(audit, x) }))
 		got, err := chain.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, ErrPolicyRefusal) {
+		if !sentinelIs(err, ErrPolicyRefusal) {
 			t.Fatalf("err = %v, want ErrPolicyRefusal", err)
 		}
 		if got.Type != 0 || got.Bytes != nil {
@@ -122,7 +122,7 @@ func TestFallbackSigner(t *testing.T) {
 		a, b := newScripted(addr, xdr.ScVal{}, both), newScripted(addr, sigValue(2), nil)
 		chain, _ := NewFallbackSigner([]Signer{a, b})
 		_, err := chain.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, ErrPolicyRefusal) || b.calls != 0 {
+		if !sentinelIs(err, ErrPolicyRefusal) || b.calls != 0 {
 			t.Fatalf("err = %v, backup calls = %d", err, b.calls)
 		}
 	})
@@ -131,7 +131,7 @@ func TestFallbackSigner(t *testing.T) {
 		a, b := newScripted(addr, xdr.ScVal{}, ErrSignatureMismatch), newScripted(addr, sigValue(2), nil)
 		chain, _ := NewFallbackSigner([]Signer{a, b})
 		_, err := chain.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, ErrSignatureMismatch) || b.calls != 0 {
+		if !sentinelIs(err, ErrSignatureMismatch) || b.calls != 0 {
 			t.Fatalf("err = %v, backup calls = %d", err, b.calls)
 		}
 	})
@@ -143,7 +143,7 @@ func TestFallbackSigner(t *testing.T) {
 		if err == nil || b.calls != 0 {
 			t.Fatalf("err = %v, backup calls = %d", err, b.calls)
 		}
-		if errors.Is(err, ErrChainExhausted) {
+		if sentinelIs(err, ErrChainExhausted) {
 			t.Fatal("an unclassified error was reported as exhaustion")
 		}
 	})
@@ -152,7 +152,7 @@ func TestFallbackSigner(t *testing.T) {
 		a, b := newScripted(addr, xdr.ScVal{}, timeout), newScripted(addr, xdr.ScVal{}, timeout)
 		chain, _ := NewFallbackSigner([]Signer{a, b})
 		_, err := chain.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, ErrChainExhausted) {
+		if !sentinelIs(err, ErrChainExhausted) {
 			t.Fatalf("err = %v, want ErrChainExhausted", err)
 		}
 		if got := len(chainAttempts(t, err)); got != 2 {
@@ -167,7 +167,7 @@ func TestFallbackSigner(t *testing.T) {
 		b := newScripted(addr, sigValue(2), nil)
 		chain, _ := NewFallbackSigner([]Signer{a, b})
 		_, err := chain.Sign(ctx, xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, context.Canceled) {
+		if !sentinelIs(err, context.Canceled) {
 			t.Fatalf("err = %v, want context.Canceled", err)
 		}
 		if b.calls != 0 {
@@ -185,7 +185,7 @@ func TestFallbackSigner(t *testing.T) {
 		a, b := newScripted(addr, sigValue(1), nil), newScripted(addr, sigValue(2), nil)
 		chain, _ := NewFallbackSigner([]Signer{a, b})
 		_, err := chain.Sign(ctx, xdr.HashIdPreimage{}, [32]byte{})
-		if !errors.Is(err, context.Canceled) || a.calls+b.calls != 0 {
+		if !sentinelIs(err, context.Canceled) || a.calls+b.calls != 0 {
 			t.Fatalf("err = %v, calls = %d", err, a.calls+b.calls)
 		}
 	})
@@ -217,7 +217,7 @@ func TestNewChainRejectsBadInput(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, err := tt.build()
-			if !errors.Is(err, tt.wantErr) {
+			if !sentinelIs(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 			if s != nil {
@@ -233,7 +233,7 @@ func TestMarkTransient(t *testing.T) {
 	}
 	base := errors.New("boom")
 	marked := MarkTransient(base)
-	if !errors.Is(marked, ErrSignerTransient) || !errors.Is(marked, base) || marked.Error() != "boom" {
+	if !sentinelIs(marked, ErrSignerTransient) || !sentinelIs(marked, base) || marked.Error() != "boom" {
 		t.Fatalf("marked = %v", marked)
 	}
 }
@@ -265,7 +265,7 @@ func TestQuorumSigner(t *testing.T) {
 		a, b, c := newScripted(addr, sigValue(1), nil), newScripted(addr, sigValue(2), nil), newScripted(addr, sigValue(1), nil)
 		chain, _ := NewQuorumSigner(2, []Signer{a, b, c})
 		got, err := sign(chain, context.Background())
-		if !errors.Is(err, ErrQuorumDisagreement) {
+		if !sentinelIs(err, ErrQuorumDisagreement) {
 			t.Fatalf("err = %v, want ErrQuorumDisagreement", err)
 		}
 		if got.Type != 0 || got.Bytes != nil {
@@ -292,7 +292,7 @@ func TestQuorumSigner(t *testing.T) {
 		a, b, c := newScripted(addr, xdr.ScVal{}, timeout), newScripted(addr, sigValue(1), nil), newScripted(addr, xdr.ScVal{}, timeout)
 		chain, _ := NewQuorumSigner(2, []Signer{a, b, c})
 		_, err := sign(chain, context.Background())
-		if !errors.Is(err, ErrQuorumNotMet) {
+		if !sentinelIs(err, ErrQuorumNotMet) {
 			t.Fatalf("err = %v, want ErrQuorumNotMet", err)
 		}
 	})
@@ -301,7 +301,7 @@ func TestQuorumSigner(t *testing.T) {
 		a, b, c := newScripted(addr, xdr.ScVal{}, timeout), newScripted(addr, xdr.ScVal{}, timeout), newScripted(addr, sigValue(1), nil)
 		chain, _ := NewQuorumSigner(2, []Signer{a, b, c})
 		_, err := sign(chain, context.Background())
-		if !errors.Is(err, ErrQuorumNotMet) || c.calls != 0 {
+		if !sentinelIs(err, ErrQuorumNotMet) || c.calls != 0 {
 			t.Fatalf("err = %v, last signer calls = %d", err, c.calls)
 		}
 	})
@@ -311,7 +311,7 @@ func TestQuorumSigner(t *testing.T) {
 		c := newScripted(addr, sigValue(1), nil)
 		chain, _ := NewQuorumSigner(2, []Signer{a, b, c})
 		_, err := sign(chain, context.Background())
-		if !errors.Is(err, ErrPolicyRefusal) || c.calls != 0 {
+		if !sentinelIs(err, ErrPolicyRefusal) || c.calls != 0 {
 			t.Fatalf("err = %v, last signer calls = %d", err, c.calls)
 		}
 	})
@@ -323,7 +323,7 @@ func TestQuorumSigner(t *testing.T) {
 		b := newScripted(addr, sigValue(1), nil)
 		chain, _ := NewQuorumSigner(2, []Signer{a, b})
 		_, err := sign(chain, ctx)
-		if !errors.Is(err, context.Canceled) || b.calls != 0 {
+		if !sentinelIs(err, context.Canceled) || b.calls != 0 {
 			t.Fatalf("err = %v, signer 1 calls = %d", err, b.calls)
 		}
 	})

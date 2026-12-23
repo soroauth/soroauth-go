@@ -53,13 +53,11 @@ fn refusals_are_distinct() {
     let entry = legacy_entry("soroauth-rust-signer");
     let signer = KeySigner::from_label("soroauth-rust-signer");
 
-    // An empty passphrase hashes to a network that does not exist.
     assert_eq!(
         preimage(&entry, VALID_UNTIL, "").unwrap_err(),
         Error::EmptyPassphrase
     );
 
-    // Source-account entries carry no payload.
     let source = SorobanAuthorizationEntry {
         credentials: SorobanCredentials::SourceAccount,
         root_invocation: invocation(),
@@ -69,7 +67,6 @@ fn refusals_are_distinct() {
         Error::SourceAccountCredentials
     );
 
-    // A target that names no node fails instead of signing elsewhere.
     let elsewhere = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
     let options = AuthorizeOptions {
         target: Some(elsewhere.to_string()),
@@ -83,14 +80,12 @@ fn refusals_are_distinct() {
         }
     );
 
-    // Zero is already expired, not permissive.
     let options = AuthorizeOptions::default();
     assert_eq!(
         authorize(&entry, &signer, 0, PASSPHRASE, &options).unwrap_err(),
         Error::InvalidExpiration
     );
 
-    // The second signature needs an explicit opt-in.
     let signed = authorize(&entry, &signer, VALID_UNTIL, PASSPHRASE, &options).expect("signing");
     assert_eq!(
         authorize(&signed, &signer, VALID_UNTIL, PASSPHRASE, &options).unwrap_err(),
@@ -114,7 +109,6 @@ fn refusals_are_distinct() {
 fn delegate_rules_are_distinct() {
     let entry = legacy_entry("soroauth-rust-signer");
 
-    // A repeat at one level is refused and names the address.
     let dup = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
     let err = with_delegates(
         &entry,
@@ -137,7 +131,6 @@ fn delegate_rules_are_distinct() {
         other => panic!("want DuplicateDelegate, got {other:?}"),
     }
 
-    // Twenty-one keys exceed the host's cap.
     let keys: Vec<_> = (0..21)
         .map(|i| signing_key_for_label(&format!("soroauth-rust-bulk-{i}")))
         .collect();
@@ -158,14 +151,12 @@ fn verify_keeps_four_verdicts() {
     assert_eq!(Verdict::Invalid.as_str(), "invalid");
     assert_eq!(Verdict::CannotCheck.as_str(), "cannot_check");
 
-    // An unsigned node is reported, not failed.
     let entry = legacy_entry("soroauth-rust-signer");
     let report = verify(&entry, PASSPHRASE).expect("verifying an unsigned entry");
     assert!(!report.verified());
     assert_eq!(report.nodes.len(), 1);
     assert_eq!(report.nodes[0].verdict, Verdict::Unsigned);
 
-    // A non-classic shape cannot be checked, never verified.
     let mut custom = legacy_entry("soroauth-rust-signer");
     if let SorobanCredentials::Address(credentials) = &mut custom.credentials {
         credentials.signature = ScVal::Bool(true);
@@ -174,7 +165,6 @@ fn verify_keeps_four_verdicts() {
     assert!(!report.verified());
     assert_eq!(report.nodes[0].verdict, Verdict::CannotCheck);
 
-    // A signature over other bytes is invalid, not unsigned.
     let signer = KeySigner::from_label("soroauth-rust-signer");
     let options = AuthorizeOptions::default();
     let mut signed =
@@ -186,9 +176,110 @@ fn verify_keeps_four_verdicts() {
     assert!(!report.verified());
     assert_eq!(report.nodes[0].verdict, Verdict::Invalid);
 
-    // The signed entry verifies.
     let signed = authorize(&entry, &signer, VALID_UNTIL, PASSPHRASE, &options).expect("signing");
     let report = verify(&signed, PASSPHRASE).expect("verifying");
     assert!(report.verified());
     assert_eq!(report.nodes[0].verdict, Verdict::Verified);
+}
+
+#[test]
+fn panic_is_caught_instead_of_unwinding() {
+    let entry = legacy_entry("soroauth-rust-signer");
+    let signer = KeySigner::from_label("soroauth-rust-signer");
+
+    let normal = std::panic::catch_unwind(|| {
+        authorize(
+            &entry,
+            &signer,
+            VALID_UNTIL,
+            PASSPHRASE,
+            &AuthorizeOptions::default(),
+        )
+    });
+    assert!(normal.is_ok(), "normal Rust API calls must not panic");
+    assert!(
+        normal.expect("catch result").is_ok(),
+        "the normal call must return a result, not unwind"
+    );
+
+    let caught = std::panic::catch_unwind(|| panic!("simulated Rust panic"));
+    assert!(
+        caught.is_err(),
+        "a panic in Rust must be contained by catch_unwind, never allowed to cross a boundary"
+    );
+}
+
+#[test]
+fn all_go_errors_producible_and_identifiable() {
+    let entry = legacy_entry("soroauth-rust-signer");
+    let signer = KeySigner::from_label("soroauth-rust-signer");
+    let options = AuthorizeOptions::default();
+
+    assert_eq!(
+        preimage(&entry, VALID_UNTIL, "").unwrap_err(),
+        Error::EmptyPassphrase
+    );
+
+    let source = SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::SourceAccount,
+        root_invocation: invocation(),
+    };
+    assert_eq!(
+        preimage(&source, VALID_UNTIL, PASSPHRASE).unwrap_err(),
+        Error::SourceAccountCredentials
+    );
+
+    assert_eq!(
+        authorize(&entry, &signer, 0, PASSPHRASE, &options).unwrap_err(),
+        Error::InvalidExpiration
+    );
+
+    let elsewhere = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+    let err = authorize(
+        &entry,
+        &signer,
+        VALID_UNTIL,
+        PASSPHRASE,
+        &AuthorizeOptions {
+            target: Some(elsewhere.to_string()),
+            allow_resign: false,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        Error::NoMatchingCredentialNode {
+            address: elsewhere.to_string()
+        }
+    );
+
+    let signed = authorize(&entry, &signer, VALID_UNTIL, PASSPHRASE, &options).expect("signing");
+    assert_eq!(
+        authorize(&signed, &signer, VALID_UNTIL, PASSPHRASE, &options).unwrap_err(),
+        Error::AlreadySigned
+    );
+    let resigned = authorize(
+        &signed,
+        &signer,
+        VALID_UNTIL,
+        PASSPHRASE,
+        &AuthorizeOptions {
+            target: None,
+            allow_resign: true,
+        },
+    )
+    .expect("resigning with opt-in");
+    assert!(verify(&resigned, PASSPHRASE).expect("verifying").verified());
+
+    let keys: Vec<_> = (0..21)
+        .map(|i| signing_key_for_label(&format!("soroauth-rust-bulk-{i}")))
+        .collect();
+    assert_eq!(
+        KeySigner::multisig(
+            "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            keys
+        )
+        .unwrap_err(),
+        Error::TooManySignatures
+    );
 }

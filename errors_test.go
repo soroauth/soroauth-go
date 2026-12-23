@@ -20,8 +20,8 @@ func wantAddressError(t *testing.T, err error, sentinel error, address string, e
 	if err == nil {
 		t.Fatal("expected an error, got nil")
 	}
-	if !errors.Is(err, sentinel) {
-		t.Errorf("errors.Is(%q, %v) = false, want true", err, sentinel)
+	if !sentinelIs(err, sentinel) {
+		t.Errorf("sentinelIs(%q, %v) = false, want true", err, sentinel)
 	}
 	got, ok := extract(err)
 	if !ok {
@@ -249,16 +249,16 @@ func TestTypedErrorsCarrySentinelText(t *testing.T) {
 			if tt.err.Error() != tt.sentinel.Error() {
 				t.Errorf("Error() = %q, want sentinel text %q", tt.err.Error(), tt.sentinel.Error())
 			}
-			if !errors.Is(tt.err, tt.sentinel) {
-				t.Error("errors.Is(typed, sentinel) = false, want true")
+			if !sentinelIs(tt.err, tt.sentinel) {
+				t.Error("sentinelIs(typed, sentinel) = false, want true")
 			}
-			if !errors.Is(tt.err, tt.err) {
-				t.Error("errors.Is(typed, typed) = false, want true")
+			if !sentinelIs(tt.err, tt.err) {
+				t.Error("sentinelIs(typed, typed) = false, want true")
 			}
 			// Double-wrapped the way call sites do: fmt.Errorf("…: %w", typed).
 			wrapped := fmt.Errorf("soroauth: example: %w", tt.err)
-			if !errors.Is(wrapped, tt.sentinel) {
-				t.Errorf("errors.Is(wrapped, sentinel) = false, want true")
+			if !sentinelIs(wrapped, tt.sentinel) {
+				t.Errorf("sentinelIs(wrapped, sentinel) = false, want true")
 			}
 		})
 	}
@@ -276,7 +276,7 @@ func ExampleNoMatchingCredentialNodeError() {
 		&NoMatchingCredentialNodeError{Address: "GBEXAMPLE"})
 
 	var addrErr *NoMatchingCredentialNodeError
-	if errors.Is(err, ErrNoMatchingCredentialNode) && errors.As(err, &addrErr) {
+	if sentinelIs(err, ErrNoMatchingCredentialNode) && errors.As(err, &addrErr) {
 		fmt.Println("sentinel matched; address =", addrErr.Address)
 	}
 	// Output:
@@ -292,7 +292,7 @@ func ExampleDuplicateDelegateError() {
 		&DuplicateDelegateError{Address: "GBEXAMPLE"})
 
 	var addrErr *DuplicateDelegateError
-	if errors.Is(err, ErrDuplicateDelegate) && errors.As(err, &addrErr) {
+	if sentinelIs(err, ErrDuplicateDelegate) && errors.As(err, &addrErr) {
 		fmt.Println("sentinel matched; address =", addrErr.Address)
 	}
 	// Output:
@@ -307,7 +307,7 @@ func ExampleMissingSignerError() {
 		&MissingSignerError{Address: "GBEXAMPLE"})
 
 	var addrErr *MissingSignerError
-	if errors.Is(err, ErrMissingSigner) && errors.As(err, &addrErr) {
+	if sentinelIs(err, ErrMissingSigner) && errors.As(err, &addrErr) {
 		fmt.Println("sentinel matched; address =", addrErr.Address)
 	}
 	// Output:
@@ -322,7 +322,7 @@ func ExampleUnsignedCredentialNodeError() {
 		&UnsignedCredentialNodeError{Address: "GBEXAMPLE"})
 
 	var addrErr *UnsignedCredentialNodeError
-	if errors.Is(err, ErrUnsignedCredentialNode) && errors.As(err, &addrErr) {
+	if sentinelIs(err, ErrUnsignedCredentialNode) && errors.As(err, &addrErr) {
 		fmt.Println("sentinel matched; address =", addrErr.Address)
 	}
 	// Output:
@@ -337,7 +337,7 @@ func ExampleDelegatePlanUnmatchedError() {
 		&DelegatePlanUnmatchedError{Address: "GBEXAMPLE"})
 
 	var addrErr *DelegatePlanUnmatchedError
-	if errors.Is(err, ErrDelegatePlanUnmatched) && errors.As(err, &addrErr) {
+	if sentinelIs(err, ErrDelegatePlanUnmatched) && errors.As(err, &addrErr) {
 		fmt.Println("sentinel matched; address =", addrErr.Address)
 	}
 	// Output:

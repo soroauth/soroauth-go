@@ -26,19 +26,31 @@ image="${SOROAUTH_INPUT_IMAGE:?the image input is required}"
 network="${SOROAUTH_INPUT_NETWORK:?the network input is required}"
 expected_arm="${SOROAUTH_INPUT_EXPECTED_ARM:-}"
 allow_unsigned="${SOROAUTH_INPUT_ALLOW_UNSIGNED:-false}"
+allow_cannot_check="${SOROAUTH_INPUT_ALLOW_CANNOT_CHECK:-false}"
 
 allow_lower="$(printf '%s' "$allow_unsigned" | tr '[:upper:]' '[:lower:]')"
 case "$allow_lower" in
   1 | true | yes) allow_bool=true ;;
-  *) allow_bool=false ;;
+  0 | false | no) allow_bool=false ;;
+  *)
+    echo "::error title=soroauth verify::allow-unsigned must be true or false"
+    exit 1
+    ;;
+esac
+allow_cannot_check_lower="$(printf '%s' "$allow_cannot_check" | tr '[:upper:]' '[:lower:]')"
+case "$allow_cannot_check_lower" in
+  1 | true | yes) allow_cannot_check_bool=true ;;
+  0 | false | no) allow_cannot_check_bool=false ;;
+  *)
+    echo "::error title=soroauth verify::allow-cannot-check must be true or false"
+    exit 1
+    ;;
 esac
 
 # fail-on selects which verdicts are findings. "any" is the default and is the
 # fail-closed reading: anything the verifier cannot confirm fails, except
-# unsigned when allow-unsigned was given. Named values allow a caller to gate
-# an envelope on one property, e.g. "unsigned" to reject any unsigned address
-# entry while still accepting a cannot_check custom-account signature that the
-# action cannot decide offline.
+# unsigned when allow-unsigned was given. cannot_check fails unless
+# allow-cannot-check is explicitly set. Unknown verdicts always fail closed.
 fail_on="${SOROAUTH_INPUT_FAIL_ON:-any}"
 fail_on="$(printf '%s' "$fail_on" | tr '[:upper:]' '[:lower:]')"
 fail_on="${fail_on// /}"
@@ -64,6 +76,14 @@ run_cli() {
     docker run --rm -i "$image" "$@"
   fi
 }
+
+verify_args=(verify --entry - --network "$network" --json --fail-on "$fail_on")
+if [[ "$allow_bool" == true ]]; then
+  verify_args+=(--allow-unsigned)
+fi
+if [[ "$allow_cannot_check_bool" == true ]]; then
+  verify_args+=(--allow-cannot-check)
+fi
 
 # emit_error prints a workflow error annotation. The properties (file, line,
 # title) come before "::"; the message follows and has its newlines encoded so
@@ -220,8 +240,12 @@ fi
 # fails_expression is the jq predicate over one node verdict. It is shared by
 # the entry and envelope paths so a condition means the same thing in both.
 fails_expression='def fails($v):
-  if $v == "verified" then false
+  if (["invalid", "unsigned", "cannot_check", "unknown", "verified"] | index($v)) == null then true
+  elif $v == "unknown" then true
+  elif ($v == "cannot_check") and ($allow_cannot_check == false) then true
+  elif $v == "cannot_check" then false
   elif ($v == "unsigned") and $allow then false
+  elif $v == "verified" then ($conditions | index("verified")) != null
   elif ($conditions | index("any")) != null then true
   else ($conditions | index($v)) != null end;'
 
@@ -247,7 +271,7 @@ verify_envelope() {
 
   verify_err="$(mktemp)"
   set +e
-  verify_json="$(printf '%s' "$envelope" | run_cli verify --entry - --network "$network" --json 2>"$verify_err")"
+  verify_json="$(printf '%s' "$envelope" | run_cli "${verify_args[@]}" 2>"$verify_err")"
   verify_code=$?
   set -e
   if [[ "$verify_code" -ne 0 && "$verify_code" -ne 4 ]]; then
@@ -258,13 +282,18 @@ verify_envelope() {
   fi
   rm -f "$verify_err"
 
-  if ! printf '%s' "$inspect_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-    emit_error "inspect did not report the envelope as an array of entries" "$file" "$line"
+  if ! printf '%s' "$inspect_json" | jq -e 'type == "array" and length > 0 and all(.[]; type == "object" and (.credential_type | type == "string") and (.credential_type | length > 0))' >/dev/null 2>&1; then
+    emit_error "inspect did not report a non-empty array of well-formed envelope entries" "$file" "$line"
     failures=$((failures + 1))
     return
   fi
-  if ! printf '%s' "$verify_json" | jq -e 'type == "array"' >/dev/null 2>&1; then
-    emit_error "verify did not report the envelope as an array of entries" "$file" "$line"
+  if ! printf '%s' "$verify_json" | jq -e 'type == "array" and all(.[]; type == "object" and (.credential_type | type == "string") and (.nodes | type == "array") and all(.nodes[]; type == "object" and (.address | type == "string") and (.verdict | type == "string") and (.verdict | IN("invalid", "unsigned", "cannot_check", "unknown", "verified"))))' >/dev/null 2>&1; then
+    emit_error "verify did not report a well-formed array of entry verdicts" "$file" "$line"
+    failures=$((failures + 1))
+    return
+  fi
+  if ! jq -en --argjson infos "$inspect_json" --argjson reports "$verify_json" '$infos | length == ($reports | length) and all(range(0; length); . as $i | $infos[$i].credential_type == $reports[$i].credential_type)' >/dev/null 2>&1; then
+    emit_error "inspect and verify returned different envelope entries" "$file" "$line"
     failures=$((failures + 1))
     return
   fi
@@ -292,6 +321,7 @@ verify_envelope() {
   conditions_json="$(printf '%s\n' "${fail_conditions[@]}" | jq -R . | jq -s .)"
   findings="$(printf '%s' "$verify_json" | jq -r \
     --argjson allow "$allow_bool" \
+    --argjson allow_cannot_check "$allow_cannot_check_bool" \
     --argjson conditions "$conditions_json" \
     "$fails_expression"'
     (if type == "array" then . else [.] end) as $entries
@@ -307,6 +337,12 @@ verify_envelope() {
         else "" end
       )
       + "\(.address) \(.verdict)\(if .reason then " — " + .reason else "" end)"')"
+
+  if [[ "$verify_code" -eq 4 && -z "$findings" ]]; then
+    emit_error "verify reported a failure without a failing verdict" "$file" "$line"
+    failures=$((failures + 1))
+    return
+  fi
 
   if [[ -n "$findings" ]]; then
     while IFS= read -r finding; do
@@ -393,7 +429,7 @@ for i in "${!entry_values[@]}"; do
   # --- verify: every node, with its verdict and reason ---
   verify_err="$(mktemp)"
   set +e
-  verify_json="$(printf '%s' "$entry" | run_cli verify --entry - --network "$network" --json 2>"$verify_err")"
+  verify_json="$(printf '%s' "$entry" | run_cli "${verify_args[@]}" 2>"$verify_err")"
   verify_code=$?
   set -e
 
@@ -408,15 +444,38 @@ for i in "${!entry_values[@]}"; do
   fi
   rm -f "$verify_err"
 
+  if ! printf '%s' "$inspect_json" | jq -e 'type == "object" and (.credential_type | type == "string") and (.credential_type | length > 0)' >/dev/null 2>&1; then
+    emit_error "inspect did not report a well-formed credential entry" "$file" "$line"
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! printf '%s' "$verify_json" | jq -e 'type == "object" and (.credential_type | type == "string") and (.nodes | type == "array") and all(.nodes[]; type == "object" and (.address | type == "string") and (.verdict | type == "string") and (.verdict | IN("invalid", "unsigned", "cannot_check", "unknown", "verified")))' >/dev/null 2>&1; then
+    emit_error "verify did not report a well-formed entry verdict" "$file" "$line"
+    failures=$((failures + 1))
+    continue
+  fi
+  if [[ "$(printf '%s' "$inspect_json" | jq -r '.credential_type')" != "$(printf '%s' "$verify_json" | jq -r '.credential_type')" ]]; then
+    emit_error "inspect and verify returned different credential entries" "$file" "$line"
+    failures=$((failures + 1))
+    continue
+  fi
+
   conditions_json="$(printf '%s\n' "${fail_conditions[@]}" | jq -R . | jq -s .)"
   findings="$(printf '%s' "$verify_json" | jq -r \
     --argjson allow "$allow_bool" \
+    --argjson allow_cannot_check "$allow_cannot_check_bool" \
     --argjson conditions "$conditions_json" \
     "$fails_expression"'
     (if type == "array" then .[] else . end) as $entry
     | ($entry.nodes // [])[]
     | select(fails(.verdict))
     | "\($entry.credential_type): \(.address) \(.verdict)\(if .reason then " — " + .reason else "" end)"')"
+
+  if [[ "$verify_code" -eq 4 && -z "$findings" ]]; then
+    emit_error "verify reported a failure without a failing verdict" "$file" "$line"
+    failures=$((failures + 1))
+    continue
+  fi
 
   if [[ -n "$findings" ]]; then
     while IFS= read -r finding; do

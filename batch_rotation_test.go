@@ -73,7 +73,7 @@ func TestAuthorizeAllRotationDetected(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected rotation error, got nil")
 	}
-	if !errors.Is(err, ErrSignerRotation) {
+	if !sentinelIs(err, ErrSignerRotation) {
 		t.Errorf("errors.Is ErrSignerRotation: got %v, want match", err)
 	}
 	var rotErr *SignerRotationError

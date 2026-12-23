@@ -16,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyFileChecksum, writeChecksums } from "./prebuild-checksums.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = resolve(HERE, "..");
@@ -48,6 +49,14 @@ if (existsSync(C_ABI_BUILD)) {
   console.log(
     "build: no bindings/c/build.sh (installed from a tarball); expecting a prebuilt library",
   );
+  try {
+    verifyFileChecksum(PREBUILD_DIR, LIBRARY_NAME);
+  } catch (error) {
+    console.error(
+      `build: cannot trust the bundled Go library: ${error.message}`,
+    );
+    process.exit(1);
+  }
 }
 
 const library = join(PREBUILD_DIR, LIBRARY_NAME);
@@ -82,7 +91,8 @@ if (!existsSync(built)) {
 }
 const staged = join(PREBUILD_DIR, "soroauth.node");
 copyFileSync(built, staged);
+writeChecksums(PREBUILD_DIR, LIBRARY_NAME);
 
 console.log(
-  `build: wrote ${staged} (${statSync(staged).size} bytes) and ${library} (${statSync(library).size} bytes)`,
+  `build: wrote ${staged} (${statSync(staged).size} bytes), ${library} (${statSync(library).size} bytes), and ${join(PREBUILD_DIR, "checksums.json")}`,
 );

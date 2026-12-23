@@ -166,7 +166,7 @@ func baseManifest() Manifest {
 			"sample.yml/build": {Steps: map[string]StepSpec{
 				"gated":          {Skip: "only runs on failure"},
 				"some/action@v1": {Skip: "an action"},
-			}},
+			}, Run: []string{"first", "step 3"}},
 			"sample.yml/deploy": {Skip: "publishes"},
 		},
 	}
@@ -185,6 +185,50 @@ func TestCheckAcceptsAFullyClassifiedWorkflow(t *testing.T) {
 	wf := parse(t, "sample.yml", sampleWorkflow)
 	if problems := Check([]Workflow{wf}, baseManifest()); len(problems) > 0 {
 		t.Fatalf("unexpected problems: %v", problems)
+	}
+}
+
+func TestSkipEntriesRequireAReason(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.json")
+	if err := os.WriteFile(path, []byte(`{
+		"workflows":["sample.yml"],
+		"plumbing":["actions/checkout"],
+		"jobs":{
+			"sample.yml/build":{"skip":"   "},
+			"sample.yml/deploy":{"skip":"publishes"}
+		}
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := LoadManifest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := parse(t, "sample.yml", sampleWorkflow)
+	problems := Check([]Workflow{wf}, m)
+	if !problemsContain(problems, "has a skip entry but no reason") {
+		t.Fatalf("empty job skip accepted: %v", problems)
+	}
+
+	path = filepath.Join(dir, "step-manifest.json")
+	if err := os.WriteFile(path, []byte(`{
+		"workflows":["sample.yml"],
+		"plumbing":["actions/checkout"],
+		"jobs":{
+			"sample.yml/build":{"steps":{"gated":{"skip":""}}},
+			"sample.yml/deploy":{"skip":"publishes"}
+		}
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err = LoadManifest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems = Check([]Workflow{wf}, m)
+	if !problemsContain(problems, `step "gated" has a skip entry but no reason`) {
+		t.Fatalf("empty step skip accepted: %v", problems)
 	}
 }
 
@@ -219,6 +263,11 @@ func TestCheckFailsWhenCIGainsSomethingTheManifestLacks(t *testing.T) {
 			want:   "uses the action some/action",
 		},
 		{
+			name:   "a run: step with no manifest entry",
+			change: func(m *Manifest) { setRun(m, "sample.yml/build", "first") },
+			want:   `step "step 3" (workflow sample.yml, job build) is not classified`,
+		},
+		{
 			name: "a conditional job that is not skipped",
 			change: func(m *Manifest) {
 				m.Jobs["sample.yml/deploy"] = JobSpec{Requires: []string{"go"}}
@@ -242,6 +291,39 @@ func TestCheckFailsWhenCIGainsSomethingTheManifestLacks(t *testing.T) {
 	}
 }
 
+func setRun(m *Manifest, key string, names ...string) {
+	spec := m.Jobs[key]
+	spec.Run = names
+	m.Jobs[key] = spec
+}
+
+// TestCheckFailsOnAnUnclassifiedStepAddedToAWorkflow reproduces the gap in
+// issue #784: a plain run: step added to a workflow, with no manifest entry,
+// used to pass the meta-check because an unlisted step was assumed to run as
+// written. The failure must name the workflow, the job and the step.
+func TestCheckFailsOnAnUnclassifiedStepAddedToAWorkflow(t *testing.T) {
+	withBogus := strings.Replace(sampleWorkflow, "      - name: first\n",
+		"      - name: bogus\n        run: echo bogus\n      - name: first\n", 1)
+	if withBogus == sampleWorkflow {
+		t.Fatal("the fixture workflow did not change")
+	}
+	if problems := Check([]Workflow{parse(t, "sample.yml", sampleWorkflow)}, baseManifest()); len(problems) > 0 {
+		t.Fatalf("the unmodified fixture must pass: %v", problems)
+	}
+	problems := Check([]Workflow{parse(t, "sample.yml", withBogus)}, baseManifest())
+	want := `job sample.yml/build: step "bogus" (workflow sample.yml, job build) is not classified`
+	if !problemsContain(problems, want) {
+		t.Fatalf("want a problem containing %q, got %v", want, problems)
+	}
+
+	// Classifying it clears the failure.
+	m := baseManifest()
+	setRun(&m, "sample.yml/build", "bogus", "first", "step 4")
+	if problems := Check([]Workflow{parse(t, "sample.yml", withBogus)}, m); len(problems) > 0 {
+		t.Fatalf("a classified step must pass: %v", problems)
+	}
+}
+
 func TestCheckFailsOnStaleAndMalformedEntries(t *testing.T) {
 	wf := parse(t, "sample.yml", sampleWorkflow)
 
@@ -256,6 +338,18 @@ func TestCheckFailsOnStaleAndMalformedEntries(t *testing.T) {
 		{"a step that no longer exists", func(m *Manifest) {
 			m.Jobs["sample.yml/build"].Steps["ghost"] = StepSpec{Skip: "x"}
 		}, `step "ghost", which does not exist`},
+		{"a run entry for a step that no longer exists", func(m *Manifest) {
+			setRun(m, "sample.yml/build", "first", "step 3", "ghost")
+		}, `lists step "ghost" under "run", which does not exist`},
+		{"a run entry listed twice", func(m *Manifest) {
+			setRun(m, "sample.yml/build", "first", "step 3", "first")
+		}, `lists step "first" under "run" twice`},
+		{"a run entry also under steps", func(m *Manifest) {
+			setRun(m, "sample.yml/build", "first", "step 3", "gated")
+		}, `listed under both "run" and "steps"`},
+		{"a run entry for an action", func(m *Manifest) {
+			setRun(m, "sample.yml/build", "first", "step 3", "actions/checkout@v7")
+		}, `is an action`},
 		{"a step with no classification", func(m *Manifest) {
 			m.Jobs["sample.yml/build"].Steps["gated"] = StepSpec{}
 		}, "needs exactly one of"},
@@ -273,7 +367,7 @@ func TestCheckFailsOnStaleAndMalformedEntries(t *testing.T) {
 		}, "cannot be covered by itself"},
 		{"a skipped job that also lists steps", func(m *Manifest) {
 			m.Jobs["sample.yml/deploy"] = JobSpec{Skip: "x", Requires: []string{"go"}}
-		}, "must not also list requires or steps"},
+		}, "must not also list requires, steps or run"},
 		{"a versioned plumbing entry", func(m *Manifest) { m.Plumbing = append(m.Plumbing, "actions/cache@v4") }, "without a version"},
 	}
 	for _, tt := range tests {
@@ -687,7 +781,7 @@ func TestRunRefusesToRunWhenTheManifestHasDrifted(t *testing.T) {
 func TestRunCheckAndListModes(t *testing.T) {
 	o := writeTree(t,
 		"on: push\njobs:\n  j:\n    runs-on: x\n    steps:\n      - run: echo hi\n  p:\n    runs-on: x\n    steps:\n      - run: echo pub\n",
-		`{"workflows":["w.yml"],"plumbing":[],"jobs":{"w.yml/j":{"requires":["definitely-not-installed-xyz"]},"w.yml/p":{"skip":"publishes"}}}`)
+		`{"workflows":["w.yml"],"plumbing":[],"jobs":{"w.yml/j":{"requires":["definitely-not-installed-xyz"],"run":["step 1"]},"w.yml/p":{"skip":"publishes"}}}`)
 
 	var stdout, stderr bytes.Buffer
 	o.check = true
@@ -710,7 +804,7 @@ func TestRunCheckAndListModes(t *testing.T) {
 func TestRunStrictFailsWhenAPrerequisiteIsMissing(t *testing.T) {
 	o := writeTree(t,
 		"on: push\njobs:\n  j:\n    runs-on: x\n    steps:\n      - run: echo hi\n",
-		`{"workflows":["w.yml"],"plumbing":[],"jobs":{"w.yml/j":{"requires":["definitely-not-installed-xyz"]}}}`)
+		`{"workflows":["w.yml"],"plumbing":[],"jobs":{"w.yml/j":{"requires":["definitely-not-installed-xyz"],"run":["step 1"]}}}`)
 	o.dryRun = true
 
 	var stdout, stderr bytes.Buffer

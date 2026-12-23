@@ -1,5 +1,7 @@
 package org.soroauth;
 
+import java.util.List;
+
 /**
  * The base failure of this library. Every failure is either a refusal or a
  * fault, and {@link #kind()} says which, so a caller can tell the two apart
@@ -156,6 +158,33 @@ public class SoroauthException extends RuntimeException {
 
     public MalformedXdr(String detail, Throwable cause) {
       super("malformed XDR: " + detail, Kind.FAULT, cause);
+    }
+  }
+
+  /** A native library could not be found or loaded for the current platform. */
+  public static final class NativeLibraryLoad extends SoroauthException {
+    public NativeLibraryLoad(
+        String platform, String libraryName, List<String> searchedPaths, String nextStep) {
+      this(platform, libraryName, searchedPaths, nextStep, null);
+    }
+
+    public NativeLibraryLoad(
+        String platform,
+        String libraryName,
+        List<String> searchedPaths,
+        String nextStep,
+        Throwable cause) {
+      super(
+          "unable to load native library for platform "
+              + platform
+              + "; expected library: "
+              + libraryName
+              + "; paths searched: "
+              + searchedPaths
+              + "; next step: "
+              + nextStep,
+          Kind.FAULT,
+          cause);
     }
   }
 }

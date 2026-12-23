@@ -23,6 +23,7 @@
 name: ci / node
 
 on:
+  pull_request:
   # Advisory checks do not run on pull requests. Only the two jobs the branch
   # ruleset requires do, so a contributor sees two checks and not a wall of
   # them. These run when the change reaches main, and can be run by hand from
@@ -104,9 +105,17 @@ jobs:
           set -euo pipefail
           test -f "prebuilds/${{ matrix.platform }}/soroauth.node"
           test -f "prebuilds/${{ matrix.platform }}/${{ matrix.library }}"
+      - name: verify the pair checksums
+        working-directory: bindings/node
+        run: node scripts/verify-prebuilds.mjs prebuilds --platform "${{ matrix.platform }}"
       - name: replay every golden vector through the node api
         working-directory: bindings/node
         run: npm test
+      - name: shared corpus conformance
+        working-directory: bindings/node
+        run: |
+          node conformance/run.mjs ../../testdata/conformance/cases.json ../../testdata/vectors > /tmp/node-conformance.ndjson
+          go run ../../conformance/cmd/conformance-diff -binding node /tmp/node-conformance.ndjson ../../testdata/conformance/cases.json ../../testdata/vectors
       # One artifact per platform. The Node dimension produces the same pair
       # twice because N-API's ABI does not vary with the Node version. The
       # release workflow downloads these into the published tarball; nothing
@@ -149,7 +158,7 @@ jobs:
           rm -rf prebuilds build
           test ! -d prebuilds
           npm ci 2>&1 | tee /tmp/install-fallback.log
-          grep -F "no prebuilt binding for linux-x64; attempting a source build" /tmp/install-fallback.log
+          grep -F "no verified prebuilt binding for linux-x64; attempting a source build" /tmp/install-fallback.log
           test -f prebuilds/linux-x64/soroauth.node
           test -f prebuilds/linux-x64/libsoroauth.so
       # The negative control: with a prebuild in place the same command must take
@@ -161,11 +170,23 @@ jobs:
           set -euo pipefail
           npm ci > /tmp/install-prebuild.log 2>&1
           cat /tmp/install-prebuild.log
-          grep -F "install: using the prebuilt binding for linux-x64" /tmp/install-prebuild.log
+          grep -F "install: using the verified prebuilt binding for linux-x64" /tmp/install-prebuild.log
           if grep -F "attempting a source build" /tmp/install-prebuild.log; then
             echo "the prebuild was present but the install fell back to a source build" >&2
             exit 1
           fi
+      # Corrupt exactly one prebuild, then prove install detects the digest
+      # mismatch and rebuilds the pair instead of loading the altered file.
+      - name: corrupt a prebuild and assert checksum-triggered fallback
+        working-directory: bindings/node
+        run: |
+          set -euo pipefail
+          printf 'corrupted prebuild\n' > prebuilds/linux-x64/soroauth.node
+          npm ci 2>&1 | tee /tmp/install-corrupt-prebuild.log
+          grep -F "install: prebuilt checksum verification failed for linux-x64" /tmp/install-corrupt-prebuild.log
+          grep -F "no verified prebuilt binding for linux-x64; attempting a source build" /tmp/install-corrupt-prebuild.log
+          node scripts/verify-prebuilds.mjs prebuilds --platform linux-x64
+          npm test
       - name: replay every golden vector through the source-built binding
         working-directory: bindings/node
         run: npm test
@@ -179,6 +200,11 @@ jobs:
     # exists to make work. Hiding Go on a hosted runner would prove the same
     # thing less directly.
     container: node:22-bookworm
+    # Inside a container a run step defaults to sh (dash), which has no
+    # `set -o pipefail`; the image ships bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: download the four prebuilt pairs

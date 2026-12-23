@@ -46,6 +46,13 @@ Older lines are best-effort only. A release is not supported merely because its
 tag remains downloadable. See `SUPPORT.md` for the reporting channel, and never
 include secret seeds in a compatibility report.
 
+## Generated compatibility matrix
+
+The byte-stable [compatibility matrix](../testdata/compatibility-matrix.json) is
+generated from the repository's package manifests and protocol metadata. It must
+match `bash scripts/gen-matrix.sh`; CI runs `make matrix-check` so a stale
+matrix cannot merge.
+
 ## Upgrade checklist
 
 1. Read the release's `CHANGELOG.md` and `docs/sdk-support.md`.

@@ -26,6 +26,14 @@
 // The client sends the context through to the HTTP request, so cancelling the
 // caller's context aborts an in-flight request.
 //
+// Both sides read a message exactly or not at all. A body must be one JSON
+// object with no unknown fields and nothing after it, within MaxRequestBytes,
+// and the preimage and the signature must be canonical XDR, with no bytes the
+// decoder would skip. Anything else is refused, so a body cut off in transit,
+// a second object appended to the first, or bytes trailing the XDR value can
+// never be read as a request the signer approved or a signature the server
+// returned.
+//
 // This is a reference implementation, not a production service. It deliberately
 // does not authenticate callers, does not store keys, does not persist anything,
 // and does not rate-limit. Anyone who can reach it can ask it to sign, which is

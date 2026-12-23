@@ -14,6 +14,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -21,14 +22,22 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 || len(os.Args) > 3 {
-		fmt.Fprintln(os.Stderr, "usage: conformance-run <cases.json> [vectors-dir]")
-		os.Exit(2)
+	os.Exit(run(os.Args, os.Stdout, os.Stderr))
+}
+
+// run is main without the process boundary, so a test can assert the exit
+// code and the rows written without spawning a process whose coverage would
+// not count. Exit status: 0 every row written, 1 the cases could not be loaded,
+// run or written, 2 usage error.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 2 || len(args) > 3 {
+		fmt.Fprintln(stderr, "usage: conformance-run <cases.json> [vectors-dir]")
+		return 2
 	}
-	casesPath := os.Args[1]
+	casesPath := args[1]
 	vectorsDir := "testdata/vectors"
-	if len(os.Args) == 3 {
-		vectorsDir = os.Args[2]
+	if len(args) == 3 {
+		vectorsDir = args[2]
 	} else {
 		// Default: resolve vectors-dir relative to the cases file's parent,
 		// since the suite ships cases.json in testdata/conformance/.
@@ -41,20 +50,21 @@ func main() {
 
 	f, err := conformance.Load(casesPath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fmt.Fprintln(stderr, err)
+		return 1
 	}
 	results, err := conformance.Run(f, vectorsDir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		fmt.Fprintln(stderr, err)
+		return 1
 	}
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(stdout)
 	enc.SetEscapeHTML(false)
 	for _, r := range results {
 		if err := enc.Encode(r); err != nil {
-			fmt.Fprintln(os.Stderr, "writing NDJSON row:", err)
-			os.Exit(1)
+			fmt.Fprintln(stderr, "writing NDJSON row:", err)
+			return 1
 		}
 	}
+	return 0
 }

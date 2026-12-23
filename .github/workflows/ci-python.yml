@@ -6,6 +6,7 @@
 name: ci / python
 
 on:
+  pull_request:
   push:
     branches: [main]
     paths:
@@ -21,10 +22,17 @@ permissions:
 jobs:
   typecheck:
     name: stubs are type-correct
-    runs-on: ubuntu-latest
+    # Pinned rather than ubuntu-latest: the job installs Python 3.9 (the
+    # floor below), and setup-python publishes no 3.9 build for Ubuntu
+    # 26.04, which ubuntu-latest now resolves to.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
       # Python 3.9 is the binding's stated minimum (see pyproject.toml),
       # so the suite runs on the floor rather than only the newest
       # release: a stub that only type-checks on 3.12 is a stub that
@@ -75,3 +83,9 @@ jobs:
       - name: mypy accepts a well-typed sample and rejects a wrong one
         working-directory: bindings/python/typecheck
         run: bash check.sh
+      - name: shared corpus conformance
+        run: |
+          bash bindings/c/build.sh bindings/c/dist
+          python3 -m pip install -e ./bindings/python
+          PYTHONPATH=bindings/python python3 -m conformance.run testdata/conformance/cases.json testdata/vectors > /tmp/python-conformance.ndjson
+          go run ./conformance/cmd/conformance-diff -binding python /tmp/python-conformance.ndjson testdata/conformance/cases.json testdata/vectors

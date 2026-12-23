@@ -182,13 +182,13 @@ func TestWASMBudgetDefaultBudgetIsTheConstant(t *testing.T) {
 	var got WASMBudgetResult
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &got))
 	assert.Equal(t, int64(WASMBudget), got.Budget)
-	assert.Equal(t, int64(7*1024*1024), got.Budget)
+	assert.Equal(t, int64(8*1024*1024), got.Budget)
 
 	// And the ceiling is above the artifact the build actually produces: it was
-	// measured at 6211959 bytes (go1.25.4, darwin/arm64, 2026-09-26). A budget
+	// measured at 7562796 bytes (go1.26.3, linux/amd64, 2026-12-22). A budget
 	// below that makes `make wasm-budget` fail on a clean checkout, which is
 	// what both previous values did.
-	assert.Greater(t, int64(WASMBudget), int64(6211959),
+	assert.Greater(t, int64(WASMBudget), int64(7562796),
 		"the default budget must exceed the measured size of the core")
 }
 

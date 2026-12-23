@@ -19,12 +19,18 @@ import (
 // reason; the reason is part of the committed contract so an exclusion cannot
 // become silent. A workflow missing from both lists fails validation: every PR
 // workflow must be classified.
+//
+// NoiseSlackSeconds is added to BudgetSeconds so ordinary runner jitter does
+// not produce a failure; the enforced ceiling and remaining headroom are
+// reported. Method records how the critical path is measured.
 type Budget struct {
-	Note          string            `json:"note,omitempty"`
-	BudgetSeconds int64             `json:"budget_seconds"`
-	Included      []string          `json:"included"`
-	Excluded      map[string]string `json:"excluded"`
-	Measurement   string            `json:"measurement,omitempty"`
+	Note              string            `json:"note,omitempty"`
+	BudgetSeconds     int64             `json:"budget_seconds"`
+	NoiseSlackSeconds int64             `json:"noise_slack_seconds"`
+	Method            string            `json:"method"`
+	Measurement       string            `json:"measurement"`
+	Included          []string          `json:"included"`
+	Excluded          map[string]string `json:"excluded"`
 }
 
 type run struct {
@@ -41,12 +47,18 @@ type jobDuration struct {
 }
 
 type report struct {
-	MeasuredAt      string            `json:"measured_at"`
-	BudgetSeconds   int64             `json:"budget_seconds"`
-	CriticalPathSec int64             `json:"critical_path_seconds"`
-	WithinBudget    bool              `json:"within_budget"`
-	Included        []jobDuration     `json:"included"`
-	Excluded        map[string]string `json:"excluded"`
+	MeasuredAt        string            `json:"measured_at"`
+	Method            string            `json:"method"`
+	EarliestStart     string            `json:"earliest_start"`
+	LatestCompletion  string            `json:"latest_completion"`
+	BudgetSeconds     int64             `json:"budget_seconds"`
+	NoiseSlackSeconds int64             `json:"noise_slack_seconds"`
+	EnforcedBudgetSec int64             `json:"enforced_budget_seconds"`
+	CriticalPathSec   int64             `json:"critical_path_seconds"`
+	HeadroomSeconds   int64             `json:"headroom_seconds"`
+	WithinBudget      bool              `json:"within_budget"`
+	Included          []jobDuration     `json:"included"`
+	Excluded          map[string]string `json:"excluded"`
 }
 
 func main() {
@@ -59,6 +71,7 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 	budgetPath := fs.String("budget", "testdata/ci/runtime-budget.json", "path to committed runtime budget")
 	reportPath := fs.String("report", "", "path to JSON run report (array of workflow/job runs with started_at/completed_at)")
 	outPath := fs.String("out", "", "write JSON report to this file")
+	summaryPath := fs.String("summary", "", "write Markdown job summary to this file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -97,12 +110,19 @@ func runCLI(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
+	if *summaryPath != "" {
+		if err := os.WriteFile(*summaryPath, []byte(renderSummary(rep)), 0o644); err != nil {
+			fmt.Fprintf(stderr, "cibudget: %v\n", err)
+			return 2
+		}
+	}
 	if _, err := stdout.Write(data); err != nil {
 		fmt.Fprintf(stderr, "cibudget: %v\n", err)
 		return 2
 	}
 	if !rep.WithinBudget {
-		fmt.Fprintf(stderr, "cibudget: critical path %ds exceeds budget %ds\n", rep.CriticalPathSec, rep.BudgetSeconds)
+		fmt.Fprintf(stderr, "cibudget: critical path %ds exceeds budget %ds + noise slack %ds = %ds enforced by %ds\n",
+			rep.CriticalPathSec, rep.BudgetSeconds, rep.NoiseSlackSeconds, rep.EnforcedBudgetSec, -rep.HeadroomSeconds)
 		return 1
 	}
 	return 0
@@ -125,6 +145,15 @@ func loadBudget(path string) (Budget, error) {
 func validateBudget(b Budget) error {
 	if b.BudgetSeconds <= 0 {
 		return errors.New("budget_seconds must be positive")
+	}
+	if b.NoiseSlackSeconds < 0 {
+		return errors.New("noise_slack_seconds must not be negative")
+	}
+	if strings.TrimSpace(b.Method) == "" {
+		return errors.New("method must state how the critical path is measured")
+	}
+	if strings.TrimSpace(b.Measurement) == "" {
+		return errors.New("measurement must name the fresh measurement that set the budget")
 	}
 	if len(b.Included) == 0 {
 		return errors.New("included must not be empty")
@@ -197,6 +226,9 @@ func loadRuns(path string) ([]run, error) {
 }
 
 func evaluate(b Budget, runs []run) (report, error) {
+	if err := validateBudget(b); err != nil {
+		return report{}, err
+	}
 	includedSet := map[string]bool{}
 	for _, n := range b.Included {
 		includedSet[n] = true
@@ -216,8 +248,8 @@ func evaluate(b Budget, runs []run) (report, error) {
 		if !includedSet[r.Workflow] {
 			continue
 		}
-		if r.Conclusion != "" && r.Conclusion != "success" {
-			return report{}, fmt.Errorf("included workflow %s job %s has conclusion %q", r.Workflow, r.Job, r.Conclusion)
+		if r.EndedAt.Before(r.StartedAt) {
+			return report{}, fmt.Errorf("included workflow %s job %s completed before it started", r.Workflow, r.Job)
 		}
 		seenIncluded[r.Workflow] = true
 		includedRuns = append(includedRuns, r)
@@ -228,33 +260,50 @@ func evaluate(b Budget, runs []run) (report, error) {
 		}
 	}
 
-	critical, perJob := criticalPath(includedRuns)
+	critical, earliest, latest, perJob := criticalPath(includedRuns)
 	included := make([]jobDuration, 0, len(perJob))
 	for name, sec := range perJob {
 		included = append(included, jobDuration{Name: name, Seconds: sec})
 	}
-	sort.Slice(included, func(i, j int) bool { return included[i].Seconds > included[j].Seconds })
+	sort.Slice(included, func(i, j int) bool {
+		if included[i].Seconds != included[j].Seconds {
+			return included[i].Seconds > included[j].Seconds
+		}
+		return included[i].Name < included[j].Name
+	})
+	enforced := b.BudgetSeconds + b.NoiseSlackSeconds
 	rep := report{
-		MeasuredAt:      time.Now().UTC().Format(time.RFC3339),
-		BudgetSeconds:   b.BudgetSeconds,
-		CriticalPathSec: critical,
-		WithinBudget:    critical <= b.BudgetSeconds,
-		Included:        included,
-		Excluded:        b.Excluded,
+		MeasuredAt:        time.Now().UTC().Format(time.RFC3339),
+		Method:            b.Method,
+		EarliestStart:     earliest.UTC().Format(time.RFC3339),
+		LatestCompletion:  latest.UTC().Format(time.RFC3339),
+		BudgetSeconds:     b.BudgetSeconds,
+		NoiseSlackSeconds: b.NoiseSlackSeconds,
+		EnforcedBudgetSec: enforced,
+		CriticalPathSec:   critical,
+		HeadroomSeconds:   enforced - critical,
+		WithinBudget:      critical <= enforced,
+		Included:          included,
+		Excluded:          b.Excluded,
 	}
 	return rep, nil
 }
 
-// criticalPath computes the longest wall-clock chain. Without explicit job
-// dependencies we use a conservative approximation: jobs in different workflows
-// run concurrently, so workflow duration is the max job duration within that
-// workflow; the PR critical path is the max workflow duration across included
-// workflows. This is conservative (cannot under-report) and explicitly
-// documented in the budget note.
-func criticalPath(runs []run) (int64, map[string]int64) {
-	byWorkflow := map[string]int64{}
+// criticalPath computes the elapsed wall-clock span from the earliest included
+// job start to the latest included job completion. It does not sum jobs or
+// take the longest single job: a job that finishes early still overlaps one
+// starting later, so the shared span is the elapsed CI time a contributor
+// waits for. Per-job durations are reported alongside it for attribution.
+func criticalPath(runs []run) (int64, time.Time, time.Time, map[string]int64) {
+	var earliest, latest time.Time
 	perJob := map[string]int64{}
 	for _, r := range runs {
+		if earliest.IsZero() || r.StartedAt.Before(earliest) {
+			earliest = r.StartedAt
+		}
+		if latest.IsZero() || r.EndedAt.After(latest) {
+			latest = r.EndedAt
+		}
 		d := int64(r.EndedAt.Sub(r.StartedAt).Seconds())
 		if d < 0 {
 			d = 0
@@ -263,15 +312,31 @@ func criticalPath(runs []run) (int64, map[string]int64) {
 		if d > perJob[key] {
 			perJob[key] = d
 		}
-		if d > byWorkflow[r.Workflow] {
-			byWorkflow[r.Workflow] = d
-		}
 	}
-	var critical int64
-	for _, d := range byWorkflow {
-		if d > critical {
-			critical = d
-		}
+	if earliest.IsZero() || latest.Before(earliest) {
+		return 0, earliest, latest, perJob
 	}
-	return critical, perJob
+	return int64(latest.Sub(earliest).Seconds()), earliest, latest, perJob
+}
+
+func renderSummary(rep report) string {
+	var b strings.Builder
+	b.WriteString("## CI runtime budget\n\n")
+	fmt.Fprintf(&b, "**Critical path:** %ds, from earliest included job start `%s` to latest included job completion `%s`.\n\n",
+		rep.CriticalPathSec, rep.EarliestStart, rep.LatestCompletion)
+	fmt.Fprintf(&b, "**Budget:** %ds + %ds noise slack = %ds enforced.\n\n",
+		rep.BudgetSeconds, rep.NoiseSlackSeconds, rep.EnforcedBudgetSec)
+	fmt.Fprintf(&b, "**Headroom:** %ds.\n\n", rep.HeadroomSeconds)
+	if rep.WithinBudget {
+		fmt.Fprintln(&b, "**Result:** within budget.")
+	} else {
+		fmt.Fprintf(&b, "**Result:** OVER budget by %ds.", -rep.HeadroomSeconds)
+	}
+	b.WriteString("\n\n")
+	fmt.Fprintf(&b, "**Method:** %s\n\n", rep.Method)
+	b.WriteString("| workflow / job | seconds |\n| --- | ---: |\n")
+	for _, job := range rep.Included {
+		fmt.Fprintf(&b, "| `%s` | %d |\n", job.Name, job.Seconds)
+	}
+	return b.String()
 }

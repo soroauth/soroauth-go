@@ -23,6 +23,7 @@
 #include <node_api.h>
 
 #include <dlfcn.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +41,8 @@ typedef char *(*fn_render)(const char *);
 typedef void (*fn_free)(char *);
 
 static void *lib_handle = NULL;
+/* The resolved path of the library behind lib_handle. */
+static char *lib_path = NULL;
 
 static fn_version p_version = NULL;
 static fn_preimage p_preimage = NULL;
@@ -165,16 +168,36 @@ static napi_value LoadLibrary(napi_env env, napi_callback_info info) {
     return throw_type(env, "soroauth: loadLibrary(path) needs a string path");
   }
 
+  /*
+   * A Go shared library cannot be unloaded: its runtime threads keep running
+   * after dlclose, and loading it again starts a second runtime beside them.
+   * That crashed the darwin node:test runs ("fatal error: bad flushGen",
+   * "morestack on g0") the first time a test called load() a second time. So
+   * the library is loaded once per process: loading the same file again is a
+   * no-op, and loading a different one is refused.
+   */
+  char resolved[PATH_MAX];
+  const char *key = realpath(path, resolved) != NULL ? resolved : path;
   if (lib_handle != NULL) {
-    dlclose(lib_handle);
-    lib_handle = NULL;
+    int same = lib_path != NULL && strcmp(lib_path, key) == 0;
+    free(path);
+    if (!same) {
+      napi_throw_error(env, NULL,
+          "soroauth: a different shared library is already loaded in this process, and a Go library cannot be unloaded");
+      return NULL;
+    }
+    napi_value already;
+    napi_get_boolean(env, true, &already);
+    return already;
   }
   lib_handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
-  free(path);
   if (lib_handle == NULL) {
+    free(path);
     napi_throw_error(env, NULL, dlerror());
     return NULL;
   }
+  lib_path = strdup(key);
+  free(path);
 
 #define BIND(field, name)                                        \
   do {                                                           \

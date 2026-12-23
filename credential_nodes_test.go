@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/network"
@@ -273,7 +272,7 @@ func TestCredentialNodesIteratorDepthBound(t *testing.T) {
 	gotErr := false
 	for _, err := range CredentialNodes(deepEntry) {
 		if err != nil {
-			if !errors.Is(err, ErrDecodeLimit) {
+			if !sentinelIs(err, ErrDecodeLimit) {
 				t.Errorf("expected ErrDecodeLimit, got %v", err)
 			}
 			gotErr = true

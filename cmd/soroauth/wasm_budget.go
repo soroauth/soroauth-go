@@ -16,12 +16,12 @@ import (
 //
 // This is a ceiling set above a measured size, not an aspiration. The 3 MiB it
 // replaced could never have passed, and neither could the 5 MiB the flag
-// defaulted to separately:
+// defaulted to separately, and 7 MiB was outgrown by go1.26.3:
 //
 //	$ ./wasm/build.sh && ls -l wasm/dist/soroauth.wasm
-//	6211959 wasm/dist/soroauth.wasm
+//	7562796 wasm/dist/soroauth.wasm
 //
-// measured 2026-09-26 with go1.25.4 on darwin/arm64. 7 MiB leaves 1128073 bytes
+// measured 2026-12-22 with go1.26.3 on linux/amd64. 8 MiB leaves 825812 bytes
 // of headroom, which is room for the toolchain to grow the binary a little
 // between releases without a red build that says nothing about the change that
 // triggered it.
@@ -30,7 +30,7 @@ import (
 // without a fresh measurement named in the commit body. Go WASM binaries are
 // large mostly because of the runtime, so a real reduction means changing what
 // the core links, not tightening this number.
-const WASMBudget = 7 * 1024 * 1024 // 7 MiB
+const WASMBudget = 8 * 1024 * 1024 // 8 MiB
 
 // WASIBudget is the default maximum size, in bytes, for the wasip1 signing
 // core. It is a separate ceiling from WASMBudget because the WASI runtime is
@@ -76,7 +76,7 @@ usage:
 
 Measures the file at --out and exits non-zero if it is larger than --budget.
 --target selects the defaults: browser measures wasm/dist/soroauth.wasm against
-7 MiB (7340032 bytes), wasi measures wasm/dist/soroauth.wasi.wasm against
+8 MiB (8388608 bytes), wasi measures wasm/dist/soroauth.wasi.wasm against
 10 MiB (10485760 bytes). --out and --budget override either. A binary exactly at
 the budget passes, and only one strictly larger fails.
 

@@ -154,7 +154,7 @@ func TestEd25519SignerRejectsItsOwnBadSignature(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Sign accepted a corrupted signature, returning %+v", got)
 	}
-	if !errors.Is(err, ErrSignatureMismatch) {
+	if !sentinelIs(err, ErrSignatureMismatch) {
 		t.Errorf("error %q does not match ErrSignatureMismatch", err)
 	}
 	if got != (xdr.ScVal{}) {
@@ -173,7 +173,7 @@ func TestEd25519SignerWithoutAKeypair(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Sign succeeded without a keypair, returning %+v", got)
 	}
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Errorf("error %q does not match ErrMissingSigner", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestSignersHonourContextCancellation(t *testing.T) {
 
 	for name, signer := range signers {
 		t.Run(name, func(t *testing.T) {
-			if _, err := signer.Sign(ctx, xdr.HashIdPreimage{}, testPayload("x")); !errors.Is(err, context.Canceled) {
+			if _, err := signer.Sign(ctx, xdr.HashIdPreimage{}, testPayload("x")); !sentinelIs(err, context.Canceled) {
 				t.Errorf("error %v does not match context.Canceled", err)
 			}
 		})
@@ -250,7 +250,7 @@ func TestSignerContextCancellationIntegration(t *testing.T) {
 	})
 
 	_, err = signer.Sign(ctx, xdr.HashIdPreimage{}, testPayload("integration"))
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("expected context.Canceled from cancelled TCP integration signer, got %v", err)
 	}
 }
@@ -380,7 +380,7 @@ func TestAccountMultiSignerRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("NewAccountMultiSigner succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match the expected sentinel %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {
@@ -407,7 +407,7 @@ func TestAccountMultiSignerRejectsItsOwnBadSignature(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Sign accepted a corrupted signature, returning %+v", got)
 	}
-	if !errors.Is(err, ErrSignatureMismatch) {
+	if !sentinelIs(err, ErrSignatureMismatch) {
 		t.Errorf("error %q does not match ErrSignatureMismatch", err)
 	}
 	if !strings.Contains(err.Error(), liar.Address()) {
@@ -472,7 +472,7 @@ func TestSignerFuncPropagatesErrors(t *testing.T) {
 		return xdr.ScVal{}, sentinel
 	})
 
-	if _, err := signer.Sign(context.Background(), xdr.HashIdPreimage{}, testPayload("x")); !errors.Is(err, sentinel) {
+	if _, err := signer.Sign(context.Background(), xdr.HashIdPreimage{}, testPayload("x")); !sentinelIs(err, sentinel) {
 		t.Errorf("error %v does not wrap the callback's error", err)
 	}
 }
@@ -519,7 +519,7 @@ func TestSignerRetryPolicy(t *testing.T) {
 	})
 
 	_, err = rejectionSigner.Sign(context.Background(), xdr.HashIdPreimage{}, testPayload("x"))
-	if !errors.Is(err, ErrSignatureMismatch) {
+	if !sentinelIs(err, ErrSignatureMismatch) {
 		t.Errorf("error %v does not wrap ErrSignatureMismatch", err)
 	}
 	if rejectionAttempts != 1 {
@@ -635,7 +635,7 @@ func TestSignerFuncWithoutACallback(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Sign succeeded without a callback, returning %+v", got)
 	}
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Errorf("error %q does not match ErrMissingSigner", err)
 	}
 }

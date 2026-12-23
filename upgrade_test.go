@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"bytes"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -212,7 +211,7 @@ func TestUpgradeToV2Rejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("UpgradeToV2 succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match the expected sentinel %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {

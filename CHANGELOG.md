@@ -8,6 +8,35 @@ this project adheres to
 
 ## [Unreleased]
 
+- Make the supply-chain scanner's check 1 report a helper that cannot run
+  instead of passing clean, keep `node_modules` out of the Go package graph,
+  give every package a coverage floor or a stated exclusion and check that on
+  every pull request, and make the remote signing protocol read each request and
+  response exactly: trailing data, oversized bodies and non-canonical XDR are
+  refused on both sides. (#779, #780, #781, #782)
+
+- Fail `make ci-local-check` on an unclassified workflow step, gate every
+  exported sentinel error on a test that produces it at run time, close the
+  supply-chain scanner's decode-to-exec and file-upload exfiltration gaps with a
+  fixture corpus for all twelve checks, and record a fresh testnet run with
+  transaction hashes and the RPC's protocol version. Repair the C ABI binding so
+  it compiles again. (#783, #784, #785, #786, #937)
+
+- Complete the browser passkey flow with credential-derived smart-account
+  addresses, and verify the resulting signed XDR entry using a pinned Playwright
+  virtual authenticator. (#829)
+
+- Generate the TypeScript raw WASM response interfaces from the JSON-tagged Go
+  response structs, and run a generated-types drift check in wasm CI. (#828)
+
+- Fix #807 and #810: clear Node and Rust gating advisories in the dependency and
+  supply-chain dependency gates. (#807, #810)
+
+- Make release builds reproducible and verify every published binary, wasm
+  artifact and container image from its tag; regenerate golden vectors in
+  release preflight; consolidate pull-request workflows into `ci.yml` and
+  `security.yml` and flag edited workflows that will not run on the pull
+  request. (#803, #804, #805, #806)
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
   `verify.sh` portable to Bash 3.2 so its local tests pass. (#632, #635)
@@ -499,6 +528,15 @@ this project adheres to
 
 ### Fixed
 
+- Make `main` compile and pass again. Four failures had landed while required
+  status checks were off the ruleset: `attestation_test.go` used `errors.Is` and
+  `big.NewInt` with neither imported, so the root package's tests — the signing
+  path's — had not compiled since 2026-12-21 (#937); the committed skip count
+  was stale against a legitimate new skip (#936); the generated-file drift check
+  walked the filesystem rather than the tracked set, so it failed for any
+  contributor who had built the Node binding locally on a gitignored artifact
+  their change never touched; and `CONTRIBUTING.md` and
+  `testdata/regressions/README.md` were unformatted. (#936, #937)
 - `Clone` decodes the binary XDR produced by its encoder so it can return an
   independent copy of the original authorization entry. (#650)
 

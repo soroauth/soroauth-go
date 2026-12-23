@@ -22,17 +22,18 @@ opening a log.
 
 ## Inputs
 
-| Input            | Required | Default                               | Meaning                                                                                                                                                  |
-| ---------------- | -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entry`          | one of   |                                       | A single base64 authorization entry. A full envelope is accepted for compatibility and handled as one. Mutually exclusive with the other inputs.         |
-| `entry-file`     | one of   |                                       | A path or glob to a file of base64 entries, one per line; blank lines are skipped. Mutually exclusive with the other inputs.                             |
-| `envelope`       | one of   |                                       | A full base64 transaction envelope. Every authorization entry in it is reported by operation and entry index. Mutually exclusive with the other inputs.  |
-| `envelope-file`  | one of   |                                       | A path or glob to a file of base64 envelopes, one per line; blank lines are skipped. Mutually exclusive with the other inputs.                           |
-| `network`        | yes      |                                       | `testnet`, `futurenet`, `public`, or a literal network passphrase. Passed to both `inspect` and `verify`.                                                |
-| `expected-arm`   | no       | `''`                                  | When set, every entry must report this credential arm (`source_account`, `address`, `address_v2`, `address_with_delegates`). A mismatch fails the step.  |
-| `allow-unsigned` | no       | `false`                               | Accept unsigned nodes, matching the CLI's `--allow-unsigned`. Under CAP-71-01 a delegates entry may legitimately leave its top-level node `Void`.        |
-| `fail-on`        | no       | `any`                                 | Comma-separated verdicts that fail the step: `any`, `invalid`, `unsigned`, `cannot-check`, `unknown`, `verified`. Applied to every entry of an envelope. |
-| `image`          | no       | `ghcr.io/soroauth/soroauth-go:latest` | The image providing the CLI. Pin it by digest for a reproducible review.                                                                                 |
+| Input                | Required | Default                               | Meaning                                                                                                                                                                                |
+| -------------------- | -------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entry`              | one of   |                                       | A single base64 authorization entry. A full envelope is accepted for compatibility and handled as one. Mutually exclusive with the other inputs.                                       |
+| `entry-file`         | one of   |                                       | A path or glob to a file of base64 entries, one per line; blank lines are skipped. Mutually exclusive with the other inputs.                                                           |
+| `envelope`           | one of   |                                       | A full base64 transaction envelope. Every authorization entry in it is reported by operation and entry index. Mutually exclusive with the other inputs.                                |
+| `envelope-file`      | one of   |                                       | A path or glob to a file of base64 envelopes, one per line; blank lines are skipped. Mutually exclusive with the other inputs.                                                         |
+| `network`            | yes      |                                       | `testnet`, `futurenet`, `public`, or a literal network passphrase. Passed to both `inspect` and `verify`.                                                                              |
+| `expected-arm`       | no       | `''`                                  | When set, every entry must report this credential arm (`source_account`, `address`, `address_v2`, `address_with_delegates`). A mismatch fails the step.                                |
+| `allow-unsigned`     | no       | `false`                               | Accept unsigned nodes, matching the CLI's `--allow-unsigned`. Under CAP-71-01 a delegates entry may legitimately leave its top-level node `Void`.                                      |
+| `allow-cannot-check` | no       | `false`                               | Explicitly accept nodes whose custom-account signature cannot be checked offline. Otherwise `cannot_check` always fails.                                                               |
+| `fail-on`            | no       | `any`                                 | Comma-separated verdicts that fail the step: `any`, `invalid`, `unsigned`, `cannot-check`, `unknown`, `verified`. Applied to every entry of an envelope. Unknown verdicts always fail. |
+| `image`              | no       | `ghcr.io/soroauth/soroauth-go:latest` | The image providing the CLI. Pin it by digest for a reproducible review.                                                                                                               |
 
 Exactly one of `entry`, `entry-file`, `envelope` or `envelope-file` is required.
 The file inputs accept a glob, so a repository can check every committed entry
@@ -57,7 +58,10 @@ node's verdict. An annotation names the same position, so a reviewer can go
 straight from the diff to the entry that failed. A source-account entry is
 legitimately unsigned — the transaction envelope authenticates it — so it is
 reported but never a finding. `fail-on: unsigned` therefore means "any unsigned
-address entry", which is the condition a review gate usually wants.
+address entry", which is the condition a review gate usually wants. Set
+`allow-cannot-check: true` only when accepting an offline-indeterminate
+custom-account signature is an explicit choice; without it, `cannot_check` fails
+even when `fail-on` selects a different verdict.
 
 `expected-arm` is applied to each entry of an envelope rather than to the joined
 list, so a mixed envelope can still be held to one arm per entry only when every
@@ -82,8 +86,10 @@ the CLI would reject it as an undecodable entry.
 The action writes workflow annotations, prints a one-line summary per entry,
 records its build identity to the job summary (`$GITHUB_STEP_SUMMARY`), and sets
 the `version` action output. Gate on its exit status: a step is green only when
-every entry decoded, matched `expected-arm` when given, and verified (or was
-accepted as unsigned under `allow-unsigned`).
+every input parsed into a well-formed report, matched `expected-arm` when given,
+and its verdicts pass the selected `fail-on` policy. Unknown verdicts and
+malformed reports always fail; `cannot_check` requires the explicit
+`allow-cannot-check` opt-in.
 
 ## Runtime and pinning
 

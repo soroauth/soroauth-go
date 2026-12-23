@@ -162,11 +162,12 @@ jobs:
           retention-days: 1
 
   smoke:
-    name: install wheel and replay vectors (${{ matrix.target }})
+    name: install wheel and run tests (${{ matrix.target }}, Python ${{ matrix.python-version }})
     needs: wheels
     strategy:
       fail-fast: false
       matrix:
+        python-version: ["3.9", "3.15"]
         include:
           - target: linux-amd64
             os: ubuntu-latest
@@ -182,7 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: download wheel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -196,6 +197,14 @@ jobs:
           if [ -f .venv/bin/activate ]; then . .venv/bin/activate; else . .venv/Scripts/activate; fi
           wheel="$(ls dist/*.whl | head -1)"
           python bindings/python/scripts/smoke_wheel.py --wheel "$wheel"
+      - name: negative control rejects a wheel with a broken package manifest
+        if: matrix.target == 'linux-amd64' && matrix.python-version == '3.9'
+        run: |
+          set -euo pipefail
+          wheel="$(ls dist/*.whl | head -1)"
+          python bindings/python/scripts/smoke_wheel.py \
+            --wheel "$wheel" \
+            --negative-control-only
 
   publish:
     name: publish to PyPI

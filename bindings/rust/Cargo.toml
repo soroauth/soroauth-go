@@ -16,6 +16,10 @@ documentation = "https://github.com/soroauth/soroauth-go/tree/main/bindings/rust
 name = "soroauth"
 path = "src/lib.rs"
 
+[[bin]]
+name = "soroauth-conformance"
+path = "conformance/run.rs"
+
 [dependencies]
 # Pinned exactly. A byte-equality result is only evidence when it comes from
 # a named build; build.rs bakes the resolved version into the crate and
@@ -29,7 +33,7 @@ stellar-strkey = "=0.0.13"
 sha2 = "=0.10.9"
 hex = "=0.4.3"
 ed25519-dalek = "=2.1.1"
-serde_json = "=1.0.143"
+serde_json = "=1.0.157"
 
 [dev-dependencies]
-serde_json = "=1.0.143"
+serde_json = "=1.0.157"

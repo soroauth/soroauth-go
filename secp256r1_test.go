@@ -6,7 +6,6 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/asn1"
-	"errors"
 	"math/big"
 	"testing"
 
@@ -44,7 +43,7 @@ func TestSecp256r1SignAndVerify(t *testing.T) {
 	}
 
 	wrongPayload := sha256.Sum256([]byte("different payload"))
-	if err := VerifySecp256r1(&key.PublicKey, wrongPayload, signature); !errors.Is(err, ErrSignatureMismatch) {
+	if err := VerifySecp256r1(&key.PublicKey, wrongPayload, signature); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Errorf("wrong payload error = %v, want ErrSignatureMismatch", err)
 	}
 }
@@ -62,7 +61,7 @@ func TestSecp256r1RejectsHighSAndMalformedSignatures(t *testing.T) {
 	}
 	highS := new(big.Int).Sub(elliptic.P256().Params().N, s)
 	high := marshalSecp256r1Signature(r, highS)
-	if err := VerifySecp256r1(&key.PublicKey, payload, high); !errors.Is(err, ErrSignatureMismatch) {
+	if err := VerifySecp256r1(&key.PublicKey, payload, high); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Errorf("high-S error = %v, want ErrSignatureMismatch", err)
 	}
 	for _, malformed := range [][]byte{nil, make([]byte, 63), make([]byte, 65)} {

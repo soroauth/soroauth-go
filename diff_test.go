@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -599,7 +598,7 @@ func TestDiffEntriesRejectsUnsupportedCredentials(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := DiffEntries(tt.a, tt.b)
-			if !errors.Is(err, ErrUnsupportedCredentials) {
+			if !sentinelIs(err, ErrUnsupportedCredentials) {
 				t.Fatalf("err = %v, want ErrUnsupportedCredentials", err)
 			}
 			if !strings.Contains(err.Error(), tt.want) {
@@ -665,7 +664,7 @@ func TestDiffEntriesRefusesPathologicalNesting(t *testing.T) {
 		t.Fatalf("copying: %v", err)
 	}
 
-	if _, err := DiffEntries(deep, other); !errors.Is(err, ErrDecodeLimit) {
+	if _, err := DiffEntries(deep, other); !sentinelIs(err, ErrDecodeLimit) {
 		t.Fatalf("err = %v, want ErrDecodeLimit", err)
 	}
 

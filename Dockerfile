@@ -23,6 +23,7 @@ RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/so
 # CA certificates and the binary itself — nothing to attack besides
 # soroauth's own code, which is the point of a minimal release image.
 FROM gcr.io/distroless/static-debian12:nonroot
+USER 65532:65532
 COPY --from=build /out/soroauth /usr/local/bin/soroauth
 COPY --from=build /out/soroauth-server /usr/local/bin/soroauth-server
 ENTRYPOINT ["/usr/local/bin/soroauth"]

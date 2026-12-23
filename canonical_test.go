@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -167,7 +166,7 @@ func TestCanonicalJSONRejectsOversizeInput(t *testing.T) {
 		document[i] = ' '
 	}
 	_, err := UnmarshalCanonicalJSON(document)
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Fatalf("error = %v, want ErrDecodeLimit", err)
 	}
 }

@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -70,7 +72,20 @@ func (h *harness) deployFixture(
 
 	// 2. instantiate it, passing the signer set to __constructor
 	var salt xdr.Uint256
-	if _, err := rand.Read(salt[:]); err != nil {
+	if h.deterministic {
+		h.deploymentMu.Lock()
+		index := h.deploymentIndex
+		h.deploymentIndex++
+		h.deploymentMu.Unlock()
+
+		var runAndDeployment [8]byte
+		binary.BigEndian.PutUint32(runAndDeployment[:4], h.fixtureMetadata.LatestLedger)
+		binary.BigEndian.PutUint32(runAndDeployment[4:], index)
+		input := []byte("soroauth-e2e-contract:" + h.scenarioName + ":" + deployer.Address())
+		input = append(input, runAndDeployment[:]...)
+		sum := sha256.Sum256(input)
+		copy(salt[:], sum[:])
+	} else if _, err := rand.Read(salt[:]); err != nil {
 		t.Fatalf("generating a deploy salt: %v", err)
 	}
 

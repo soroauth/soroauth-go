@@ -148,6 +148,50 @@ func TestReplayerRefusesAMismatchedRequest(t *testing.T) {
 	}
 }
 
+func TestReplayerPreservesAnOmittedParamsField(t *testing.T) {
+	fixture := Fixture{
+		SchemaVersion: SchemaVersion,
+		Metadata:      testMetadata(),
+		Exchanges: []Exchange{{
+			Method: "getVersionInfo",
+			Result: json.RawMessage(`{"version":"fixture-rpc/1"}`),
+		}},
+	}
+	path := filepath.Join(t.TempDir(), "fixture.json")
+	if err := fixture.WriteFile(path); err != nil {
+		t.Fatalf("writing fixture: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+	if bytes.Contains(raw, []byte(`"params"`)) {
+		t.Fatalf("fixture added a params field that the request omitted: %s", raw)
+	}
+
+	loaded, err := LoadFile(path)
+	if err != nil {
+		t.Fatalf("loading fixture: %v", err)
+	}
+	replayer, err := NewReplayer(loaded)
+	if err != nil {
+		t.Fatalf("building replayer: %v", err)
+	}
+	client := &http.Client{Transport: replayer}
+	response, err := client.Post("https://fixture.invalid", "application/json",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"getVersionInfo"}`))
+	if err != nil {
+		t.Fatalf("replaying request with omitted params: %v", err)
+	}
+	_ = response.Body.Close()
+
+	_, err = client.Post("https://fixture.invalid", "application/json",
+		strings.NewReader(`{"jsonrpc":"2.0","id":2,"method":"getVersionInfo","params":null}`))
+	if err == nil {
+		t.Fatal("request with explicit null params matched a fixture that omitted params")
+	}
+}
+
 func TestReplayerPreservesAnRPCError(t *testing.T) {
 	fixture := Fixture{
 		SchemaVersion: SchemaVersion,

@@ -2,8 +2,10 @@ terraform {
   required_version = ">= 1.9.0"
   required_providers {
     aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.80"
+      source = "hashicorp/aws"
+      # Pinned exactly, with the selected provider recorded in
+      # .terraform.lock.hcl so CI and operators plan against the same schema.
+      version = "= 5.100.0"
     }
   }
 }

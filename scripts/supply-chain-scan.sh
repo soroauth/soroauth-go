@@ -87,7 +87,8 @@ CURRENT_RULE=""
 CURRENT_RULE_ID=""
 FINDINGS_TSV="$(mktemp)"
 RULES_TSV="$(mktemp)"
-trap 'rm -f "$FINDINGS_TSV" "$RULES_TSV"' EXIT
+HELPER_ERR="$(mktemp)"
+trap 'rm -f "$FINDINGS_TSV" "$FINDINGS_TSV.post" "$RULES_TSV" "$HELPER_ERR"' EXIT
 
 record_rule() {
   local id="$1" name="$2" desc="$3" level="$4"
@@ -195,10 +196,13 @@ changed_matching() {
 # The scanners themselves carry indicator strings, campaign domains and
 # reverse-shell patterns as data. Without this they match themselves the moment
 # they are part of a diff, which is exactly the false positive that teaches
-# people to ignore the check.
+# people to ignore the check. The fixture corpus under scripts/lib/scanfixtures
+# is malicious shapes by design; its test copies each fixture into a scratch
+# repository at an ordinary path and scans it there, so excluding it here does
+# not exclude it from being proven.
 is_scanner() {
   case "$1" in
-    scripts/supply-chain-scan.sh|scripts/lib/*.py) return 0;;
+    scripts/supply-chain-scan.sh|scripts/lib/*.py|scripts/lib/scanfixtures/*) return 0;;
     *) return 1;;
   esac
 }
@@ -218,7 +222,27 @@ hits=0
 for f in $(changed_matching '*.js'; changed_matching '*.mjs'; changed_matching '*.cjs'; changed_matching '*.ts'); do
   is_generated "$f" && continue
   is_scanner "$f" && continue
-  res="$(show "$f" | python3 "$HERE/lib/trailing_code.py" 2>/dev/null)"
+  # The helper prints nothing for a clean file, so silence is only evidence
+  # when the helper actually ran. A missing, unreadable or crashing helper
+  # also prints nothing on stdout; without the exit status and stderr that
+  # failure read as "no finding" while a planted payload sat in the diff.
+  # Mirror check 8: turn it into an UNAVAILABLE marker and report it.
+  res="$(show "$f" | python3 "$HERE/lib/trailing_code.py" 2>"$HELPER_ERR")"
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    why="$(grep -v '^[[:space:]]*$' "$HELPER_ERR" | tail -n 1)"
+    res="UNAVAILABLE: trailing_code.py did not run (exit $rc)${why:+: $why}"
+  fi
+  case "$res" in
+    UNAVAILABLE*)
+      warn "$f: trailing-code check skipped — $res"
+      # A one-line error is already in the warning; a traceback is not.
+      if [ "$(grep -c . "$HELPER_ERR")" -gt 1 ]; then
+        while IFS= read -r l; do [ -n "$l" ] && detail "$l"; done < "$HELPER_ERR"
+      fi
+      hits=$((hits+1))
+      continue;;
+  esac
   [ -n "$res" ] || continue
   sline="${res%%|*}"; rest="${res#*|}"; total="${rest%%|*}"; first="${rest#*|}"
   block "$f: code after the export ends (export begins line $sline, file is $total lines)"
@@ -240,6 +264,10 @@ for f in $CHANGED; do
   c="$(show "$f")" || continue
   m="$(printf '%s' "$c" | grep -nEo "eval\(|new Function\(|_0x[0-9a-f]{4,}|String\.fromCharCode\([0-9]+,[0-9]+,[0-9]+,[0-9]+" | head -2)"
   [ -n "$m" ] && { block "$f: dynamic execution or obfuscation — $(printf '%s' "$m" | tr '\n' ' ')"; hits=$((hits+1)); }
+  # A base64 payload decoded at run time and handed to an execution sink.
+  # Decoding and executing are each common; only the flow is reported.
+  x="$(printf '%s' "$c" | python3 "$HERE/lib/decode_exec.py" 2>/dev/null | head -1)"
+  [ -n "$x" ] && { block "$f: ${x%%|*}: base64-decoded content reaches an execution sink"; detail "${x#*|}"; hits=$((hits+1)); }
   b="$(printf '%s' "$c" | grep -nEo "[\"'][A-Za-z0-9+/]{220,}={0,2}[\"']" | head -1)"
   [ -n "$b" ] && { warn "$f: long encoded literal — confirm it is data, not code"; hits=$((hits+1)); }
   l="$(printf '%s' "$c" | awk 'length($0)>500 {print NR" ("length($0)" cols)"; exit}')"
@@ -293,6 +321,21 @@ for f in $CHANGED; do
   [ -n "$m" ] && { block "$f: exfiltration channel — $(printf '%s' "$m" | tr '\n' ' ')"; hits=$((hits+1)); }
   d="$(printf '%s' "$c" | grep -nEo 'trongrid\.io|aptoslabs\.com/v1/accounts|bsc-dataseed|bsc-rpc\.publicnode' | head -2)"
   [ -n "$d" ] && { block "$f: blockchain dead-drop endpoint — $(printf '%s' "$d" | tr '\n' ' ')"; hits=$((hits+1)); }
+  # File or stdin contents uploaded over HTTP, to any host: the channel that
+  # needs no known-bad domain. Loopback targets are not reported.
+  printf '%s' "$c" | python3 "$HERE/lib/post_exfil.py" 2>/dev/null | head -2 > "$FINDINGS_TSV.post"
+  while IFS= read -r x; do
+    [ -n "$x" ] || continue
+    lvl="${x%%|*}"; rest="${x#*|}"; ln="${rest%%|*}"; txt="${rest#*|}"
+    if [ "$lvl" = "BLOCK" ]; then
+      block "$f: $ln: file or stdin contents posted off-box"
+    else
+      warn "$f: $ln: file or stdin contents uploaded to a non-literal endpoint — confirm where it points"
+    fi
+    detail "$txt"
+    hits=$((hits+1))
+  done < "$FINDINGS_TSV.post"
+  rm -f "$FINDINGS_TSV.post"
   i="$(printf '%s' "$c" | grep -nEoi 'https?://[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]+)?' | grep -vE '127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.[0-9]|172\.(1[6-9]|2[0-9]|3[01])\.' | head -1)"
   [ -n "$i" ] && { warn "$f: hard-coded public IP endpoint — $i"; hits=$((hits+1)); }
 done

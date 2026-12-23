@@ -21,7 +21,7 @@ the Stellar RPC endpoint it reaches over HTTPS.
 
 ## Prerequisites
 
-- Terraform ≥ 1.9.0
+- Terraform ≥ 1.9.0 (CI pins Terraform 1.9.8 and AWS provider 5.100.0)
 - An ACM certificate in the target region for the internal ALB HTTPS listener
 - AWS credentials with permission to create VPCs, ECS clusters, IAM roles, ALBs,
   and CloudWatch log groups
@@ -47,20 +47,20 @@ output "service_endpoint" {
 
 ## Inputs
 
-| Name                 | Required | Default                 | Description                               |
-| -------------------- | -------- | ----------------------- | ----------------------------------------- |
-| `aws_region`         | yes      | —                       | AWS region (e.g. `us-east-1`)             |
-| `environment`        | yes      | —                       | Environment label for tags                |
-| `availability_zones` | yes      | —                       | At least two AZs in the region            |
-| `container_image`    | yes      | —                       | Full image URI                            |
-| `certificate_arn`    | yes      | —                       | ACM cert for the ALB HTTPS listener       |
-| `name_prefix`        | no       | `soroauth-verification` | Prefix for resource names (≤ 20 chars)    |
-| `vpc_cidr`           | no       | `10.0.0.0/16`           | VPC CIDR block                            |
-| `stellar_network`    | no       | `testnet`               | `testnet`, `public`, or a full passphrase |
-| `task_cpu`           | no       | `256`                   | Fargate CPU units                         |
-| `task_memory`        | no       | `512`                   | Fargate memory (MiB)                      |
-| `desired_count`      | no       | `1`                     | Running task count                        |
-| `log_retention_days` | no       | `30`                    | CloudWatch log retention                  |
+| Name                 | Required | Default           | Description                               |
+| -------------------- | -------- | ----------------- | ----------------------------------------- |
+| `aws_region`         | yes      | —                 | AWS region (e.g. `us-east-1`)             |
+| `environment`        | yes      | —                 | Environment label for tags                |
+| `availability_zones` | yes      | —                 | At least two AZs in the region            |
+| `container_image`    | yes      | —                 | Full image URI                            |
+| `certificate_arn`    | yes      | —                 | ACM cert for the ALB HTTPS listener       |
+| `name_prefix`        | no       | `soroauth-verify` | Prefix for resource names (≤ 20 chars)    |
+| `vpc_cidr`           | no       | `10.0.0.0/16`     | VPC CIDR block                            |
+| `stellar_network`    | no       | `testnet`         | `testnet`, `public`, or a full passphrase |
+| `task_cpu`           | no       | `256`             | Fargate CPU units                         |
+| `task_memory`        | no       | `512`             | Fargate memory (MiB)                      |
+| `desired_count`      | no       | `1`               | Running task count                        |
+| `log_retention_days` | no       | `30`              | CloudWatch log retention                  |
 
 ## Outputs
 
@@ -77,7 +77,7 @@ output "service_endpoint" {
 
 ## CI
 
-`.github/workflows/terraform.yml` runs `terraform validate` and
+The `terraform` job in `.github/workflows/ci.yml` runs `terraform validate` and
 `terraform fmt -check` on every pull request that touches `terraform/**`. No
 `terraform apply` runs in CI; deployment requires explicit credentials in a
 dedicated environment.

@@ -405,6 +405,21 @@ func Diff(f *File, vectorsDir string, actual []Result) ([]string, error) {
 	return fails, nil
 }
 
+// DiffBinding compares one binding's NDJSON results with the shared corpus
+// and prefixes every disagreement with the binding name and case id. It is
+// used by binding CI jobs so a failure names both the implementation and the
+// exact corpus row that diverged.
+func DiffBinding(binding string, f *File, vectorsDir string, actual []Result) ([]string, error) {
+	fails, err := Diff(f, vectorsDir, actual)
+	if err != nil {
+		return nil, err
+	}
+	for i := range fails {
+		fails[i] = fmt.Sprintf("binding=%s %s", binding, fails[i])
+	}
+	return fails, nil
+}
+
 // compareOne is the per-case comparison Diff iterates over.
 func compareOne(c Case, got Result, vectorsDir string) error {
 	// Error case expectations.

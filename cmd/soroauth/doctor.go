@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -152,7 +153,13 @@ func runDoctor(args []string, stdout, stderr io.Writer, getenv func(string) stri
 	checks := []doctorCheck{
 		checkGoToolchain(),
 		checkNetwork(rpcRes.Value, *timeout),
+		checkGoVersionReport(),
+		checkNodeVersionReport(),
+		checkRustVersionReport(),
+		checkPythonVersionReport(),
+		checkStellarCLIVersionReport(),
 	}
+
 	if secRes.Value != "" {
 		secretCheck := checkSecretEnv(secRes.Value, getenv)
 		checks = append(checks, secretCheck)
@@ -373,4 +380,180 @@ func checkSignerPossession(envName, claimed string, getenv func(string) string) 
 	}
 	return doctorCheck{Name: name, Pass: true,
 		Detail: fmt.Sprintf("%s: the signer controls this address", report.Address)}
+}
+
+// checkGoVersionReport compares the local Go toolchain version against the
+// version pinned in go.mod. It always passes (doctor is diagnostic), but
+// reports both versions in the detail so contributors can see mismatches.
+func checkGoVersionReport() doctorCheck {
+	const name = "go version"
+
+	// Read go.mod to get the pinned version
+	moduleFile := "./go.mod"
+	goDirective := ""
+	goVersionFromMod := ""
+	if data, err := readFile(moduleFile); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.HasPrefix(line, "go ") {
+				goDirective = strings.TrimPrefix(line, "go ")
+				break
+			}
+		}
+		goVersionFromMod = goDirective // e.g. "1.26.3"
+	}
+
+	output, err := exec.Command("go", "version").Output()
+	if err != nil {
+		return doctorCheck{Name: name, Pass: true,
+			Detail: fmt.Sprintf("%s: could not run go version", name)}
+	}
+	localVersion, ok := parseGoVersion(string(output))
+	if !ok {
+		return doctorCheck{Name: name, Pass: true,
+			Detail: fmt.Sprintf("%s: could not parse go version output", name)}
+	}
+
+	pinnedVersion := goVersionFromMod
+
+	if localVersion == "" || pinnedVersion == "" {
+		return doctorCheck{Name: name, Pass: true,
+			Detail: fmt.Sprintf("%s: could not determine local or pinned version", name)}
+	}
+
+	localStr := strings.TrimPrefix(localVersion, "go")
+	detail := fmt.Sprintf("%s: local %s, pinned %s", name, localStr, pinnedVersion)
+	if localStr != pinnedVersion {
+		detail += " (mismatch)"
+	}
+	return doctorCheck{Name: name, Pass: true, Detail: detail}
+}
+
+// checkNodeVersionReport compares the local Node.js version against the
+// engines declaration in testdata/gen/package.json. It always passes but
+// reports both versions in the detail.
+func checkNodeVersionReport() doctorCheck {
+	const name = "node version"
+
+	localOutput, err := exec.Command("node", "version").Output()
+	if err != nil {
+		return doctorCheck{Name: name, Pass: true,
+			Detail: fmt.Sprintf("%s: could not run node version", name)}
+	}
+	localVersion := strings.TrimSpace(string(localOutput))
+
+	// Read engines from package.json
+	pinnedVersion := ""
+	if data, err := readFile("testdata/gen/package.json"); err == nil {
+		if idx := strings.Index(string(data), "\"engines\""); idx >= 0 {
+			// Simple parse for engines field
+			rest := string(data)[idx:]
+			if idx2 := strings.Index(rest, "\n"); idx2 >= 0 {
+				rest = rest[:idx2]
+			}
+			if idx3 := strings.Index(rest, ":"); idx3 >= 0 {
+				rest = rest[idx3+1:]
+				if idx4 := strings.Index(rest, "\n"); idx4 >= 0 {
+					rest = rest[:idx4]
+				}
+				if idx5 := strings.Index(rest, "\""); idx5 >= 0 {
+					pinnedVersion = strings.Trim(rest[idx5+1:strings.Index(rest[idx5+1:], "\"")], "\"")
+				}
+			}
+		}
+	}
+
+	detail := fmt.Sprintf("%s: local %s, pinned %s", name, localVersion, pinnedVersion)
+	if localVersion != pinnedVersion && pinnedVersion != "" {
+		detail += " (mismatch)"
+	}
+	return doctorCheck{Name: name, Pass: true, Detail: detail}
+}
+
+// checkRustVersionReport compares the local Rust toolchain against
+// e2e/contracts/rust-toolchain.toml. It always passes but reports both
+// versions in the detail.
+func checkRustVersionReport() doctorCheck {
+	const name = "rust version"
+
+	var localRust, localCargo string
+	output, err := exec.Command("rustc", "--version").Output()
+	if err == nil {
+		localRust = strings.TrimSpace(string(output))
+	}
+	output, err = exec.Command("cargo", "version").Output()
+	if err == nil {
+		localCargo = strings.TrimSpace(string(output))
+	}
+
+	// Read rust-toolchain.toml
+	pinnedVersion := ""
+	if data, err := readFile("e2e/contracts/rust-toolchain.toml"); err == nil {
+		if idx := strings.Index(string(data), "channel = "); idx >= 0 && idx+10 <= len(string(data)) {
+			rest := string(data)[idx+10:]
+			newlineIdx := strings.Index(rest, "\n")
+			if newlineIdx >= 0 {
+				pinnedVersion = strings.Trim(string(data)[idx+10:idx+10+newlineIdx], "\" ")
+			} else {
+				pinnedVersion = strings.Trim(string(data)[idx+10:], "\" ")
+			}
+		}
+	}
+
+	detail := fmt.Sprintf("%s: local %s %s, pinned %s", name, localRust, localCargo, pinnedVersion)
+	if localRust != pinnedVersion && pinnedVersion != "" {
+		detail += " (mismatch)"
+	}
+	return doctorCheck{Name: name, Pass: true, Detail: detail}
+}
+
+// checkPythonVersionReport compares the local Python version against any
+// requirements. It always passes but reports versions in the detail.
+func checkPythonVersionReport() doctorCheck {
+	const name = "python version"
+
+	var localPython string
+	output, err := exec.Command("python3", "version").Output()
+	if err == nil {
+		localPython = strings.TrimSpace(string(output))
+	}
+
+	pinnedVersion := ""
+
+	detail := fmt.Sprintf("%s: local %s, pinned %s", name, localPython, pinnedVersion)
+	if pinnedVersion == "" {
+		detail += " (no pinned version found)"
+	}
+	return doctorCheck{Name: name, Pass: true, Detail: detail}
+}
+
+// checkStellarCLIVersionReport compares the local stellar-cli version against
+// the version pinned in e2e/contracts/stellar-cli.version. It always passes
+// (doctor is diagnostic) but reports both versions in the detail.
+func checkStellarCLIVersionReport() doctorCheck {
+	const name = "stellar-cli version"
+
+	// Parse just the version number (e.g., "28.0.0") from "stellar --version" output.
+	output, err := exec.Command("stellar", "--version").Output()
+	if err != nil {
+		return doctorCheck{Name: name, Pass: true,
+			Detail: fmt.Sprintf("%s: could not run stellar version", name)}
+	}
+	localVersion := strings.TrimSpace(strings.Split(string(output), " ")[1]) // second word is the version
+
+	// Read pinned version from e2e/contracts/stellar-cli.version
+	pinnedVersion := ""
+	if data, err := readFile("e2e/contracts/stellar-cli.version"); err == nil {
+		pinnedVersion = strings.TrimSpace(string(data))
+	}
+
+	detail := fmt.Sprintf("%s: local %s, pinned %s", name, localVersion, pinnedVersion)
+	if localVersion != pinnedVersion && pinnedVersion != "" {
+		detail += " (mismatch)"
+	}
+	return doctorCheck{Name: name, Pass: true, Detail: detail}
+}
+
+// readFile reads and returns the contents of a file.
+func readFile(path string) ([]byte, error) {
+	return os.ReadFile(path)
 }

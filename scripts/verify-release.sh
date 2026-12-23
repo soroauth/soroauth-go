@@ -222,7 +222,9 @@ resolve_dir() {
 }
 
 # collect_binaries fills the binaries array with soroauth-<os>-<arch>[.exe]
-# files, excluding the SBOMs, bundles and bookkeeping files next to them.
+# files, excluding the SBOMs, bundles, release tarballs and bookkeeping files
+# next to them. The tarballs are Homebrew/Nix packaging inputs (soroauth-*.tar.gz),
+# not direct binaries to verify.
 collect_binaries() {
   [ -d "$dir" ] || die "$dir is not a directory"
   local f name
@@ -230,7 +232,7 @@ collect_binaries() {
     [ -f "$f" ] || continue
     name="$(basename "$f")"
     case "$name" in
-      *.sigstore.json | *.spdx.json | *.json | *.txt | *.1) continue ;;
+      *.tar.gz | *.sigstore.json | *.spdx.json | *.json | *.txt | *.1) continue ;;
     esac
     binaries+=("$f")
   done
@@ -399,6 +401,17 @@ tamper_demo() {
     echo "  OK: the provenance attestation rejected the tampered copy"
   else
     die "gh attestation verify VERIFIED the tampered copy of $name: the provenance gate does not bite"
+  fi
+  # A forged or unrelated predicate type must also fail: it is not enough to
+  # prove that some attestation exists. The original subjects carry only
+  # build-provenance and SPDX predicate statements.
+  if must_reject gh attestation verify "$bin" \
+    --repo "$repo" \
+    --signer-workflow "$signer_workflow" \
+    --predicate-type "https://soroauth.invalid/forged-provenance"; then
+    echo "  OK: a forged provenance predicate type was rejected"
+  else
+    die "gh attestation verify accepted a forged provenance predicate type for $name"
   fi
 }
 

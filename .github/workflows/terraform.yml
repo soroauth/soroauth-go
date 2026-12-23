@@ -13,11 +13,10 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   validate:
-    name: validate and format-check
+    name: validate, plan, and negative control
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -25,6 +24,12 @@ jobs:
         working-directory: terraform/aws
     env:
       TF_IN_AUTOMATION: "true"
+      CHECKPOINT_DISABLE: "1"
+      # The workflow has no cloud-credentials input. Keep the provider away
+      # from instance metadata and any shared credential/config files.
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_SHARED_CREDENTIALS_FILE: /dev/null
+      AWS_CONFIG_FILE: /dev/null
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -42,11 +47,15 @@ jobs:
           sudo unzip -o -d /usr/local/bin /tmp/terraform.zip terraform
           terraform version
 
-      # -backend=false skips any backend configuration, so the job can run
-      # without AWS credentials. init is still required for validate to resolve
-      # provider schemas.
+      # -backend=false skips any backend configuration. -lockfile=readonly
+      # makes init fail if the committed provider lockfile would change.
       - name: terraform init
-        run: terraform init -backend=false
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: show pinned versions
+        run: |
+          terraform version
+          terraform providers
 
       - name: terraform validate
         run: terraform validate
@@ -56,15 +65,92 @@ jobs:
       - name: terraform fmt check
         run: terraform fmt -check -recursive ..
 
+      # Plan with an explicit placeholder provider override. The override is
+      # temporary and not committed; all ambient credential sources are blank.
+      # -refresh=false keeps the empty-state plan offline.
+      - name: terraform plan offline
+        env:
+          AWS_ACCESS_KEY_ID: ""
+          AWS_SECRET_ACCESS_KEY: ""
+          AWS_SESSION_TOKEN: ""
+          AWS_PROFILE: ""
+          AWS_DEFAULT_PROFILE: ""
+          AWS_WEB_IDENTITY_TOKEN_FILE: ""
+          AWS_ROLE_ARN: ""
+          AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: ""
+          AWS_CONTAINER_CREDENTIALS_FULL_URI: ""
+        run: |
+          set -euo pipefail
+          override="ci_offline_override.tf"
+          plan="ci_offline.tfplan"
+          cleanup() {
+            rm -f "$override" "$plan"
+          }
+          trap cleanup EXIT
+
+          cat > "$override" <<'OVERRIDE'
+          provider "aws" {
+            region                      = var.aws_region
+            access_key                  = "ci-placeholder-access-key"
+            secret_key                  = "ci-placeholder-secret-key"
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+            skip_metadata_api_check     = true
+            skip_region_validation      = true
+          }
+          OVERRIDE
+
+          terraform plan -input=false -refresh=false -no-color \
+            -out="$plan" \
+            -var='aws_region=us-east-1' \
+            -var='environment=ci' \
+            -var='availability_zones=["us-east-1a","us-east-1b"]' \
+            -var='container_image=ghcr.io/soroauth/soroauth-go:v0.0.0-ci' \
+            -var='certificate_arn=arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000'
+
+          echo "Offline plan passed with placeholder provider values and no cloud credentials."
+
+      # Prove the schema check rejects an invalid argument, rather than
+      # passing only because Terraform commands ran at all.
+      - name: negative control
+        run: |
+          set -euo pipefail
+          invalid="ci_invalid_argument.tf"
+          cleanup() {
+            rm -f "$invalid"
+          }
+          trap cleanup EXIT
+
+          cat > "$invalid" <<'INVALID'
+          resource "aws_vpc" "ci_invalid_argument" {
+            cidr_block              = "10.0.0.0/16"
+            unsupported_ci_argument = true
+          }
+          INVALID
+
+          set +e
+          output="$(terraform validate -no-color 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+
+          if [ "$status" -eq 0 ]; then
+            echo "::error::negative control failed: Terraform accepted an unsupported argument"
+            exit 1
+          fi
+          if ! printf '%s\n' "$output" | grep -Fq 'An argument named "unsupported_ci_argument" is not expected here.'; then
+            echo "::error::negative control failed for an unexpected reason"
+            exit 1
+          fi
+          echo "Negative control passed: Terraform rejected the unsupported argument."
+
       # Post a summary to the PR so reviewers can see what changed without
-      # drilling into the workflow log. The plan is intentionally mock — no
-      # credentials are available here, and the placeholder values demonstrate
-      # the variables parse correctly.
+      # drilling into the workflow log.
       - name: post summary
         if: github.event_name == 'pull_request'
         run: |
-          echo "## Terraform validate" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "✅ \`terraform validate\` passed for \`terraform/aws\`." >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "A full plan with real credentials runs from your deployment environment." >> $GITHUB_STEP_SUMMARY
+          echo "## Terraform validate" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`terraform validate\`, read-only lockfile init, offline plan, and the invalid-argument negative control passed." >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "A full plan with real credentials runs from your deployment environment." >> "$GITHUB_STEP_SUMMARY"

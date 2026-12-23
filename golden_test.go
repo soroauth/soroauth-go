@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -769,7 +768,7 @@ func TestGoldenStructuralBoundaries(t *testing.T) {
 		for i := 0; i <= maxAccountSignatures; i++ {
 			kps = append(kps, keypairForLabel(t, fmt.Sprintf("soroauth-vector-multisig-key-%02d", i)))
 		}
-		if _, err := NewAccountMultiSigner(account, kps...); !errors.Is(err, ErrTooManySignatures) {
+		if _, err := NewAccountMultiSigner(account, kps...); !sentinelIs(err, ErrTooManySignatures) {
 			t.Fatalf("NewAccountMultiSigner with %d keys returned %v, want ErrTooManySignatures", len(kps), err)
 		}
 	})

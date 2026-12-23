@@ -23,6 +23,8 @@ on:
       - '*.go'
       - 'go.mod'
       - 'go.sum'
+      - 'scripts/check-image.sh'
+      - 'testdata/image/**'
       - 'testdata/vectors/**'
       # A workflow's own definition is in its paths, so an edit to this file
       # re-runs it. Without this line a change to this workflow cannot validate
@@ -81,6 +83,18 @@ jobs:
             docker run --rm --platform "linux/${arch}" "soroauth:test-${arch}" \
               payload --entry "$entry" --valid-until 1234567 --network testnet --json |
               jq -e --arg p "$payload" '.payload == $p' >/dev/null
+          done
+      # The release's security properties are build inputs, not a scanner
+      # suggestion: run as a numeric non-root UID, contain no shell or package
+      # manager, and ship only the committed application executable allowlist.
+      - name: assert runtime user, tools and image contents
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            echo "== linux/${arch}"
+            ./scripts/check-image.sh \
+              --image "soroauth:test-${arch}" \
+              --platform "linux/${arch}"
           done
       # The release publishes a manifest list rather than one platform, so this
       # builds the same two-platform index and asserts the archive carries

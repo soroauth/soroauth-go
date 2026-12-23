@@ -16,12 +16,24 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { chromium } from "playwright";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
+const SDK_PATH = join(
+  ROOT,
+  "testdata",
+  "gen",
+  "node_modules",
+  "@stellar",
+  "stellar-sdk",
+  "lib",
+  "esm",
+  "index.js",
+);
+const { Address, xdr } = await import(pathToFileURL(SDK_PATH).href);
 // A contract-credential vector, not a classic-account one. A passkey signature
 // is a {public_key, signature} map that the account's own __check_auth decodes,
 // and a classic G… account does not have one: the host's
@@ -164,6 +176,10 @@ try {
     !logText.includes("signing failed"),
     `signing completed${logText.includes("signing failed") ? `: ${logText}` : ""}`,
   );
+  check(
+    logText.includes("the passkey produced a signature this page verified locally"),
+    "the page verified the WebAuthn assertion before writing its signature",
+  );
   check(signed.length > 0, "the page produced a signed entry");
   check(
     signed !== VECTOR.unsigned_entry_xdr,
@@ -172,6 +188,22 @@ try {
   check(
     Buffer.from(signed, "base64").length > 0,
     "the output is valid base64",
+  );
+  const signedEntry = xdr.SorobanAuthorizationEntry.fromXDR(signed, "base64");
+  check(
+    signedEntry.credentials.type === "sorobanCredentialsAddressV2" &&
+      Address.fromScAddress(signedEntry.credentials.addressV2.address).toString() === WALLET,
+    "the output is a V2 entry for the wallet address",
+  );
+  const signature = signedEntry.credentials.addressV2.signature;
+  check(
+    signature.type === "scvMap" &&
+      signature.map.length === 2 &&
+      signature.map.map((entry) => entry.key.sym.toString()).join(",") ===
+        "public_key,signature" &&
+      signature.map[0].val.bytes.value.length === 65 &&
+      signature.map[1].val.bytes.value.length === 64,
+    "the signed entry carries the verified passkey signature map",
   );
 
   check(

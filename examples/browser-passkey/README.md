@@ -9,6 +9,27 @@ Two pages, with different jobs:
   with a passkey, and get the signed entry back. It makes **no request after
   load** and does not submit anything.
 
+## Online passkey flow
+
+On `index.html`, first create a passkey. The page derives the smart-account
+address from the WebAuthn credential ID, the configured deployer public key, and
+network passphrase; it checks that derivation against the pinned
+`smart-account-kit` implementation. The passkey's private key stays with the
+authenticator. The page stores only the credential ID and public coordinates
+needed for later assertions in browser `localStorage`.
+
+The derived address is not proof that a compatible account contract has been
+deployed or enrolled on the network. The selected deployer and wallet contract
+must use the same derivation and the account must accept the example's
+`{public_key, signature}` map. Configure a testnet RPC, destination, fee payer,
+and either a relayer or a throwaway testnet fee-payer secret before submitting.
+The page's fee-payer secret stays in memory and is used only to sign the
+transaction envelope; a relayer avoids putting that secret in the browser.
+
+The online loop is a network demo, not an offline proof. Testnet acceptance is
+proved only by a live run; the offline page and its tests prove local signing
+behavior and request isolation.
+
 ## Offline signing page
 
 Build the local assets (the WASM core, the matching Go runtime shim, and the
@@ -51,11 +72,13 @@ what the rest of the machine is doing.
 
 ## Test
 
-The offline test drives a real Chromium with a virtual authenticator. After the
-page reports that it loaded (all local assets in memory), the test routes every
-request to a violation list and aborts it, then registers a passkey and signs
-the `v2_single_testnet` vector. It fails if any request is made, including fonts
-and source maps.
+The offline test drives Chromium 159 through the pinned Playwright 1.65.1
+dependency, using Chromium's CDP virtual authenticator. After the page reports
+that it loaded (all local assets in memory), the test routes every request to a
+violation list and aborts it, then registers a passkey and signs the
+`v2_contract_address_testnet` vector. It decodes the resulting entry and checks
+the address-bound credential arm and signature ScVal shape. It fails if any
+request is made, including fonts and source maps.
 
 ```sh
 cd examples/browser-passkey
@@ -66,4 +89,5 @@ node offline.test.mjs
 ```
 
 `app.test.mjs` is the separate Node-only check for the online page's SDK calls,
-credential-arm walk, and signature shape. It is not a browser run.
+credential-arm walk, address derivation against `smart-account-kit`, and the
+committed passkey signature vector. It is not a browser run.

@@ -116,8 +116,16 @@ built it. The published tarball ships the matching shim as
 ## Testing
 
 ```sh
+npm run check:types  # compares the generated raw response interfaces with Go
+npm run typecheck
 npm test        # builds, then runs jsdom wrapper tests and real-wasm integration tests
 ```
+
+The raw `Raw*Result` interfaces in `src/types.ts` are generated from the
+JSON-tagged response structs in `internal/wasmcore/responses.go`, which both the
+JavaScript and WASI bindings serialize. When changing a response, edit the Go
+struct first, then run `go run ./cmd/wasmtypesgen` from the repository root. The
+`check:types` command is the drift gate used by the wasm CI job.
 
 The integration tests load `../dist/soroauth.wasm` and compare against the
 repository's golden vectors. Build it first with `wasm/build.sh`; without it the

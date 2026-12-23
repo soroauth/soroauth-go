@@ -165,6 +165,42 @@ func TestMetricsRecordVerdictsAndRefusals(t *testing.T) {
 	}
 }
 
+func TestMetricsCountEveryVerificationVerdictSeparately(t *testing.T) {
+	_, _, srv := newTestServer(t, nil)
+	srv.recordVerdicts(soroauth.VerificationReport{
+		CredentialType: soroauth.CredentialTypeAddressV2,
+		Nodes: []soroauth.NodeVerdict{
+			{Address: "Gverified", Verdict: soroauth.VerdictVerified},
+			{Address: "Gunsigned", Verdict: soroauth.VerdictUnsigned},
+			{Address: "Ginvalid", Verdict: soroauth.VerdictInvalid},
+			{Address: "Ccannotcheck", Verdict: soroauth.VerdictCannotCheck},
+		},
+	})
+	families := gatherFamilies(t, srv)
+
+	for _, verdict := range []soroauth.VerifyVerdict{
+		soroauth.VerdictVerified,
+		soroauth.VerdictUnsigned,
+		soroauth.VerdictInvalid,
+		soroauth.VerdictCannotCheck,
+	} {
+		got := counterValue(t, families, metricVerdicts, map[string]string{
+			"credential_type": soroauth.CredentialTypeAddressV2,
+			"verdict":         string(verdict),
+		})
+		if got != 1 {
+			t.Errorf("%s verdict count = %v, want 1", verdict, got)
+		}
+	}
+
+	cannotCheckRefusals := counterValue(t, families, metricRefusals, map[string]string{
+		"reason": refusalCannotCheck,
+	})
+	if cannotCheckRefusals != 1 {
+		t.Errorf("cannot_check refusal count = %v, want 1", cannotCheckRefusals)
+	}
+}
+
 func TestHookMetricsRecordsSignerLatency(t *testing.T) {
 	m := newServiceMetrics()
 	hook := hookMetrics{metrics: m}

@@ -152,29 +152,54 @@ final class Xdr {
     return a.length - b.length;
   }
 
+  /**
+   * The XDR length of the ScAddress at p. An account is the address type, the
+   * key type and a 32-byte key (40 bytes); a contract is the address type and a
+   * 32-byte contract id, with no key type (36 bytes).
+   */
+  static int addressLength(byte[] raw, int p) {
+    if (p < 0 || p + 4 > raw.length) {
+      throw new SoroauthException.MalformedXdr("truncated address at offset " + p);
+    }
+    int disc = u32(raw, p);
+    if (disc == 0) {
+      return 40;
+    }
+    if (disc == 1) {
+      return 36;
+    }
+    throw new SoroauthException.InvalidAddress("<address type " + disc + ">");
+  }
+
   static String decodeAddress(byte[] xdr) {
-    // An ScAddress on the wire is two discriminants and a key: the address
-    // type, then — for accounts and contracts — the key type and 32 bytes.
-    if (xdr.length != 40) {
-      throw new SoroauthException.MalformedXdr("address is " + xdr.length + " bytes, want 40");
+    if (xdr.length < 4) {
+      throw new SoroauthException.MalformedXdr("address is " + xdr.length + " bytes");
     }
     int disc = u32(xdr, 0);
-    int keyType = u32(xdr, 4);
-    if (keyType != 0) {
-      throw new SoroauthException.MalformedXdr("unsupported address key type " + keyType);
-    }
-    byte[] raw = new byte[32];
-    System.arraycopy(xdr, 8, raw, 0, 32);
     if (disc == 0) {
+      if (xdr.length != 40) {
+        throw new SoroauthException.MalformedXdr("account address is " + xdr.length + " bytes, want 40");
+      }
+      int keyType = u32(xdr, 4);
+      if (keyType != 0) {
+        throw new SoroauthException.MalformedXdr("unsupported address key type " + keyType);
+      }
+      byte[] raw = new byte[32];
+      System.arraycopy(xdr, 8, raw, 0, 32);
       return Strkey.encode(Strkey.VERSION_ACCOUNT, raw);
     }
     if (disc == 1) {
+      if (xdr.length != 36) {
+        throw new SoroauthException.MalformedXdr("contract address is " + xdr.length + " bytes, want 36");
+      }
+      byte[] raw = new byte[32];
+      System.arraycopy(xdr, 4, raw, 0, 32);
       return Strkey.encode(Strkey.VERSION_CONTRACT, raw);
     }
     throw new SoroauthException.InvalidAddress("<address type " + disc + ">");
   }
 
-  /** Encodes a G... or C... address to its 40-byte XDR form. */
+  /** Encodes a G... (40-byte) or C... (36-byte) address to its XDR form. */
   static byte[] encodeAddress(String address) {
     byte[] raw;
     int disc;
@@ -190,9 +215,14 @@ final class Xdr {
     if (raw.length != 32) {
       throw new SoroauthException.InvalidAddress(address);
     }
+    if (disc == 1) {
+      byte[] out = new byte[36];
+      out[3] = 1;
+      System.arraycopy(raw, 0, out, 4, 32);
+      return out;
+    }
     byte[] out = new byte[40];
-    out[3] = (byte) disc;
-    // Key type is zero for both account and contract keys.
+    // Address type 0 (account) and key type 0 (ed25519) are both zero words.
     System.arraycopy(raw, 0, out, 8, 32);
     return out;
   }
@@ -207,9 +237,10 @@ final class Xdr {
       throw new SoroauthException.UnsupportedCredentials();
     }
     int p = 4;
-    byte[] addressXdr = slice(raw, p, 40);
+    int addressLength = addressLength(raw, p);
+    byte[] addressXdr = slice(raw, p, addressLength);
     String address = decodeAddress(addressXdr);
-    p += 40;
+    p += addressLength;
     long nonce = i64(raw, p);
     p += 8;
     int expirationOffset = p;
@@ -233,9 +264,10 @@ final class Xdr {
     if (depth > MAX_DEPTH) {
       throw new SoroauthException.DecodeLimit("delegate nesting past " + MAX_DEPTH + " levels");
     }
-    byte[] addressXdr = slice(raw, p, 40);
+    int addressLength = addressLength(raw, p);
+    byte[] addressXdr = slice(raw, p, addressLength);
     String address = decodeAddress(addressXdr);
-    p += 40;
+    p += addressLength;
     int sigEnd = skipScVal(raw, p, 0);
     nodes.add(new Node(addressXdr, address, p, sigEnd - p));
     p = sigEnd;
@@ -315,8 +347,9 @@ final class Xdr {
       }
       case SCV_ADDRESS: {
         int kind = u32(raw, p + 4);
-        if ((kind == 0 || kind == 1) && p + 44 <= raw.length) {
-          return p + 44;
+        int length = kind == 0 ? 40 : kind == 1 ? 36 : -1;
+        if (length > 0 && p + 4 + length <= raw.length) {
+          return p + 4 + length;
         }
         throw new SoroauthException.MalformedXdr("unsupported address kind " + kind);
       }

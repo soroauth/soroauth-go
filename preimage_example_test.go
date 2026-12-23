@@ -3,7 +3,6 @@ package soroauth
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 
 	"github.com/stellar/go-stellar-sdk/keypair"
@@ -93,7 +92,7 @@ func ExamplePreimage() {
 		},
 	}
 	_, err := Preimage(source, validUntilLedger, network.TestNetworkPassphrase)
-	fmt.Println("source account refused:", errors.Is(err, ErrSourceAccountCredentials))
+	fmt.Println("source account refused:", sentinelIs(err, ErrSourceAccountCredentials))
 
 	// Output:
 	// SorobanCredentialsTypeSorobanCredentialsAddress -> EnvelopeTypeEnvelopeTypeSorobanAuthorization address_bound=false

@@ -6,6 +6,7 @@
 name: ci / rust
 
 on:
+  pull_request:
   # Advisory checks do not run on pull requests. Only the two jobs the
   # branch ruleset requires do, so a contributor sees two checks and not a
   # wall of them. These run when the change reaches main, and can be run
@@ -33,6 +34,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
       # Cache the Rust toolchain and Cargo registry. The toolchain is pinned
       # by rust-toolchain.toml (1.93.0), and Cargo.lock pins the dependencies.
       # The cache key includes both so a stale cache cannot mask a dependency
@@ -53,6 +58,11 @@ jobs:
       - name: golden replay with byte equality
         working-directory: bindings/rust
         run: cargo test --locked
+      - name: shared corpus conformance
+        working-directory: bindings/rust
+        run: |
+          cargo run --locked --bin soroauth-conformance -- ../../testdata/conformance/cases.json ../../testdata/vectors > /tmp/rust-conformance.ndjson
+          go run ../../conformance/cmd/conformance-diff -binding rust /tmp/rust-conformance.ndjson ../../testdata/conformance/cases.json ../../testdata/vectors
       - name: clippy
         working-directory: bindings/rust
         run: cargo clippy --locked --all-targets -- -D warnings

@@ -12,15 +12,16 @@ ordering — [docs/glossary.md](docs/glossary.md) defines each term in a sentenc
 or two and cites the CAP that defines it. It is worth skimming before this file
 rather than after.
 
-Every Markdown file here is link-checked by the
-[`links` workflow](.github/workflows/links.yml) and spell-checked by the
-[`spellcheck` workflow](.github/workflows/spellcheck.yml). Neither gates a pull
-request — pull requests carry five checks, the three in `ci.yml` plus `codeql`
-and `dependency review` in [`security.yml`](.github/workflows/security.yml) — so
-both run on push to `main`, on a weekly schedule, and on demand. Internal links
-(between files in this repository) and spelling are failed on those runs;
-external links are only reported, since a page moving elsewhere is not a
-regression in this project.
+Every Markdown file here is link-checked by the `links-internal` job and
+spell-checked by the `spellcheck` job in
+[`.github/workflows/security.yml`](.github/workflows/security.yml). They run on
+pull requests, on push to `main`, on a weekly schedule, and on demand. Internal
+links (between files in this repository) and spelling are failed; external links
+are only reported, since a page moving elsewhere is not a regression in this
+project. Pull requests report two workflows, `ci.yml` and `security.yml`; the
+branch ruleset requires four checks — `vet and test`,
+`golden vectors are reproducible`, `contracts build and test`, and
+`supply chain scan` — and all other jobs are advisory.
 
 ## The problem
 

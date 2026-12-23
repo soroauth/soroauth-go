@@ -1,7 +1,6 @@
 package soroauth
 
 import (
-	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -83,7 +82,7 @@ func TestExpirationAfterRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("ExpirationAfter succeeded, returning %d", got)
 			}
-			if !errors.Is(err, ErrInvalidExpiration) {
+			if !sentinelIs(err, ErrInvalidExpiration) {
 				t.Errorf("error %q does not match ErrInvalidExpiration", err)
 			}
 			if !strings.Contains(err.Error(), tt.wantMsg) {
@@ -254,7 +253,7 @@ func TestCheckExpirationSourceAccountReturnsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("CheckExpiration should return an error for source-account entries")
 	}
-	if !errors.Is(err, ErrSourceAccountCredentials) {
+	if !sentinelIs(err, ErrSourceAccountCredentials) {
 		t.Errorf("error %q does not wrap ErrSourceAccountCredentials", err)
 	}
 }
@@ -290,7 +289,7 @@ func TestIsExpiredSourceAccountReturnsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("IsExpired should return an error for source-account entries")
 	}
-	if !errors.Is(err, ErrSourceAccountCredentials) {
+	if !sentinelIs(err, ErrSourceAccountCredentials) {
 		t.Errorf("error %q does not wrap ErrSourceAccountCredentials", err)
 	}
 }
@@ -333,7 +332,7 @@ func TestWithinMarginSourceAccountReturnsError(t *testing.T) {
 	if err == nil {
 		t.Fatal("WithinMargin should return an error for source-account entries")
 	}
-	if !errors.Is(err, ErrSourceAccountCredentials) {
+	if !sentinelIs(err, ErrSourceAccountCredentials) {
 		t.Errorf("error %q does not wrap ErrSourceAccountCredentials", err)
 	}
 }

@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -62,21 +64,51 @@ public final class NativeLoader {
    * A missing resource or a load failure is a fault, not a refusal.
    */
   public static void loadBundled() {
-    String resource = currentResourcePath();
+    String osName = System.getProperty("os.name", "");
+    String arch = System.getProperty("os.arch", "");
+    String resource = resourcePath(osName, arch);
+    String platform = platformName(osName, arch, resource);
     if (resource == null) {
-      throw new SoroauthException.MalformedXdr(
-          "unsupported platform: " + System.getProperty("os.name") + "/" + System.getProperty("os.arch"));
+      throw new SoroauthException.NativeLibraryLoad(
+          platform,
+          "libsoroauth.so or libsoroauth.dylib",
+          List.of(),
+          "Use Linux or macOS on x86_64 or aarch64, where the artifact includes a native binary.");
     }
+    loadResource(resource, platform);
+  }
+
+  static void loadResource(String resource, String platform) {
+    String libraryName = resource.substring(resource.lastIndexOf('/') + 1);
+    List<String> searchedPaths = new ArrayList<>();
+    searchedPaths.add("classpath:" + resource);
     try (InputStream in = NativeLoader.class.getClassLoader().getResourceAsStream(resource)) {
       if (in == null) {
-        throw new SoroauthException.MalformedXdr("bundled library missing from the jar: " + resource);
+        throw new SoroauthException.NativeLibraryLoad(
+            platform,
+            libraryName,
+            searchedPaths,
+            "Rebuild or reinstall soroauth-jvm with the native library at the reported classpath path.");
       }
       Path temp = Files.createTempFile("libsoroauth", resource.endsWith(".so") ? ".so" : ".dylib");
+      searchedPaths.add(temp.toAbsolutePath().toString());
       temp.toFile().deleteOnExit();
       Files.copy(in, temp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
       System.load(temp.toAbsolutePath().toString());
-    } catch (IOException | UnsatisfiedLinkError e) {
-      throw new SoroauthException.MalformedXdr("loading the bundled library: " + e.getMessage(), e);
+    } catch (IOException | SecurityException | UnsatisfiedLinkError e) {
+      throw new SoroauthException.NativeLibraryLoad(
+          platform,
+          libraryName,
+          searchedPaths,
+          "Check that the packaged native binary matches this platform and its system dependencies are installed; rebuild or reinstall soroauth-jvm if needed.",
+          e);
     }
+  }
+
+  private static String platformName(String osName, String arch, String resource) {
+    if (resource != null) {
+      return resource.split("/")[1];
+    }
+    return "unsupported (" + osName.toLowerCase(Locale.ROOT) + "/" + arch.toLowerCase(Locale.ROOT) + ")";
   }
 }

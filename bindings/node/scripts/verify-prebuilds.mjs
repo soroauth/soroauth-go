@@ -25,6 +25,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHECKSUMS_FILE, verifyChecksums } from "./prebuild-checksums.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = resolve(HERE, "..");
@@ -116,6 +117,11 @@ function checkDirectory(dir, platforms) {
         );
       }
     }
+    try {
+      verifyChecksums(platformDir, expected.library);
+    } catch (error) {
+      fail(`${platformDir}: ${error.message}`);
+    }
     console.log(`verify-prebuilds: ok ${platform} (${expected.library} + soroauth.node)`);
   }
 }
@@ -131,6 +137,7 @@ function checkTarball(tarballPath, platforms) {
   const required = [
     "scripts/install.mjs",
     "scripts/build.mjs",
+    "scripts/prebuild-checksums.mjs",
     "binding.gyp",
     "src/addon.c",
     "LICENSE",
@@ -139,6 +146,7 @@ function checkTarball(tarballPath, platforms) {
     required.push(
       `prebuilds/${platform}/soroauth.node`,
       `prebuilds/${platform}/${PLATFORMS[platform].library}`,
+      `prebuilds/${platform}/${CHECKSUMS_FILE}`,
     );
   }
   const missing = required.filter((path) => !files.has(path));

@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"testing"
@@ -44,7 +45,9 @@ func fillerAddresses(t *testing.T, n int) []string {
 	t.Helper()
 	addresses := make([]string, 0, n)
 	for i := 0; i < n; i++ {
-		kp, err := keypair.Random()
+		kp, err := keypair.FromRawSeed(sha256.Sum256([]byte(fmt.Sprintf(
+			"soroauth-e2e-filler:%s:%d", t.Name(), i,
+		))))
 		if err != nil {
 			t.Fatalf("generating filler address %d: %v", i, err)
 		}

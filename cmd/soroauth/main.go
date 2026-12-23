@@ -441,11 +441,15 @@ func decodeEntryOrEnvelopeFrom(value string, stdin io.Reader) (decodedInput, err
 		return decodedInput{}, newErrorf(ExitUsageError, "%w", err)
 	}
 
-	var envelope xdr.TransactionEnvelope
-	envelopeErr := xdr.SafeUnmarshalBase64(val, &envelope)
+	// Both candidate decodes go through this package's bounded decoders
+	// (decode.go), not the SDK's raw xdr.SafeUnmarshalBase64: that call
+	// overwrites its own MaxInputLen from the input it is given and defaults
+	// to a decode depth of 1500, so an oversized or pathologically nested
+	// --entry would otherwise be fully decoded before anything here could
+	// refuse it.
+	envelope, envelopeErr := soroauth.DecodeTransactionEnvelope(val)
 
-	var entry xdr.SorobanAuthorizationEntry
-	entryErr := xdr.SafeUnmarshalBase64(val, &entry)
+	entry, entryErr := soroauth.DecodeAuthorizationEntry(val)
 
 	// An envelope only wins when it decodes and carries an invokeHostFunction
 	// operation. A blob that decodes as an envelope but has nothing to

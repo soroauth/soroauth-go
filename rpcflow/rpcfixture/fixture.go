@@ -52,7 +52,7 @@ type RPCError struct {
 // member instead.
 type Exchange struct {
 	Method string          `json:"method"`
-	Params json.RawMessage `json:"params"`
+	Params json.RawMessage `json:"params,omitempty"`
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  *RPCError       `json:"error,omitempty"`
 }
@@ -88,9 +88,6 @@ func (f Fixture) Validate() error {
 	for i, exchange := range f.Exchanges {
 		if exchange.Method == "" {
 			return fmt.Errorf("rpcfixture: exchange %d has no method", i)
-		}
-		if len(exchange.Params) == 0 {
-			return fmt.Errorf("rpcfixture: exchange %d (%s) has no params", i, exchange.Method)
 		}
 		if (len(exchange.Result) == 0) == (exchange.Error == nil) {
 			return fmt.Errorf("rpcfixture: exchange %d (%s) must carry exactly one of result or error", i, exchange.Method)

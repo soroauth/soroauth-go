@@ -47,6 +47,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"syscall/js"
 
@@ -93,18 +94,18 @@ func main() {
 var bindings []js.Func
 
 // ok builds the success envelope.
-func ok(fields map[string]any) map[string]any {
-	out := map[string]any{"ok": true}
-	for k, v := range fields {
-		out[k] = v
+func ok(value any) any {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return map[string]any{"ok": false, "error": fmt.Sprintf("soroauth: wasm: encoding response: %v", err)}
 	}
-	return out
+	return js.Global().Get("JSON").Call("parse", string(raw))
 }
 
 // fail builds the failure envelope. The message is the wrapped library error,
 // which already names the operation, so the caller sees exactly what failed.
-func fail(err error) map[string]any {
-	return map[string]any{"ok": false, "error": err.Error()}
+func fail(err error) any {
+	return ok(wasmcore.RawEnvelope{OK: false, Error: err.Error()})
 }
 
 // preimage(entryB64, validUntilLedger, networkPassphrase) ->
@@ -118,9 +119,10 @@ func preimage(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{
-		"preimageXdr": result.PreimageXDR,
-		"payloadHex":  result.PayloadHex,
+	return ok(wasmcore.RawPreimageResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		PreimageXDR: result.PreimageXDR,
+		PayloadHex:  result.PayloadHex,
 	})
 }
 
@@ -133,7 +135,10 @@ func payload(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"payloadHex": digest})
+	return ok(wasmcore.RawPayloadResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		PayloadHex:  digest,
+	})
 }
 
 // writeSignature(entryB64, validUntilLedger, networkPassphrase, forAddress,
@@ -154,7 +159,10 @@ func writeSignature(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"entryB64": encoded})
+	return ok(wasmcore.RawEntryResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		EntryB64:    encoded,
+	})
 }
 
 // inspect(entryB64) -> {ok, json} | {ok:false, error}
@@ -169,7 +177,10 @@ func inspectEntry(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"json": encoded})
+	return ok(wasmcore.RawJSONResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		JSON:        encoded,
+	})
 }
 
 // analyze(entryB64, currentLedger) -> {ok, json} | {ok:false, error}
@@ -185,7 +196,10 @@ func analyzeEntry(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"json": encoded})
+	return ok(wasmcore.RawJSONResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		JSON:        encoded,
+	})
 }
 
 // renderTree(entryB64, format) -> {ok, tree} | {ok:false, error}
@@ -200,7 +214,10 @@ func renderTree(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"tree": tree})
+	return ok(wasmcore.RawTreeResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		Tree:        tree,
+	})
 }
 
 // renderInvocations(entryB64) -> {ok, tree} | {ok:false, error}
@@ -212,7 +229,10 @@ func renderInvocations(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"tree": tree})
+	return ok(wasmcore.RawTreeResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		Tree:        tree,
+	})
 }
 
 // passkeySignatureFromDER(publicKeyHex, signatureDerHex) ->
@@ -236,7 +256,10 @@ func passkeySignatureFromDER(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"signatureScvalB64": encoded})
+	return ok(wasmcore.RawPasskeySignatureResult{
+		RawEnvelope:       wasmcore.RawEnvelope{OK: true},
+		SignatureScvalB64: encoded,
+	})
 }
 
 // authorizeWithSeed(entryB64, validUntilLedger, networkPassphrase, seedHex,
@@ -256,7 +279,10 @@ func authorizeWithSeed(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"entryB64": encoded})
+	return ok(wasmcore.RawEntryResult{
+		RawEnvelope: wasmcore.RawEnvelope{OK: true},
+		EntryB64:    encoded,
+	})
 }
 
 // passkeySignature(publicKeyHex, signatureHex) ->
@@ -273,5 +299,8 @@ func passkeySignature(this js.Value, args []js.Value) any {
 	if err != nil {
 		return fail(err)
 	}
-	return ok(map[string]any{"signatureScvalB64": encoded})
+	return ok(wasmcore.RawPasskeySignatureResult{
+		RawEnvelope:       wasmcore.RawEnvelope{OK: true},
+		SignatureScvalB64: encoded,
+	})
 }

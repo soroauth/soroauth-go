@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -121,10 +121,20 @@ func (s *Signer) Sign(ctx context.Context, preimage xdr.HashIdPreimage, payload 
 	}
 	defer response.Body.Close()
 
-	decoder := json.NewDecoder(io.LimitReader(response.Body, MaxRequestBytes))
-	decoder.DisallowUnknownFields()
+	// The response gets the same bound as a request, and must be exactly one
+	// object: a body that carries a signature and then an error, or a
+	// signature and then anything else, is not a signature.
+	data, err := readBody(response.Body, MaxRequestBytes)
+	if errors.Is(err, errBodyTooLarge) {
+		return xdr.ScVal{}, fmt.Errorf("remote: sign: server returned status %d with a body over %d bytes", response.StatusCode, MaxRequestBytes)
+	}
+	if err != nil {
+		// A connection that drops mid-body lands here, as io.ErrUnexpectedEOF
+		// or the transport's own error, never as a short body that parses.
+		return xdr.ScVal{}, fmt.Errorf("remote: sign: reading the response (status %d): %w", response.StatusCode, err)
+	}
 	var decoded Response
-	if err := decoder.Decode(&decoded); err != nil {
+	if err := decodeOne(data, &decoded); err != nil {
 		return xdr.ScVal{}, fmt.Errorf("remote: sign: server returned status %d with an unreadable body: %w", response.StatusCode, err)
 	}
 	if response.StatusCode != http.StatusOK {
@@ -148,6 +158,9 @@ func (s *Signer) Sign(ctx context.Context, preimage xdr.HashIdPreimage, payload 
 	var signature xdr.ScVal
 	if err := signature.UnmarshalBinary(signatureBytes); err != nil {
 		return xdr.ScVal{}, fmt.Errorf("remote: sign: signature is not valid XDR: %w", err)
+	}
+	if !canonicalXDR(signature, signatureBytes) {
+		return xdr.ScVal{}, fmt.Errorf("remote: sign: signature is not canonical XDR: the bytes received are not the encoding of the value they decode to")
 	}
 	return signature, nil
 }

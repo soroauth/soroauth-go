@@ -1,18 +1,59 @@
-# The two checks the branch ruleset requires.
-#
-# Never filtered by path. A required check that is skipped reports no
-# conclusion, and the pull request can then never be merged.
+# Pull-request CI. The branch ruleset requires four checks: vet and test,
+# golden vectors are reproducible, contracts build and test (all below), and
+# supply chain scan in security.yml. Advisory checks that used to live in
+# their own pull-request workflows are jobs here; the path-filtered ones use
+# the changes job below so an edit to them still reports a visible row.
+# Never filtered by path at the workflow level: a required check that is
+# skipped reports no conclusion, and the pull request can then never be merged.
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.filter.outputs.browser }}
+      deploy: ${{ steps.filter.outputs.deploy }}
+      openapi: ${{ steps.filter.outputs.openapi }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: compute path filters from the event diff
+        id: filter
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: bash .github/scripts/changed-paths.sh >> "$GITHUB_OUTPUT"
+
+  conformance-c:
+    name: c binding shared corpus conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: build C ABI
+        run: bash bindings/c/build.sh bindings/c/dist
+      - name: shared corpus conformance
+        run: |
+          python3 bindings/c/conformance/run.py testdata/conformance/cases.json testdata/vectors bindings/c/dist/libsoroauth.so > /tmp/c-conformance.ndjson
+          go run ./conformance/cmd/conformance-diff -binding c /tmp/c-conformance.ndjson testdata/conformance/cases.json testdata/vectors
+
   build:
     name: vet and test
     runs-on: ubuntu-latest
@@ -23,6 +64,16 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
+      - name: record the exact Go toolchain
+        id: go-toolchain
+        run: echo "version=$(awk '/^toolchain /{print $2}' go.mod)" >> "$GITHUB_OUTPUT"
+      - name: cache the Go build for this toolchain and module graph
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: soroauth-go-build-${{ runner.os }}-${{ steps.go-toolchain.outputs.version }}-${{ hashFiles('go.mod', 'go.sum') }}
+          # Deliberately no restore-keys: a toolchain or module-graph mismatch
+          # is a cache miss, never a compatible fallback.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '22'
@@ -40,6 +91,10 @@ jobs:
           fi
       - name: vet
         run: go vet ./...
+      - name: all Go modules use the pinned toolchain and are tidy
+        run: make modules-check
+      - name: compatibility matrix is reproducible
+        run: make matrix-check
       - name: check mutable action references
         run: |
           # Issue #662 asked for this to catch every unpinned reference, not
@@ -90,6 +145,13 @@ jobs:
         run: go test -race -v -run TestAuthorizeEntryExpirationProperty ./...
       - name: test doc examples
         run: go test ./...
+      - name: verify CI policy and cache keys
+        run: |
+          python3 -m unittest discover -v -s .github/scripts \
+            -p 'test_branch_protection_drift.py'
+          python3 -m unittest discover -v -s .github/scripts \
+            -p 'test_go_cache_key.py'
+          make branch-policy-check
       - name: test all
         run: go test -race ./...
       # The parity regression test lives in the e2e package, so the tag hides it
@@ -114,6 +176,8 @@ jobs:
         run: node docs/diagrams/render.mjs --check
       - name: man page is up to date
         run: make man-check
+      - name: completions are up to date
+        run: make completions-check
 
   golden-drift:
     name: golden vectors are reproducible
@@ -260,7 +324,20 @@ jobs:
       - name: cargo test
         run: cargo test --workspace --locked
       - name: build every contract to wasm
-        run: cargo build --release --target wasm32v1-none --workspace --locked
+        # The same script the recording instructions use, so the bytes match
+        # the uploads in the committed RPC sessions (see build-wasm.sh).
+        run: |
+          ./build-wasm.sh
+          sha256sum target/wasm32v1-none/release/*.wasm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: replay e2e RPC sessions offline
+        working-directory: ${{ github.workspace }}
+        env:
+          SOROAUTH_E2E_RPC_REPLAY_DIR: ${{ github.workspace }}/e2e/testdata/rpc-sessions
+        run: go test -tags e2e -run '^TestScenario' -v ./e2e/...
 
   # Fourth of the pull-request checks: CHANGELOG consistency.
   #
@@ -283,3 +360,301 @@ jobs:
       - name: run CHANGELOG consistency check
         run: make changelog-check
 
+  workflow-trigger-check:
+    name: changed workflows run on this pull request
+    # Advisory: it fails visibly when an edited workflow's own trigger or path
+    # filter means this pull request will not execute it. It is deliberately
+    # not one of the four required checks.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: flag workflow edits that this pull request will not run
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.base_ref }}
+        run: |
+          go run ./scripts/cilocal -pr-workflows \
+            -base "$PR_BASE_SHA" \
+            -base-branch "$PR_BASE_REF"
+
+  browser-offline:
+    name: no request after load
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "22"
+      - name: install the browser and its system libraries
+        # offline.test.mjs builds its contract-credential vector with the
+        # pinned reference SDK in testdata/gen, so that tree needs its
+        # node_modules too.
+        run: |
+          (cd testdata/gen && npm ci)
+          cd examples/browser-passkey
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: build the local wasm core and wrapper
+        run: ./examples/browser-passkey/build-offline.sh
+      - name: the page signs with no request after load
+        working-directory: examples/browser-passkey
+        run: node offline.test.mjs
+
+  deploy-helm:
+    name: helm chart lint and test
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      KUBECONFORM_VERSION: v0.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: ensure helm
+        run: command -v helm || go install helm.sh/helm/v3/cmd/helm@v3.16.4
+      - name: lint
+        run: helm lint deploy/helm/soroauth-verification --set auth.existingSecret=soroauth-auth
+      - name: render
+        run: |
+          helm template soroauth deploy/helm/soroauth-verification \
+            --namespace soroauth \
+            --set auth.existingSecret=soroauth-auth \
+            --set fullnameOverride=soroauth > /tmp/soroauth-chart.yaml
+      - name: the chart refuses to render without a token Secret
+        run: |
+          if helm template soroauth deploy/helm/soroauth-verification >/tmp/helm.out 2>/tmp/helm.err; then
+            echo "the chart rendered without auth.existingSecret; it must fail closed" >&2
+            exit 1
+          fi
+          cat /tmp/helm.err
+      - name: render the plain manifests
+        run: |
+          kubectl kustomize deploy/kubernetes > /tmp/soroauth-raw.yaml
+      - name: validate both against the Kubernetes schemas
+        run: |
+          docker run --rm -v /tmp:/tmp "ghcr.io/yannh/kubeconform:${KUBECONFORM_VERSION}" \
+            -strict -summary /tmp/soroauth-chart.yaml /tmp/soroauth-raw.yaml
+
+  deploy-smoke:
+    name: one request end to end in kind
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    # Raised from 20: the job now also deploys the raw manifests and a
+    # deliberately failing release in the same cluster (see #792).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: ensure helm and kind
+        run: |
+          command -v helm || go install helm.sh/helm/v3/cmd/helm@v3.16.4
+          command -v kind || go install sigs.k8s.io/kind@v0.24.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: build the image the chart deploys
+        run: docker build -t soroauth-server:ci .
+      - name: create the throwaway cluster
+        run: kind create cluster --name soroauth --wait 120s
+      - name: install the chart
+        run: |
+          set -euo pipefail
+          kind load docker-image soroauth-server:ci --name soroauth
+          kubectl create namespace soroauth
+          kubectl -n soroauth create secret generic soroauth-auth \
+            --from-literal=auth-token=ci-token
+          helm install soroauth deploy/helm/soroauth-verification \
+            --namespace soroauth \
+            --set fullnameOverride=soroauth \
+            --set auth.existingSecret=soroauth-auth \
+            --set image.repository=soroauth-server \
+            --set image.tag=ci \
+            --set image.pullPolicy=Never \
+            --set config.rateLimitPerSecond=1 \
+            --set config.rateLimitBurst=1
+          kubectl -n soroauth rollout status deploy/soroauth --timeout=180s
+      - name: health, verify one vector, and scrape metrics
+        run: |
+          set -euo pipefail
+          kubectl -n soroauth port-forward svc/soroauth 18080:8080 >/tmp/port-forward.log 2>&1 &
+          kubectl -n soroauth port-forward svc/soroauth-metrics 19090:9090 >/tmp/metrics-port-forward.log 2>&1 &
+          trap 'kill %1 %2 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/healthz | jq -e '.status == "ok"'
+
+          entry="$(jq -r .signed_entry_xdr testdata/vectors/v2_single_testnet.json)"
+          passphrase="$(jq -r .network_passphrase testdata/vectors/v2_single_testnet.json)"
+          jq -n --arg entry "$entry" --arg network "$passphrase" \
+            '{entry: $entry, network: $network}' > /tmp/verify.json
+          curl -fsS -X POST http://127.0.0.1:18080/verify \
+            -H "Authorization: Bearer ci-token" \
+            -H "Content-Type: application/json" \
+            --data @/tmp/verify.json | jq -e '.verified == true'
+
+          # The next request from the same caller is over the one-token budget.
+          # This is the live check that the 429 path and its metric work in the
+          # deployed pod, not only in a unit test.
+          headers=/tmp/rate-headers.txt
+          status="$(curl -sS -o /tmp/rate-body.json -D "$headers" -w '%{http_code}' \
+            -X POST http://127.0.0.1:18080/verify \
+            -H "Authorization: Bearer ci-token" \
+            -H "Content-Type: application/json" \
+            --data @/tmp/verify.json)"
+          test "$status" = "429"
+          grep -qi '^retry-after:' "$headers"
+
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:19090/metrics >/tmp/metrics.txt; then break; fi
+            sleep 1
+          done
+          grep -q 'soroauth_http_requests_total' /tmp/metrics.txt
+          grep -q 'soroauth_http_limit_rejections_total' /tmp/metrics.txt
+      - name: tear down the helm release before the raw-manifest path reuses the namespace
+        run: helm -n soroauth uninstall soroauth
+      - name: deploy the raw manifests in the same cluster and serve a real request
+        run: |
+          set -euo pipefail
+          # deploy/kubernetes pins ghcr.io/soroauth/soroauth-go:latest; kustomize
+          # edit retargets it to the image this run built, so the raw path is
+          # proven against the repository's own code, the same rule the Helm
+          # smoke test above follows.
+          (cd deploy/kubernetes && go run sigs.k8s.io/kustomize/kustomize/v5@v5.4.3 edit set image \
+            ghcr.io/soroauth/soroauth-go=soroauth-server:ci)
+          kubectl kustomize deploy/kubernetes | kubectl apply -f -
+          kubectl -n soroauth rollout status deploy/soroauth-verification --timeout=180s
+      - name: health check the raw-manifest deployment
+        run: |
+          set -euo pipefail
+          kubectl -n soroauth port-forward svc/soroauth-verification 18081:8080 >/tmp/raw-port-forward.log 2>&1 &
+          trap 'kill %1 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18081/healthz >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18081/healthz | jq -e '.status == "ok"'
+      - name: a deliberately wrong chart value must fail the deploy, not silently serve
+        run: |
+          set -euo pipefail
+          kubectl delete namespace soroauth --wait=true --timeout=120s
+          kubectl create namespace soroauth
+          kubectl -n soroauth create secret generic soroauth-auth \
+            --from-literal=auth-token=ci-token
+          # An image tag that was never built or loaded: the pod must never
+          # reach Ready, so a short rollout-status deadline must fail. If this
+          # step ever succeeds, the chart stopped failing closed on a bad value.
+          if helm install soroauth deploy/helm/soroauth-verification \
+            --namespace soroauth \
+            --set fullnameOverride=soroauth \
+            --set auth.existingSecret=soroauth-auth \
+            --set image.repository=soroauth-server \
+            --set image.tag=does-not-exist \
+            --set image.pullPolicy=Never \
+            --wait --timeout=30s 2>/tmp/bad-install.err; then
+            echo "a deployment with a nonexistent image tag became ready; it must not" >&2
+            exit 1
+          fi
+          cat /tmp/bad-install.err
+          helm -n soroauth uninstall soroauth
+      - name: delete the cluster
+        if: always()
+        run: kind delete cluster --name soroauth
+
+  openapi:
+    name: the service matches the committed spec
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.openapi == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go server/openapi
+      - name: generated client is in sync
+        working-directory: server/openapi
+        run: |
+          ./generate.sh
+          git diff --exit-code -- client/
+      - name: gofmt
+        working-directory: server/openapi
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "these files are not gofmt clean:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: vet and test
+        working-directory: server/openapi
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  terraform:
+    name: validate and format-check
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: terraform/aws
+    env:
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: install terraform 1.9.8
+        run: |
+          version="1.9.8"
+          url="https://releases.hashicorp.com/terraform/${version}/terraform_${version}_linux_amd64.zip"
+          checksum="186e0145f5e5f2eb97cbd785bc78f21bae4ef15119349f6ad4fa535b83b10df8"
+          curl -fsSLo /tmp/terraform.zip "${url}"
+          echo "${checksum}  /tmp/terraform.zip" | sha256sum --check
+          sudo unzip -o -d /usr/local/bin /tmp/terraform.zip terraform
+          terraform version
+      - name: terraform init
+        run: terraform init -backend=false
+      - name: terraform validate
+        run: terraform validate
+      - name: terraform fmt check
+        run: terraform fmt -check -recursive ..
+      - name: post summary
+        if: github.event_name == 'pull_request'
+        run: |
+          echo "## Terraform validate" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "✅ \`terraform validate\` passed for \`terraform/aws\`." >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "A full plan with real credentials runs from your deployment environment." >> $GITHUB_STEP_SUMMARY

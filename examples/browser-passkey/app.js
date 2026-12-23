@@ -210,6 +210,42 @@ function credentialAddress(entry) {
   }
 }
 
+/**
+ * Derives the OpenZeppelin smart-account address from a WebAuthn credential
+ * ID, deployer address and network. app.test.mjs checks this against the
+ * pinned smart-account-kit implementation.
+ */
+export function deriveSmartAccountAddress(
+  credentialId,
+  deployerPublicKey,
+  networkPassphrase,
+) {
+  if (!(credentialId instanceof Uint8Array) || credentialId.length === 0) {
+    throw new Error("the passkey credential ID is empty or invalid");
+  }
+  if (!networkPassphrase) {
+    throw new Error("a network passphrase is required to derive the account");
+  }
+
+  const networkId = StellarSdk.hash(
+    new TextEncoder().encode(networkPassphrase),
+  );
+  const salt = StellarSdk.hash(credentialId);
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId,
+      contractIdPreimage:
+        xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+          new xdr.ContractIdPreimageFromAddress({
+            address: new Address(deployerPublicKey).toScAddress(),
+            salt,
+          }),
+        ),
+    }),
+  );
+  return StellarSdk.StrKey.encodeContract(StellarSdk.hash(preimage.toXDR()));
+}
+
 function loadCredential() {
   const raw = localStorage.getItem("soroauth.passkey.credential");
   if (!raw) {
@@ -220,11 +256,12 @@ function loadCredential() {
   const parsed = JSON.parse(raw);
   return {
     id: parsed.id,
+    credentialId: base64urlToBytes(parsed.id),
     publicKey: { x: new Uint8Array(parsed.x), y: new Uint8Array(parsed.y) },
   };
 }
 
-async function registerPasskey() {
+async function registerPasskey(deployerPublicKey, networkPassphrase) {
   const credential = await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
@@ -249,15 +286,23 @@ async function registerPasskey() {
   const x = new Uint8Array(cose[-2]);
   const y = new Uint8Array(cose[-3]);
 
+  const credentialId = new Uint8Array(credential.rawId);
+  const wallet = deriveSmartAccountAddress(
+    credentialId,
+    deployerPublicKey,
+    networkPassphrase,
+  );
   localStorage.setItem(
     "soroauth.passkey.credential",
     JSON.stringify({
-      id: bytesToBase64(new Uint8Array(credential.rawId)),
+      id: bytesToBase64(credentialId),
       x: Array.from(x),
       y: Array.from(y),
     }),
   );
-  log(`registered a passkey for ${location.hostname}`);
+  $("wallet").value = wallet;
+  log(`registered a passkey and derived smart-account address ${wallet}`);
+  return wallet;
 }
 
 async function signPayloadWithPasskey(payloadHex, publicKey) {
@@ -442,6 +487,7 @@ function decodeCBOR(bytes) {
 const readInputs = () => ({
   rpcUrl: ($("rpc") || { value: "" }).value.trim(),
   network: ($("network") || { value: "" }).value.trim(),
+  deployer: ($("deployer") || { value: "" }).value.trim(),
   wallet: ($("wallet") || { value: "" }).value.trim(),
   destination: ($("destination") || { value: "" }).value.trim(),
   amount: ($("amount") || { value: "" }).value.trim(),
@@ -718,27 +764,53 @@ async function main() {
   const soroauth = await loadCore();
   log("loaded the soroauth WASM signing core");
 
+  const registerBtn = $("register");
+  if (registerBtn) {
+    registerBtn.addEventListener("click", async () => {
+      try {
+        const inputs = readInputs();
+        if (!inputs.deployer) throw new Error("set the deployer public key");
+        if (!inputs.network) throw new Error("set the network passphrase");
+        await registerPasskey(inputs.deployer, inputs.network);
+      } catch (error) {
+        log(`error: ${error.message}`);
+        console.error(error);
+      }
+    });
+  }
+
+  if (localStorage.getItem("soroauth.passkey.credential")) {
+    const inputs = readInputs();
+    const credential = loadCredential();
+    $("wallet").value = deriveSmartAccountAddress(
+      credential.credentialId,
+      inputs.deployer,
+      inputs.network,
+    );
+    log(`derived smart-account address ${$("wallet").value} from stored passkey`);
+  }
+
   runBtn.addEventListener("click", async () => {
     try {
       const inputs = readInputs();
       for (const [name, value] of Object.entries({
         "RPC URL": inputs.rpcUrl,
         "network passphrase": inputs.network,
-        "wallet address": inputs.wallet,
+        "deployer public key": inputs.deployer,
         "destination": inputs.destination,
         "amount": inputs.amount,
         "fee payer": inputs.payer,
       })) {
         if (!value) throw new Error(`set the ${name}`);
       }
-
-      // Register on first run; afterwards the ceremony reuses the stored
-      // credential.
-      try {
-        loadCredential();
-      } catch {
-        await registerPasskey();
-      }
+      const credential = loadCredential();
+      inputs.wallet = deriveSmartAccountAddress(
+        credential.credentialId,
+        inputs.deployer,
+        inputs.network,
+      );
+      $("wallet").value = inputs.wallet;
+      log(`using smart-account address ${inputs.wallet}`);
 
       const hash = await runFlow(soroauth, inputs);
       const link = $("explorer");

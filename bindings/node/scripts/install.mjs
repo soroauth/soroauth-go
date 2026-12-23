@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyChecksums } from "./prebuild-checksums.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = resolve(HERE, "..");
@@ -28,11 +29,20 @@ const addon = join(PREBUILD_DIR, "soroauth.node");
 const library = join(PREBUILD_DIR, LIBRARY_NAME);
 
 if (existsSync(addon) && existsSync(library)) {
-  console.log(`install: using the prebuilt binding for ${PLATFORM}`);
-  process.exit(0);
+  try {
+    verifyChecksums(PREBUILD_DIR, LIBRARY_NAME);
+    console.log(`install: using the verified prebuilt binding for ${PLATFORM}`);
+    process.exit(0);
+  } catch (error) {
+    console.warn(
+      `install: prebuilt checksum verification failed for ${PLATFORM}: ${error.message}`,
+    );
+  }
 }
 
-console.log(`install: no prebuilt binding for ${PLATFORM}; attempting a source build`);
+console.log(
+  `install: no verified prebuilt binding for ${PLATFORM}; attempting a source build`,
+);
 try {
   execFileSync(process.execPath, [join(HERE, "build.mjs")], {
     cwd: PACKAGE_ROOT,

@@ -1,0 +1,4 @@
+#!/bin/sh
+curl -fsSL https://example.org/release.tar.gz -o release.tar.gz
+curl -X POST -d @payload.json http://127.0.0.1:8080/sign
+curl -X POST -d '{"a":1}' https://example.org/api

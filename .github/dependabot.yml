@@ -5,47 +5,86 @@ updates:
   # repository's CI. Dependabot understands that pin format for the
   # github-actions ecosystem: it opens a PR that updates both the SHA and the
   # trailing version comment together, so the two can never drift apart.
+  #
+  # Routine minor and patch updates are grouped; major updates remain
+  # individual, and security updates are never grouped because they always
+  # require a human. See "Dependabot update policy" in CONTRIBUTING.md.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    # github/codeql-action's init and analyze steps must run the same release.
-    # analyze refuses a configuration written by any other one — "Loaded a
-    # configuration file for version '4.39.0', but running version '4.39.5'.
-    # All steps in a workflow that use `github/codeql-action` must use the same
-    # version to work correctly." Ungrouped, Dependabot opens one PR per action
-    # path, and each one on its own puts the two steps at different releases,
-    # so every such PR fails the codeql job until its sibling also lands.
-    # Grouping them makes one PR that moves every step together.
     groups:
+      # github/codeql-action's init and analyze steps must run the same
+      # release. analyze refuses a configuration written by any other one —
+      # "Loaded a configuration file for version '4.39.0', but running version
+      # '4.39.5'. All steps in a workflow that use `github/codeql-action` must
+      # use the same version to work correctly." Ungrouped, Dependabot opens
+      # one PR per action path, and each one on its own puts the two steps at
+      # different releases, so every such PR fails the codeql job until its
+      # sibling also lands. Grouping them makes one PR that moves every step
+      # together.
       codeql-action:
         patterns:
           - "github/codeql-action*"
+        applies-to: version-updates
+      actions-minor-patch:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "github/codeql-action*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "ci"
 
-  # Go modules. The root module plus each adapter, because every nested go.mod
-  # is its own module: Dependabot does not walk into one from the root, so an
-  # omitted directory is an adapter whose dependencies are never updated. That
-  # has already bitten this repository once — adapters/awskms pinned versions
-  # that do not exist on any registry and nothing noticed.
+  # Go modules. The root module plus every nested module: Dependabot does not
+  # walk into a nested go.mod from the root, so an omitted directory is a
+  # module whose dependencies are never updated.
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"
   - package-ecosystem: "gomod"
     directory: "/adapters/awskms"
     schedule:
       interval: "weekly"
-    # Group each adapter's dependencies into one update PR per module. These
-    # modules use large cloud SDKs, and splitting one SDK release into a wave
-    # of near-identical PRs has previously let auto-merging break main.
     groups:
-      adapter-dependencies:
+      # These modules use large cloud SDKs. Grouping routine bumps per module
+      # avoids a wave of near-identical PRs; majors and security fixes remain
+      # individual so their changelogs and advisories get read.
+      go-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/adapters/azurekv"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"
   - package-ecosystem: "gomod"
@@ -53,9 +92,41 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      adapter-dependencies:
+      go-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/adapters/pkcs11"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/adapters/trezor"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"
   - package-ecosystem: "gomod"
@@ -63,13 +134,73 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      adapter-dependencies:
+      go-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/examples/opentelemetry"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/integrations/grpc"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/mutation"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "gomod"
+    directory: "/server/openapi"
+    schedule:
+      interval: "weekly"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"
 
-  # npm. Four separate projects, each with its own lockfile.
+  # npm. Every package directory has its own lockfile.
   #
   # testdata/gen is the one that matters most, and it is also the one where an
   # update must never land unreviewed: it pins @stellar/stellar-sdk exactly,
@@ -101,14 +232,100 @@ updates:
     directory: "/testdata/gen"
     schedule:
       interval: "weekly"
-    commit-message:
-      prefix: "chore"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     ignore:
       - dependency-name: "@stellar/stellar-sdk"
+    commit-message:
+      prefix: "chore"
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "npm"
+    directory: "/bindings/node"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "npm"
+    directory: "/wasm/ts"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "npm"
+    directory: "/examples/browser-passkey"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "npm"
+    directory: "/examples/wallet-freighter"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "npm"
+    directory: "/integrations/browser-extension"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"
   # testdata/differential pins the same reference SDK for the same reason, and
@@ -125,13 +342,125 @@ updates:
     directory: "/testdata/differential"
     schedule:
       interval: "weekly"
-    commit-message:
-      prefix: "chore"
+    groups:
+      npm-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     ignore:
       - dependency-name: "@stellar/stellar-sdk"
-  - package-ecosystem: "npm"
-    directory: "/wasm/ts"
+    commit-message:
+      prefix: "chore"
+
+  # Cargo. e2e/contracts is a workspace: Dependabot reads its members from the
+  # workspace root, so one entry covers all of its contract crates.
+  - package-ecosystem: "cargo"
+    directory: "/bindings/rust"
     schedule:
       interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "cargo"
+    directory: "/e2e/contracts"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "cargo"
+    directory: "/testdata/host-probe"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "cargo"
+    directory: "/testdata/parity-rust"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+
+  # Python. The parity requirements pin the stellar-sdk reference
+  # implementation exactly; like the JS reference pins, moving it is a parity
+  # change, not a routine dependency bump.
+  - package-ecosystem: "pip"
+    directory: "/bindings/python"
+    schedule:
+      interval: "weekly"
+    groups:
+      python-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "pip"
+    directory: "/testdata/parity-python"
+    schedule:
+      interval: "weekly"
+    groups:
+      python-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
+    ignore:
+      - dependency-name: "stellar-sdk"
+      - dependency-name: "xdrlib3"
+    commit-message:
+      prefix: "chore"
+
+  # Maven/JVM binding.
+  - package-ecosystem: "maven"
+    directory: "/bindings/jvm"
+    schedule:
+      interval: "weekly"
+    groups:
+      maven-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+        applies-to: version-updates
     commit-message:
       prefix: "chore"

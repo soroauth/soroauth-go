@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -183,7 +182,7 @@ func TestWithDelegatesRejectsDuplicatesWithinALevel(t *testing.T) {
 			if err == nil {
 				t.Fatalf("WithDelegates accepted a duplicate, returning %+v", got)
 			}
-			if !errors.Is(err, ErrDuplicateDelegate) {
+			if !sentinelIs(err, ErrDuplicateDelegate) {
 				t.Errorf("error %q does not match ErrDuplicateDelegate", err)
 			}
 			if !strings.Contains(err.Error(), duplicate) {
@@ -404,7 +403,7 @@ func TestWithDelegatesRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("WithDelegates succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match the expected sentinel %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {
@@ -543,7 +542,7 @@ func TestValidateDelegateOrder(t *testing.T) {
 		if err == nil {
 			t.Fatal("ValidateDelegateOrder accepted a duplicate")
 		}
-		if !errors.Is(err, ErrDuplicateDelegate) {
+		if !sentinelIs(err, ErrDuplicateDelegate) {
 			t.Errorf("error %q does not match ErrDuplicateDelegate", err)
 		}
 	})
@@ -577,7 +576,7 @@ func TestValidateDelegateOrder(t *testing.T) {
 			xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2,
 		} {
 			err := ValidateDelegateOrder(entryForArm(t, armType, 42))
-			if !errors.Is(err, ErrUnsupportedCredentials) {
+			if !sentinelIs(err, ErrUnsupportedCredentials) {
 				t.Errorf("%v: error %q does not match ErrUnsupportedCredentials", armType, err)
 			}
 		}

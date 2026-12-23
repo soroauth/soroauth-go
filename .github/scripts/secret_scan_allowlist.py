@@ -30,6 +30,7 @@ gitleaks' full default ruleset.
 """
 
 LABELS = [f"soroauth-vector-signer-{n}" for n in range(1, 11)]
+GITLEAKS_VERSION = "v8.30.1"
 
 # ci-deploy.yml sends "Authorization: Bearer ci-token" to the service it just
 # started on 127.0.0.1, to exercise the auth and rate-limit paths in the
@@ -88,6 +89,9 @@ paths = [
     '''testdata/differential/.*''',
     '''testdata/fuzz/.*''',
     '''testdata/wasm-parity/.*''',
+    # Recorded RPC exchanges embed contract wasm as base64 XDR. They contain
+    # only public testnet data, but their entropy matches generic-api-key.
+    '''e2e/testdata/rpc-sessions/.*''',
 ]
 # Public Stellar strkeys. A strkey is 56 characters of base32: one prefix
 # character and 55 of body. The prefixes allowed here are the public ones --
@@ -102,8 +106,18 @@ paths = [
 # is a prefix-restricted regex rather than a path: allowlisting a whole file
 # would also hide a seed committed into that file, while this hides only the
 # shapes that cannot be secret, anywhere in the repository.
+#
+# Base64 XDR. Recorded RPC sessions (e2e/testdata/rpc-sessions) carry the
+# getLedgerEntries keys they asked for, as "key": "AAAABgAAAAH..."; gitleaks'
+# generic-api-key rule matches their entropy. An XDR value starts with a
+# big-endian enum or length, so its base64 starts with AAAA. The regex is
+# anchored and admits only base64 characters, so it cannot match a Stellar
+# seed (base32, starting with S) or a secret with any other shape, and it is
+# a value match rather than a path, so a seed added to those files still trips
+# the scan.
 regexes = [
     '''[GCMTXLB][A-Z2-7]{{55}}''',
+    '''^AAAA[A-Za-z0-9+/]{{20,}}={{0,2}}$''',
 ]
 # The deterministic test-key labels are public strings; the keys are derived
 # from them at run time and are never committed.
@@ -120,7 +134,7 @@ def main() -> None:
         handle.write(CONFIG)
     print(f"gitleaks config written to {OUTPUT_PATH}")
     print("default ruleset: extended (useDefault = true)")
-    print(f"allowlisted paths: 4, stopwords: {len(LABELS)}")
+    print(f"allowlisted paths: 5, stopwords: {len(LABELS)}")
 
 
 if __name__ == "__main__":

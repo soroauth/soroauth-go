@@ -1,0 +1,18 @@
+{
+  "note": "Startup budget for the soroauth CLI (#796). Method: build cmd/soroauth once per test run with `go build`, then for each subcommand below run the compiled binary median_of runs, each run invoked with the minimal arguments that make it do real work and print something (payload/inspect take a fixed golden-vector entry inline via --entry, with the literal placeholder ENTRY_B64 substituted by the test; version takes none), and measure wall-clock time from os/exec.Cmd.Start() to the first byte read off the child's stdout pipe. The median of the runs is compared against budget_ms. ns/op-style gates are not used here: this is a process-start cost, not an allocation count, so there is nothing cheaper than a wall clock to measure it with. Startup time on a shared CI runner is noisy (OS scheduling, antivirus/Defender scanning a freshly built exe on Windows runners, disk cache state), so budget_ms carries generous slack over the measured baseline rather than a tight bound, the same policy the coverage floors in this repository state for the same reason. Baselines were measured on a development machine (windows/amd64, go1.26.3) on 2026-12-21; CI runners vary, hence the slack. Raising a budget requires a commit body stating what got slower and why that is acceptable; lowering one requires a fresh measurement cited in the commit body.",
+  "median_of": 7,
+  "budgets": {
+    "version": {
+      "args": ["--version"],
+      "budget_ms": 800
+    },
+    "payload": {
+      "args": ["payload", "--entry", "ENTRY_B64", "--valid-until", "1234567", "--network", "testnet"],
+      "budget_ms": 800
+    },
+    "inspect": {
+      "args": ["inspect", "--entry", "ENTRY_B64", "--text"],
+      "budget_ms": 800
+    }
+  }
+}

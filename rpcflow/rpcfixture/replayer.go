@@ -127,6 +127,9 @@ func responseFor(request rpcRequest, exchange Exchange) (*http.Response, error) 
 }
 
 func jsonEqual(a, b []byte) (bool, error) {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == 0 && len(b) == 0, nil
+	}
 	var left, right any
 	if err := json.Unmarshal(a, &left); err != nil {
 		return false, err

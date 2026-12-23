@@ -360,7 +360,7 @@ func TestRegistryContextCancellation(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for cancelled context")
 	}
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error = %v, want context.Canceled", err)
 	}
 }
@@ -372,7 +372,7 @@ func TestRegistryUnsupportedCredentialsArm(t *testing.T) {
 
 	registry := DefaultShapeRegistry()
 	_, err := registry.VerifyEntry(entry, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrUnsupportedCredentials) {
+	if !sentinelIs(err, ErrUnsupportedCredentials) {
 		t.Errorf("error = %v, want ErrUnsupportedCredentials", err)
 	}
 }

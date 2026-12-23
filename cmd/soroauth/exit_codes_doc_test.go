@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -176,11 +177,28 @@ func encodeTestEntry(t *testing.T, entry xdr.SorobanAuthorizationEntry) string {
 	return encoded
 }
 
+// committedExitCodes is the deliberately committed list of global CLI exit
+// codes (#790). It is written out as literal numbers on purpose: changing one
+// requires changing this list, docs/soroauth.1 (via make man) and the --help
+// text together, so an exit code cannot silently change meaning between
+// versions while scripts branch on it.
+var committedExitCodes = []struct {
+	code    int
+	meaning string
+}{
+	{0, "success"},
+	{1, "general error"},
+	{2, "usage error"},
+	{3, "signing refused"},
+	{4, "verification failed"},
+}
+
 // TestDocumentedExitCodesMatchTheCLI ties the documented exit codes to the
-// ones the CLI actually returns, in both directions (#669).
+// ones the CLI actually returns, in both directions (#669, #790).
 //
-// The exit codes are an interface people script against, so the
-// documentation is the source of truth and is parsed, never restated here:
+// The exit codes are an interface people script against, so the documentation
+// is the source of truth and is parsed, and the parsed codes are held to
+// committedExitCodes so the set cannot move without a deliberate edit:
 //
 //   - the global codes come from the EXIT CODES section of docs/soroauth.1,
 //     and the top-level --help must list the same codes;
@@ -210,6 +228,22 @@ func TestDocumentedExitCodesMatchTheCLI(t *testing.T) {
 	}
 	if got, want := sortedCodes(helpCodes), sortedCodes(documented[globalScope]); !equalInts(got, want) {
 		t.Errorf("soroauth --help documents exit codes %v, docs/soroauth.1 documents %v; the two must agree", got, want)
+	}
+
+	committed := make([]int, 0, len(committedExitCodes))
+	for _, entry := range committedExitCodes {
+		committed = append(committed, entry.code)
+		desc, ok := documented[globalScope][entry.code]
+		if !ok {
+			t.Errorf("committed exit code %d (%s) is missing from docs/soroauth.1", entry.code, entry.meaning)
+			continue
+		}
+		if !strings.Contains(strings.ToLower(desc), entry.meaning) {
+			t.Errorf("docs/soroauth.1 documents exit code %d as %q, which does not contain its committed meaning %q", entry.code, desc, entry.meaning)
+		}
+	}
+	if got := sortedCodes(documented[globalScope]); !equalInts(got, committed) {
+		t.Errorf("docs/soroauth.1 documents exit codes %v, the committed list is %v; update the documentation and the committed list deliberately", got, committed)
 	}
 
 	// The subcommands come from the top-level help's own command list, so a
@@ -422,4 +456,74 @@ func equalInts(a, b []int) bool {
 		}
 	}
 	return true
+}
+
+// TestJSONErrorExitCodeMatchesProcessExitStatus runs the real binary with --json
+// once for every non-zero global exit code and asserts that the JSON error's
+// exit_code field carries the same status the process exited with (#790).
+func TestJSONErrorExitCodeMatchesProcessExitStatus(t *testing.T) {
+	configHome := t.TempDir()
+	v := loadVector(t, "v2_single_testnet")
+	stranger := vectorKeypair(t, "soroauth-vector-delegate-3")
+
+	cases := []struct {
+		name     string
+		exitCode int
+		args     []string
+		env      map[string]string
+	}{
+		{
+			name:     "general error",
+			exitCode: 1,
+			args:     []string{"doctor", "--rpc-url", "http://127.0.0.1:0", "--json"},
+		},
+		{
+			name:     "usage error",
+			exitCode: 2,
+			args:     []string{"payload", "--json"},
+		},
+		{
+			name:     "signing refused",
+			exitCode: 3,
+			args: []string{
+				"sign", "--entry", v.UnsignedEntryXDR, "--valid-until", "1234567",
+				"--network", "testnet", "--secret-env", "SEED", "--json",
+			},
+			env: map[string]string{"SEED": stranger.Seed()},
+		},
+		{
+			name:     "verification failed",
+			exitCode: 4,
+			// The signed vector carries a different expiration ledger than
+			// --valid-until, which verify reports as a versioned JSON error.
+			args: []string{"verify", "--entry", v.SignedEntryXDR, "--network", "testnet", "--valid-until", "1", "--json"},
+		},
+	}
+
+	for _, sc := range cases {
+		t.Run(sc.name, func(t *testing.T) {
+			run := runCLIProcess(t, configHome, sc.env, "", sc.args...)
+			if run.code != sc.exitCode {
+				t.Fatalf("soroauth %s exited %d, want %d\noutput:\n%s",
+					strings.Join(sc.args, " "), run.code, sc.exitCode, run.output)
+			}
+			if run.code == ExitOK {
+				t.Fatal("an error scenario exited 0")
+			}
+
+			var output jsonErrorOutput
+			if err := json.Unmarshal([]byte(run.output), &output); err != nil {
+				t.Fatalf("stdout is not a versioned JSON error: %v\noutput: %q", err, run.output)
+			}
+			if output.ExitCode != run.code {
+				t.Errorf("JSON exit_code = %d, process exit status = %d", output.ExitCode, run.code)
+			}
+			if output.SchemaVersion != jsonErrorSchemaVersion {
+				t.Errorf("schema_version = %d, want %d", output.SchemaVersion, jsonErrorSchemaVersion)
+			}
+			if output.Code == "" || output.Message == "" {
+				t.Errorf("JSON error is missing code or message: %+v", output)
+			}
+		})
+	}
 }

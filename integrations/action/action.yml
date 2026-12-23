@@ -40,9 +40,11 @@ inputs:
     description: >
       Comma-separated verdicts that fail the step, applied to every entry of an
       envelope: any (default), invalid, unsigned, cannot-check, unknown, or
-      verified. allow-unsigned always accepts unsigned nodes. Example:
-      'unsigned' rejects any unsigned address entry while still accepting a
-      custom-account signature the action cannot decide offline.
+      verified. Unknown verdicts always fail. cannot-check fails unless
+      allow-cannot-check is true; allow-unsigned always accepts unsigned nodes.
+      Example: 'unsigned' rejects unsigned address entries while accepting a
+      custom-account signature the action cannot decide offline only when
+      allow-cannot-check is true.
     required: false
     default: 'any'
   network:
@@ -61,6 +63,12 @@ inputs:
       Optional. Accept unsigned nodes. Under CAP-71-01 a delegates entry may
       legitimately leave its top-level node Void, so this is the same switch as
       the CLI's --allow-unsigned and defaults to false.
+    required: false
+    default: 'false'
+  allow-cannot-check:
+    description: >
+      Optional. Accept nodes whose custom-account signature cannot be decided
+      offline. Defaults to false, so cannot_check never passes by omission.
     required: false
     default: 'false'
   image:
@@ -92,5 +100,6 @@ runs:
         SOROAUTH_INPUT_NETWORK: ${{ inputs.network }}
         SOROAUTH_INPUT_EXPECTED_ARM: ${{ inputs.expected-arm }}
         SOROAUTH_INPUT_ALLOW_UNSIGNED: ${{ inputs.allow-unsigned }}
+        SOROAUTH_INPUT_ALLOW_CANNOT_CHECK: ${{ inputs.allow-cannot-check }}
         SOROAUTH_INPUT_IMAGE: ${{ inputs.image }}
       run: bash "${{ github.action_path }}/verify.sh"

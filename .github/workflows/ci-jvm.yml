@@ -5,6 +5,7 @@
 name: ci / jvm
 
 on:
+  pull_request:
   # Advisory checks do not run on pull requests. Only the two jobs the
   # branch ruleset requires do, so a contributor sees two checks and not a
   # wall of them. These run when the change reaches main, and can be run

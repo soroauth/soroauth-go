@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"crypto/sha256"
-	"errors"
 	"strings"
 	"testing"
 
@@ -393,7 +392,7 @@ func TestPreimageRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Preimage succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match sentinel %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {

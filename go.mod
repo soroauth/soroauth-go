@@ -2,6 +2,16 @@ module github.com/soroauth/soroauth-go
 
 go 1.26.3
 
+// npm installs its dependencies into node_modules, and at least one of them
+// (flatted) ships a Go package. Without this directive `go list ./...`, `go
+// vet ./...`, `go test ./...` and the coverage run all pick that package up
+// as part of this module: code that arrived through npm and that nobody
+// reviews as Go. The path has no ./ prefix, so it matches a node_modules
+// directory at any depth (cmd/go/internal/search.NewIgnorePatterns), which
+// covers every npm project nested inside this module, not only the root one.
+// TestGoPackageGraphHoldsOnlyThisRepositorysPackages keeps it that way.
+ignore node_modules
+
 require (
 	github.com/bytemare/dkg v0.0.0-20260615011009-183ce3f7e6d0
 	github.com/bytemare/ecc v0.10.0

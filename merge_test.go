@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -69,7 +68,7 @@ func TestMergeEntriesRefusesPayloadMismatch(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for mismatched expirations")
 	}
-	if !errors.Is(err, ErrMergePayloadMismatch) {
+	if !sentinelIs(err, ErrMergePayloadMismatch) {
 		t.Errorf("error %q does not match ErrMergePayloadMismatch", err)
 	}
 	if !strings.Contains(err.Error(), "signatureExpirationLedger") {
@@ -107,7 +106,7 @@ func TestMergeEntriesRefusesSignatureConflict(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for conflicting signatures")
 	}
-	if !errors.Is(err, ErrMergeSignatureConflict) {
+	if !sentinelIs(err, ErrMergeSignatureConflict) {
 		t.Errorf("error %q does not match ErrMergeSignatureConflict", err)
 	}
 }
@@ -144,7 +143,7 @@ func TestMergeEntriesRefusesSourceAccount(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for source-account entries")
 	}
-	if !errors.Is(err, ErrSourceAccountCredentials) {
+	if !sentinelIs(err, ErrSourceAccountCredentials) {
 		t.Errorf("error %q does not match ErrSourceAccountCredentials", err)
 	}
 }
@@ -279,7 +278,7 @@ func TestMergeEntriesRefusesDifferentNonce(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for mismatched nonces")
 	}
-	if !errors.Is(err, ErrMergePayloadMismatch) {
+	if !sentinelIs(err, ErrMergePayloadMismatch) {
 		t.Errorf("error %q does not match ErrMergePayloadMismatch", err)
 	}
 	if !strings.Contains(err.Error(), "nonce") {

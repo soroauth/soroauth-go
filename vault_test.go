@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -203,7 +202,7 @@ func TestVaultSignerRejectsUnauthorizedToken(t *testing.T) {
 	_, err := NewVaultSigner(context.Background(), VaultConfig{
 		BaseURL: server.URL, Token: "expired", KeyName: "alice", Address: kp.Address(),
 	})
-	if !errors.Is(err, ErrVaultUnauthorized) {
+	if !sentinelIs(err, ErrVaultUnauthorized) {
 		t.Fatalf("error %v does not match ErrVaultUnauthorized", err)
 	}
 }
@@ -220,7 +219,7 @@ func TestVaultSignerRejectsMissingKey(t *testing.T) {
 	_, err := NewVaultSigner(context.Background(), VaultConfig{
 		BaseURL: server.URL, Token: "t", KeyName: "bob", Address: kp.Address(),
 	})
-	if !errors.Is(err, ErrVaultKeyNotFound) {
+	if !sentinelIs(err, ErrVaultKeyNotFound) {
 		t.Fatalf("error %v does not match ErrVaultKeyNotFound", err)
 	}
 }
@@ -237,7 +236,7 @@ func TestVaultSignerRejectsWrongKeyType(t *testing.T) {
 	_, err := NewVaultSigner(context.Background(), VaultConfig{
 		BaseURL: server.URL, Token: "t", KeyName: "alice", Address: kp.Address(),
 	})
-	if !errors.Is(err, ErrVaultKeyType) {
+	if !sentinelIs(err, ErrVaultKeyType) {
 		t.Fatalf("error %v does not match ErrVaultKeyType", err)
 	}
 }
@@ -254,7 +253,7 @@ func TestVaultSignerRejectsAddressMismatch(t *testing.T) {
 	_, err := NewVaultSigner(context.Background(), VaultConfig{
 		BaseURL: server.URL, Token: "t", KeyName: "alice", Address: other.Address(),
 	})
-	if !errors.Is(err, ErrSignerAddressMismatch) {
+	if !sentinelIs(err, ErrSignerAddressMismatch) {
 		t.Fatalf("error %v does not match ErrSignerAddressMismatch", err)
 	}
 }
@@ -277,7 +276,7 @@ func TestVaultSignerRejectsASignatureThatDoesNotVerify(t *testing.T) {
 	}
 
 	preimage, payload := vaultTestPreimage(t)
-	if _, err := signer.Sign(context.Background(), preimage, payload); !errors.Is(err, ErrSignatureMismatch) {
+	if _, err := signer.Sign(context.Background(), preimage, payload); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Fatalf("error %v does not match ErrSignatureMismatch", err)
 	}
 }
@@ -299,7 +298,7 @@ func TestVaultSignerRejectsAMismatchedPayload(t *testing.T) {
 	}
 
 	preimage, _ := vaultTestPreimage(t)
-	if _, err := signer.Sign(context.Background(), preimage, testPayload("not-the-preimage")); !errors.Is(err, ErrSignatureMismatch) {
+	if _, err := signer.Sign(context.Background(), preimage, testPayload("not-the-preimage")); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Fatalf("error %v does not match ErrSignatureMismatch", err)
 	}
 }
@@ -323,7 +322,7 @@ func TestVaultSignerHonorsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	preimage, payload := vaultTestPreimage(t)
-	if _, err := signer.Sign(ctx, preimage, payload); !errors.Is(err, context.Canceled) {
+	if _, err := signer.Sign(ctx, preimage, payload); !sentinelIs(err, context.Canceled) {
 		t.Fatalf("error %v does not match context.Canceled", err)
 	}
 }

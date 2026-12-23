@@ -34,6 +34,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:types": "go run ../../cmd/wasmtypesgen --check",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepack": "node scripts/stage-wasm.mjs"
   },

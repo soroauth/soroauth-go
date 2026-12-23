@@ -10,13 +10,14 @@ import (
 	"github.com/stellar/go-stellar-sdk/xdr"
 
 	"github.com/soroauth/soroauth-go"
+	"github.com/soroauth/soroauth-go/internal/actionpolicy"
 )
 
 const verifyUsage = `soroauth verify — check an entry's signatures without submitting it.
 
 usage:
-  soroauth verify --entry <base64> --network <name|passphrase> [--valid-until <ledger>] [--allow-unsigned] [--json]
-  soroauth verify --entries <file|-> --network <name|passphrase> [--valid-until <ledger>] [--allow-unsigned] [--json]
+  soroauth verify --entry <base64> --network <name|passphrase> [--valid-until <ledger>] [--fail-on <conditions>] [--allow-unsigned] [--allow-cannot-check] [--json]
+  soroauth verify --entries <file|-> --network <name|passphrase> [--valid-until <ledger>] [--fail-on <conditions>] [--allow-unsigned] [--allow-cannot-check] [--json]
 
 Verification answers one question: do the signatures already on this entry
 verify over the payload the entry itself commits to? The payload is rebuilt
@@ -39,9 +40,11 @@ signature that does not verify), or cannot_check. Under CAP-71-01 a delegates
 entry may legitimately leave its top-level node Void, so an unsigned node is
 reported rather than treated as a failure; pass --allow-unsigned to accept it.
 
-The exit code is 4 when any node is invalid or cannot_check, when any node is
-unsigned and --allow-unsigned was not given, or when --valid-until disagrees
-with the expiration the entry carries. It is 0 only when every node verified.
+By default, any non-verified node fails with exit code 4. --fail-on selects
+which verdicts fail: any (default), invalid, unsigned, cannot-check, unknown,
+or verified. Unknown verdicts always fail closed. cannot-check also fails
+unless --allow-cannot-check is given; --allow-unsigned accepts unsigned nodes.
+An expiration assertion mismatch still fails regardless of --fail-on.
 
 --entry accepts either an authorization entry or a whole transaction envelope;
 an envelope is verified entry by entry, each with the operation and entry index
@@ -147,15 +150,9 @@ func (v verifyEntryOutput) String() string {
 // It is the fail-closed reading of the report: cannot_check is a failure
 // because the command cannot say the entry is good, and unsigned is a failure
 // unless the operator has said their policy accepts it (--allow-unsigned).
-func verifyFailed(report soroauth.VerificationReport, allowUnsigned bool) bool {
+func verifyFailedWithPolicy(report soroauth.VerificationReport, policy actionpolicy.Policy) bool {
 	for _, node := range report.Nodes {
-		switch node.Verdict {
-		case soroauth.VerdictVerified:
-		case soroauth.VerdictUnsigned:
-			if !allowUnsigned {
-				return true
-			}
-		default:
+		if policy.Fails(string(node.Verdict)) {
 			return true
 		}
 	}
@@ -178,9 +175,15 @@ func runVerify(args []string, stdout, stderr io.Writer, getenv func(string) stri
 	networkFlag := flags.String("network", "", "testnet, futurenet, public, or a literal network passphrase")
 	validUntil := flags.Uint("valid-until", 0, "assert the expiration the entry carries (optional)")
 	allowUnsigned := flags.Bool("allow-unsigned", false, "accept unsigned nodes (a Void top-level node of a delegates entry is legitimate under CAP-71-01)")
+	allowCannotCheck := flags.Bool("allow-cannot-check", false, "accept nodes whose custom-account signature cannot be checked offline")
+	failOn := flags.String("fail-on", "any", "comma-separated verdicts that fail: any, invalid, unsigned, cannot-check, unknown, verified")
 	jsonFlag := flags.Bool("json", false, "output as JSON")
 
 	if err := flags.Parse(args); err != nil {
+		return writeJSONError(stdout, *jsonFlag, newErrorf(ExitUsageError, "%w", err))
+	}
+	policy, err := actionpolicy.Parse(*failOn, *allowUnsigned, *allowCannotCheck)
+	if err != nil {
 		return writeJSONError(stdout, *jsonFlag, newErrorf(ExitUsageError, "%w", err))
 	}
 
@@ -201,7 +204,7 @@ func runVerify(args []string, stdout, stderr io.Writer, getenv func(string) stri
 	}
 	if *entriesFlag != "" {
 		return runVerifyBatch(stdout, stderr, *entriesFlag, stdin,
-			resolvedNet, *validUntil, *allowUnsigned, jsonMode, getenv, cfg, set)
+			resolvedNet, *validUntil, policy, jsonMode, getenv, cfg, set)
 	}
 	if *entryFlag == "" {
 		return writeJSONError(stdout, jsonMode,
@@ -276,7 +279,7 @@ func runVerify(args []string, stdout, stderr io.Writer, getenv func(string) stri
 			}
 		}
 		outputs = append(outputs, out)
-		if verifyFailed(report, *allowUnsigned) {
+		if verifyFailedWithPolicy(report, policy) {
 			failed = true
 		}
 	}
@@ -306,7 +309,7 @@ func runVerify(args []string, stdout, stderr io.Writer, getenv func(string) stri
 // runVerifyBatch applies verify to every input in the file, with the same
 // per-entry handling the usage text describes: every input is attempted, each
 // outcome carries its position, and the exit code is the FIRST failure's.
-func runVerifyBatch(stdout, stderr io.Writer, entriesFlag string, stdin io.Reader, networkFlag string, validUntil uint, allowUnsigned, jsonFlag bool, getenv func(string) string, cfg loadedConfig, set map[string]bool) error {
+func runVerifyBatch(stdout, stderr io.Writer, entriesFlag string, stdin io.Reader, networkFlag string, validUntil uint, policy actionpolicy.Policy, jsonFlag bool, getenv func(string) string, cfg loadedConfig, set map[string]bool) error {
 	resolvedRPC := resolveRPCURLValue(set, "", getenv, cfg, "").Value
 	passphrase, err := resolveNetwork(context.Background(), networkFlag, resolvedRPC, stderr, getenv, fetchNetworkPassphrase)
 	if err != nil {
@@ -347,7 +350,7 @@ func runVerifyBatch(stdout, stderr io.Writer, entriesFlag string, stdin io.Reade
 		out := newVerifyEntryOutput(report)
 		// A verdict that is not a pass still has a report worth printing,
 		// so it stays a result and only the exit code records the failure.
-		if verifyFailed(report, allowUnsigned) {
+		if verifyFailedWithPolicy(report, policy) {
 			run.recordFailure(newErrorf(ExitVerificationFailed, "one or more credential nodes did not verify"))
 		}
 		run.result(in.Index, out)

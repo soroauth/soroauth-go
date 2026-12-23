@@ -114,7 +114,7 @@ func TestAuthorizeAllNeverSkipsAnEntry(t *testing.T) {
 	if err == nil {
 		t.Fatalf("AuthorizeAll skipped an entry instead of failing, returning %d entries", len(got))
 	}
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Errorf("error %q does not match ErrMissingSigner", err)
 	}
 	if !strings.Contains(err.Error(), testKeypair(t, absent).Address()) {
@@ -148,7 +148,7 @@ func TestAuthorizeAllIsAllOrNothing(t *testing.T) {
 	if err == nil {
 		t.Fatal("AuthorizeAll succeeded despite a failing signer")
 	}
-	if !errors.Is(err, signerError) {
+	if !sentinelIs(err, signerError) {
 		t.Errorf("error %q does not wrap the signer's error", err)
 	}
 	if got != nil {
@@ -278,7 +278,7 @@ func TestAuthorizeAllRejectsDelegatesWithNoMatchingSigner(t *testing.T) {
 	if err == nil {
 		t.Fatal("AuthorizeAll accepted an entry no signer can sign")
 	}
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Errorf("error %q does not match ErrMissingSigner", err)
 	}
 	if got != nil {
@@ -359,7 +359,7 @@ func TestAuthorizeAllRequireAllSignedRejectsAPartiallySignedDelegateTree(t *test
 	if err == nil {
 		t.Fatal("AuthorizeAll with RequireAllSigned accepted a partially signed tree")
 	}
-	if !errors.Is(err, ErrUnsignedCredentialNode) {
+	if !sentinelIs(err, ErrUnsignedCredentialNode) {
 		t.Errorf("error %q does not match ErrUnsignedCredentialNode", err)
 	}
 	if !strings.Contains(err.Error(), d2.Address()) {
@@ -443,7 +443,7 @@ func TestAuthorizeAllRequireAllSignedRejectsAnIntentionallyVoidTopLevel(t *testi
 	if err == nil {
 		t.Fatal("RequireAllSigned accepted an entry with an intentionally Void top-level node")
 	}
-	if !errors.Is(err, ErrUnsignedCredentialNode) {
+	if !sentinelIs(err, ErrUnsignedCredentialNode) {
 		t.Errorf("error %q does not match ErrUnsignedCredentialNode", err)
 	}
 	if !strings.Contains(err.Error(), owner.Address()) {
@@ -551,7 +551,7 @@ func TestAuthorizeAllWithDelegatePlansUnmatchedAddressErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("AuthorizeAll accepted a delegate plan for an address absent from the batch")
 	}
-	if !errors.Is(err, ErrDelegatePlanUnmatched) {
+	if !sentinelIs(err, ErrDelegatePlanUnmatched) {
 		t.Errorf("error %q does not match ErrDelegatePlanUnmatched", err)
 	}
 	if !strings.Contains(err.Error(), absent.Address()) {
@@ -607,7 +607,7 @@ func TestAuthorizeAllErrorsNameIndexAndAddress(t *testing.T) {
 				t.Errorf("error %q does not contain %q", msg, part)
 			}
 		}
-		if sentinel != nil && !errors.Is(err, sentinel) {
+		if sentinel != nil && !sentinelIs(err, sentinel) {
 			t.Errorf("error %q does not match %v", msg, sentinel)
 		}
 		if got != nil {
@@ -878,7 +878,7 @@ func ExampleRequireAllSigned() {
 		[]xdr.SorobanAuthorizationEntry{entry},
 		[]Signer{NewEd25519Signer(delegate)}, // the account's own key never signs
 		1234567, network.TestNetworkPassphrase, RequireAllSigned())
-	fmt.Println("rejected:", errors.Is(err, ErrUnsignedCredentialNode))
+	fmt.Println("rejected:", sentinelIs(err, ErrUnsignedCredentialNode))
 	// Output:
 	// rejected: true
 }
@@ -953,7 +953,7 @@ func TestVerifyAllHonoursContextCancellation(t *testing.T) {
 		entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 1),
 	}
 	_, err := VerifyAll(ctx, entries, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }
@@ -968,7 +968,7 @@ func TestVerifyAllHonoursContextDeadline(t *testing.T) {
 		entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 1),
 	}
 	_, err := VerifyAll(ctx, entries, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("error %v does not match context.DeadlineExceeded", err)
 	}
 }
@@ -996,7 +996,7 @@ func TestAuthorizeAllCollectsValidationErrors(t *testing.T) {
 	var missingSignerErr *MissingSignerError
 	require.True(t, errors.As(err, &missingSignerErr), "joined error should contain MissingSignerError")
 	// errors.Is should match ErrMissingSigner through the join.
-	require.True(t, errors.Is(err, ErrMissingSigner), "errors.Is should match ErrMissingSigner through the join")
+	require.True(t, sentinelIs(err, ErrMissingSigner), "errors.Is should match ErrMissingSigner through the join")
 
 	// The message should mention both entry indices and addresses.
 	msg := err.Error()
@@ -1043,5 +1043,5 @@ func TestAuthorizeAllSigningFailureStopsImmediately(t *testing.T) {
 	require.False(t, strings.Contains(msg, "entry 0"), "good entry should not appear in signing failure message")
 
 	// errors.Is should match the signer's error.
-	require.True(t, errors.Is(err, signerError), "errors.Is should match the signer's error")
+	require.True(t, sentinelIs(err, signerError), "errors.Is should match the signer's error")
 }

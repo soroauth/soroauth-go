@@ -3,7 +3,6 @@ package soroauth
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -76,7 +75,7 @@ func TestCheckPossession(t *testing.T) {
 					}
 					return
 				}
-				if !errors.Is(err, tt.wantErr) {
+				if !sentinelIs(err, tt.wantErr) {
 					t.Fatalf("err = %v, want %v", err, tt.wantErr)
 				}
 				return
@@ -137,7 +136,7 @@ func TestCheckPossessionHonoursContextCancellation(t *testing.T) {
 	cancel()
 
 	_, err := CheckPossession(ctx, NewEd25519Signer(testKeypair(t, "soroauth-possession-a")))
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }
@@ -149,7 +148,7 @@ func TestCheckPossessionHonoursContextDeadline(t *testing.T) {
 	defer cancel()
 
 	_, err := CheckPossession(ctx, NewEd25519Signer(testKeypair(t, "soroauth-possession-a")))
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("error %v does not match context.DeadlineExceeded", err)
 	}
 }

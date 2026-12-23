@@ -76,17 +76,17 @@ func run(stdin io.Reader, stdout io.Writer) int {
 }
 
 // dispatch runs one operation and returns its success envelope.
-func dispatch(req request) (map[string]any, error) {
+func dispatch(req request) (any, error) {
 	switch req.Op {
 	case "preimage":
 		result, err := wasmcore.Preimage(req.Entry, req.ValidUntilLedger, req.NetworkPassphrase)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{
-			"ok":          true,
-			"preimageXdr": result.PreimageXDR,
-			"payloadHex":  result.PayloadHex,
+		return wasmcore.RawPreimageResult{
+			RawEnvelope: wasmcore.RawEnvelope{OK: true},
+			PreimageXDR: result.PreimageXDR,
+			PayloadHex:  result.PayloadHex,
 		}, nil
 
 	case "payload":
@@ -94,7 +94,10 @@ func dispatch(req request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": true, "payloadHex": digest}, nil
+		return wasmcore.RawPayloadResult{
+			RawEnvelope: wasmcore.RawEnvelope{OK: true},
+			PayloadHex:  digest,
+		}, nil
 
 	case "writeSignature":
 		encoded, err := wasmcore.WriteSignature(
@@ -103,7 +106,10 @@ func dispatch(req request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": true, "entryB64": encoded}, nil
+		return wasmcore.RawEntryResult{
+			RawEnvelope: wasmcore.RawEnvelope{OK: true},
+			EntryB64:    encoded,
+		}, nil
 
 	case "authorizeWithSeed":
 		encoded, err := wasmcore.AuthorizeWithSeed(
@@ -112,7 +118,10 @@ func dispatch(req request) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"ok": true, "entryB64": encoded}, nil
+		return wasmcore.RawEntryResult{
+			RawEnvelope: wasmcore.RawEnvelope{OK: true},
+			EntryB64:    encoded,
+		}, nil
 
 	default:
 		return nil, fmt.Errorf("soroauth: wasi: unknown op %q", req.Op)
@@ -120,13 +129,13 @@ func dispatch(req request) (map[string]any, error) {
 }
 
 // failure is the error envelope both targets use.
-func failure(err error) map[string]any {
-	return map[string]any{"ok": false, "error": err.Error()}
+func failure(err error) wasmcore.RawEnvelope {
+	return wasmcore.RawEnvelope{OK: false, Error: err.Error()}
 }
 
 // write encodes one response and returns the exit status: 0 on success, 1 when
 // the response could not be written.
-func write(out io.Writer, response map[string]any) int {
+func write(out io.Writer, response any) int {
 	if err := json.NewEncoder(out).Encode(response); err != nil {
 		fmt.Fprintf(os.Stderr, "soroauth: wasi: writing response: %v\n", err)
 		return 1

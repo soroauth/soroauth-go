@@ -3,7 +3,6 @@ package soroauth
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 
 	"github.com/stellar/go-stellar-sdk/keypair"
@@ -117,7 +116,7 @@ func ExampleAuthorizeEntry() {
 	}
 	_, err = AuthorizeEntry(context.Background(), entry, NewEd25519Signer(stranger),
 		validUntilLedger, passphrase)
-	fmt.Println("stranger refused:", errors.Is(err, ErrNoMatchingCredentialNode))
+	fmt.Println("stranger refused:", sentinelIs(err, ErrNoMatchingCredentialNode))
 
 	// Output:
 	// address_v2 signed=true expires=1234567
@@ -152,7 +151,7 @@ func ExampleForAddress() {
 
 	_, err = AuthorizeEntry(context.Background(), entry, signer, 1_234_567,
 		network.TestNetworkPassphrase)
-	fmt.Println("without ForAddress refused:", errors.Is(err, ErrNoMatchingCredentialNode))
+	fmt.Println("without ForAddress refused:", sentinelIs(err, ErrNoMatchingCredentialNode))
 
 	signed, err := AuthorizeEntry(context.Background(), entry, signer, 1_234_567,
 		network.TestNetworkPassphrase, ForAddress(account.Address()))

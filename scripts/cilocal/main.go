@@ -56,14 +56,18 @@ func contains(list []string, s string) bool {
 }
 
 type options struct {
-	workflowDir string
-	manifest    string
-	list        bool
-	dryRun      bool
-	only        string
-	strict      bool
-	failFast    bool
-	check       bool
+	workflowDir  string
+	manifest     string
+	list         bool
+	dryRun       bool
+	only         string
+	strict       bool
+	failFast     bool
+	check        bool
+	prWorkflows  bool
+	base         string
+	baseBranch   string
+	changedFiles string
 }
 
 func main() {
@@ -76,6 +80,10 @@ func main() {
 	flag.BoolVar(&o.strict, "strict", false, "fail when any job or step was skipped")
 	flag.BoolVar(&o.failFast, "fail-fast", false, "stop at the first failing job instead of running the rest")
 	flag.BoolVar(&o.check, "check", false, "only check that the manifest and the workflows agree")
+	flag.BoolVar(&o.prWorkflows, "pr-workflows", false, "check whether edited workflows would run on this pull request")
+	flag.StringVar(&o.base, "base", "origin/main", "git ref to compare against for -pr-workflows when -changed-files is empty")
+	flag.StringVar(&o.baseBranch, "base-branch", "", "pull request base branch for branch filters with -pr-workflows")
+	flag.StringVar(&o.changedFiles, "changed-files", "", "comma-separated changed files to evaluate with -pr-workflows instead of running git diff")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "cilocal: unexpected argument %q\n", flag.Arg(0))
@@ -103,6 +111,29 @@ func run(o options, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stderr, "fix %s (see its \"note\")\n", o.manifest)
 		return 2
+	}
+	if o.prWorkflows {
+		changed := splitChangedFiles(o.changedFiles)
+		if len(changed) == 0 {
+			changed, err = changedFilesFromGit(o.base)
+			if err != nil {
+				fmt.Fprintln(stderr, "cilocal:", err)
+				return 2
+			}
+		}
+		findings := CheckPullRequestWorkflows(workflows, changed, o.baseBranch)
+		for _, finding := range findings {
+			if os.Getenv("GITHUB_ACTIONS") == "true" {
+				fmt.Fprintf(stdout, "::error file=.github/workflows/%s::%s\n",
+					finding.Workflow, strings.ReplaceAll(finding.Message(), "\n", " "))
+			}
+			fmt.Fprintln(stdout, "cilocal:", finding.Message())
+		}
+		if len(findings) > 0 {
+			return 1
+		}
+		fmt.Fprintln(stdout, "cilocal: edited workflow definitions will run on this pull request")
+		return 0
 	}
 	if o.check {
 		fmt.Fprintf(stdout, "cilocal: %d workflows, every job and step is classified\n", len(workflows))

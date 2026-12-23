@@ -266,7 +266,7 @@ func propDuplicateWithinLevelRejected(base xdr.SorobanAuthorizationEntry) gopter
 			return false
 		}
 		var duplicate *DuplicateDelegateError
-		return errors.As(err, &duplicate) && errors.Is(err, ErrDuplicateDelegate) &&
+		return errors.As(err, &duplicate) && sentinelIs(err, ErrDuplicateDelegate) &&
 			reflect.DeepEqual(wrapped, xdr.SorobanAuthorizationEntry{})
 	}, genTree(randomDuplicateTree))
 }

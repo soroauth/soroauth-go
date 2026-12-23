@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"strings"
 	"testing"
+	"testing/cryptotest"
 
 	"github.com/stellar/go-stellar-sdk/keypair"
 	rpc "github.com/stellar/go-stellar-sdk/protocols/rpc"
@@ -39,6 +40,9 @@ const passkeyRejectionHeadroom = 20
 func p256Key(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
 
+	if rpcFixtureModeEnabled() {
+		cryptotest.SetGlobalRandom(t, deterministicCryptoSeed(t.Name()+":credential-key"))
+	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatalf("generating a P-256 credential key: %v", err)
@@ -75,12 +79,16 @@ func sec1PublicKey(t *testing.T, key *ecdsa.PrivateKey) []byte {
 // corruptSignature flips the low bit of `s` after signing. The scalar stays in
 // range and low-S is preserved, so the host parses the signature and then fails
 // to verify it. That is scenario K's refusal.
-func passkeyWalletSigner(wallet string, key *ecdsa.PrivateKey, corruptSignature bool) soroauth.Signer {
+func passkeyWalletSigner(t *testing.T, wallet string, key *ecdsa.PrivateKey, corruptSignature bool) soroauth.Signer {
+	t.Helper()
 	authenticatorData := make([]byte, 37)
 	authenticatorData[32] = 0x01 | 0x04 // UP | UV
 
 	return soroauth.NewPasskeySigner(wallet, authenticatorData,
 		func(_ context.Context, _ xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
+			if rpcFixtureModeEnabled() {
+				cryptotest.SetGlobalRandom(t, deterministicCryptoSeed(t.Name()+":signature:"+hexOf(payload[:])))
+			}
 			signature, err := soroauth.SignSecp256r1(key, payload)
 			if err != nil {
 				return xdr.ScVal{}, err
@@ -160,7 +168,7 @@ func TestScenarioJ(t *testing.T) {
 		op:           setup.op,
 		upgradedAuth: true,
 		signers: []soroauth.Signer{
-			passkeyWalletSigner(setup.deployed.ContractAddress, setup.key, false),
+			passkeyWalletSigner(t, setup.deployed.ContractAddress, setup.key, false),
 		},
 	})
 
@@ -218,7 +226,7 @@ func TestScenarioK(t *testing.T) {
 		expectFailure: true,
 		headroom:      passkeyRejectionHeadroom,
 		signers: []soroauth.Signer{
-			passkeyWalletSigner(setup.deployed.ContractAddress, setup.key, true),
+			passkeyWalletSigner(t, setup.deployed.ContractAddress, setup.key, true),
 		},
 	})
 

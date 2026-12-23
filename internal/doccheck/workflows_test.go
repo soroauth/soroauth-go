@@ -66,13 +66,45 @@ var usesLine = regexp.MustCompile(`^\s*(?:-\s+)?uses:\s*(.*)$`)
 // pinnedRef is a remote reference pinned to a full 40-character commit SHA.
 var pinnedRef = regexp.MustCompile(`^[^@\s]+@[0-9a-f]{40}$`)
 
-// dockerDigestRef is a docker:// reference pinned to an image digest, the
-// container equivalent of a commit SHA.
-var dockerDigestRef = regexp.MustCompile(`^docker://[^@\s]+@sha256:[0-9a-f]{64}$`)
+// dockerDigestRef is a docker reference pinned to an image digest,
+// matching either the docker:// prefix form or the bare @sha256: form.
+var dockerDigestRef = regexp.MustCompile(`(^docker://[^@\s]+@sha256:[0-9a-f]{64}$)|(@sha256:[0-9a-f]{64}$)`)
 
 // versionComment is the trailing `# vX[.Y.Z]` comment that keeps a SHA pin
 // readable and lets a reviewer see which release the SHA claims to be.
 var versionComment = regexp.MustCompile(`^#\s*v\d+(\.\d+)*\S*$`)
+
+// containerRef matches a `container:` key value in a workflow step,
+// capturing the image reference (either `name:tag` or `name@sha256:digest`).
+var containerRef = regexp.MustCompile(`^\s*container:\s*(.+)$`)
+
+// runDockerLine matches a `docker run` or `docker pull` command within a
+// `run:` step, capturing the image reference after the command.
+var runDockerLine = regexp.MustCompile(`^\s*(-?\s*)?(?:docker run|docker pull)\s+(.+)$`)
+
+// isLikelyTag reports whether a reference looks like a tag rather than a digest.
+func isLikelyTag(ref string) bool {
+	// A 64-character hex string is a sha256 digest.
+	if len(ref) == 64 {
+		return false // it's a digest
+	}
+	// Common tag patterns: name:version, name-release, etc.
+	// If it contains a hyphen followed by a number, it's likely a tag.
+	if strings.Contains(ref, "-") {
+		return true
+	}
+	// If it's just a name without a slash, it might be a tag.
+	if !strings.Contains(ref, "/") {
+		return true
+	}
+	// If the part after the last slash doesn't contain a dot, it's likely a tag.
+	parts := strings.Split(ref, "/")
+	last := parts[len(parts)-1]
+	if !strings.Contains(last, ".") {
+		return true
+	}
+	return false
+}
 
 // checkUsesRef classifies one `uses:` value (everything after the key).
 // It returns "" when the reference is acceptable, or the reason it is not.
@@ -110,6 +142,88 @@ func checkUsesRef(value string) string {
 		return "reference " + ref + " has trailing comment " + strconv.Quote(comment) + ", want `# vX.Y.Z`"
 	}
 	return ""
+}
+
+// checkContainerRef classifies a `container:` value from a workflow step.
+// It returns "" when the reference is acceptable, or the reason it is not.
+func checkContainerRef(value string) string {
+	value = strings.TrimSpace(value)
+	ref := value
+
+	switch {
+	case ref == "":
+		return "empty container: reference"
+	case strings.HasPrefix(ref, "localhost:"), strings.HasPrefix(ref, "127.0.0.1:"),
+		strings.HasPrefix(ref, "[::1]:"), strings.HasPrefix(ref, "unix:"):
+		// Local references: acceptable only if pinned to a digest.
+		if dockerDigestRef.MatchString(ref) {
+			return ""
+		}
+		return "container reference " + ref + " is not pinned to a @sha256: digest"
+	case strings.HasPrefix(ref, "docker://"):
+		// docker:// references are handled separately by checkUsesRef.
+		return "container reference " + ref + " is not a valid image reference"
+	case strings.Contains(ref, "@"):
+		// Has an @ sign - check if it's a digest.
+		if dockerDigestRef.MatchString(ref) {
+			return "" // Pinned to a digest, acceptable.
+		}
+		return "container reference " + ref + " uses @ but is not a valid sha256 digest"
+		// No @ sign - it's a tag or name, which is mutable.
+	case strings.HasSuffix(ref, ":latest"):
+		return "container reference " + ref + " uses mutable `:latest` tag"
+	default:
+		// No @ sign and not :latest - likely a tag reference.
+		// Check if it looks like a tag (contains a hyphen or is a simple name).
+		if strings.Contains(ref, "-") || isLikelyTag(ref) {
+			return "container reference " + ref + " uses a mutable tag, not a digest"
+		}
+		// Could be a digest without the @ prefix (unlikely but possible);
+		// require the @sha256: format instead.
+		return "container reference " + ref + " is not pinned to a @sha256: digest"
+	}
+}
+
+// checkRunDockerRef classifies a `docker run` or `docker pull` reference
+// within a `run:` step. It returns "" when the reference is acceptable, or
+// the reason it is not.
+func checkRunDockerRef(value string) string {
+	value = strings.TrimSpace(value)
+
+	m := runDockerLine.FindStringSubmatch(value)
+	if m == nil {
+		return "failed to parse docker reference"
+	}
+	// m[2] is the image reference after "docker run"/"docker pull"
+	ref := strings.TrimSpace(m[2])
+
+	switch {
+	case ref == "":
+		return "empty docker reference in run step"
+	case strings.HasPrefix(ref, "localhost:"), strings.HasPrefix(ref, "127.0.0.1:"),
+		strings.HasPrefix(ref, "[::1]:"), strings.HasPrefix(ref, "unix:"):
+		return "" // local registry or unix socket, acceptable
+	case ref == "docker":
+		return "docker reference 'docker' is not a valid image reference"
+	case strings.Contains(ref, "@"):
+		if dockerDigestRef.MatchString(ref) {
+			return "" // Pinned to a digest, acceptable.
+		}
+		return "docker reference " + ref + " uses @ but is not a valid sha256 digest"
+		// No @ sign - it's a tag or name, which is mutable.
+	default:
+		// No @ sign - it's a tag reference.
+		if strings.HasSuffix(ref, ":latest") {
+			return "docker reference " + ref + " uses mutable `:latest` tag"
+		}
+		// Check if it looks like a tag (contains a hyphen or is a simple name).
+		if isLikelyTag(ref) {
+			return "docker reference " + ref + " uses a mutable tag, not a digest"
+		}
+		// Could be a digest without the @ prefix (unlikely but possible);
+		// require the @sha256: format instead.
+		return "docker reference " + ref + " is not pinned to a @sha256: digest"
+	}
 }
 
 // TestCheckUsesRef proves the classifier both accepts what the policy allows
@@ -151,6 +265,73 @@ func TestCheckUsesRef(t *testing.T) {
 			}
 			if !tt.ok && reason == "" {
 				t.Errorf("checkUsesRef(%q) accepted a reference the policy forbids", tt.value)
+			}
+		})
+	}
+}
+
+// TestCheckContainerRef proves the classifier both accepts what the policy allows
+// and rejects what it forbids.
+func TestCheckContainerRef(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		ok    bool
+	}{
+		{"docker digest reference", "alpine@sha256:" + strings.Repeat("a", 64), true},
+		{"docker digest with ghcr.io", "ghcr.io/soroauth/soroauth-go@sha256:" + strings.Repeat("a", 64), true},
+		{"docker :latest tag", "alpine:latest", false},
+		{"docker tag", "alpine:3.20", false},
+		{"docker short sha", "alpine@sha256:3d3c42e", false},
+		{"docker uppercase sha", "alpine@sha256:" + strings.ToUpper("3d3c42e"), false},
+		{"empty", "", false},
+		{"local registry", "localhost:5000/myimage:1.0", false},
+		{"unqualified name", "myimage:1.0", false},
+		{"image with hyphen tag", "myimage-release:1.0", false},
+		{"ghcr.io with tag", "ghcr.io/soroauth/soroauth-go:v1", false},
+		{"docker pull with digest", "docker pull alpine@sha256:" + strings.Repeat("a", 64), true},
+		{"docker pull with tag", "docker pull alpine:3.20", false},
+		{"docker pull :latest", "docker pull alpine:latest", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reason := checkContainerRef(tt.value)
+			if tt.ok && reason != "" {
+				t.Errorf("checkContainerRef(%q) rejected an allowed reference: %s", tt.value, reason)
+			}
+			if !tt.ok && reason == "" {
+				t.Errorf("checkContainerRef(%q) accepted a reference the policy forbids", tt.value)
+			}
+		})
+	}
+}
+
+// TestCheckRunDockerRef proves the classifier both accepts what the policy allows
+// and rejects what it forbids for docker references in run steps.
+func TestCheckRunDockerRef(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		ok    bool
+	}{
+		{"docker pull with digest", "docker pull alpine@sha256:" + strings.Repeat("a", 64), true},
+		{"docker pull with digest ghcr.io", "docker pull ghcr.io/soroauth/soroauth-go@sha256:" + strings.Repeat("a", 64), true},
+		{"docker pull :latest tag", "docker pull alpine:latest", false},
+		{"docker pull tag", "docker pull alpine:3.20", false},
+		{"docker run with digest", "docker run --rm alpine@sha256:" + strings.Repeat("a", 64), true},
+		{"docker run with tag", "docker run --rm alpine:3.20", false},
+		{"docker run :latest", "docker run --rm alpine:latest", false},
+		{"empty", "", false},
+		{"local registry", "docker run --rm localhost:5000/myimage:1.0", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reason := checkRunDockerRef(tt.value)
+			if tt.ok && reason != "" {
+				t.Errorf("checkRunDockerRef(%q) rejected an allowed reference: %s", tt.value, reason)
+			}
+			if !tt.ok && reason == "" {
+				t.Errorf("checkRunDockerRef(%q) accepted a reference the policy forbids", tt.value)
 			}
 		})
 	}

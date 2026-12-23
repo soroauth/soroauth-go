@@ -2,6 +2,7 @@ package org.soroauth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** The native-library selection mechanism, without any binary present. */
 class NativeLoaderTest {
@@ -23,5 +24,22 @@ class NativeLoaderTest {
   void refusesUnknownPlatforms() {
     assertNull(NativeLoader.resourcePath("Windows 11", "amd64"));
     assertNull(NativeLoader.resourcePath("Linux", "riscv64"));
+  }
+
+  @org.junit.jupiter.api.Test
+  void absentNativeLibraryReportsPlatformNameAndEverySearchPath() {
+    String resource = "native/absent-test/libsoroauth.so";
+    SoroauthException.NativeLibraryLoad error =
+        assertThrows(
+            SoroauthException.NativeLibraryLoad.class,
+            () -> NativeLoader.loadResource(resource, "test-platform"));
+
+    assertEquals(
+        "unable to load native library for platform test-platform"
+            + "; expected library: libsoroauth.so"
+            + "; paths searched: [classpath:" + resource + "]"
+            + "; next step: Rebuild or reinstall soroauth-jvm with the native library at the reported classpath path.",
+        error.getMessage());
+    assertEquals(SoroauthException.Kind.FAULT, error.kind());
   }
 }

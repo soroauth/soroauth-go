@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import unittest
 from pathlib import Path
 
-# Add the package root to the path
 PKG_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PKG_ROOT))
 
 import soroauth
 
@@ -26,7 +23,12 @@ def load_vectors() -> list[dict]:
     """Load all golden vectors from testdata/vectors."""
     # PKG_ROOT is /workspaces/soroauth-go/bindings/python
     # Vectors are at /workspaces/soroauth-go/testdata/vectors
-    vectors_dir = PKG_ROOT.parent.parent / "testdata" / "vectors"
+    vectors_dir = Path(
+        os.environ.get(
+            "SOROAUTH_TEST_VECTORS",
+            PKG_ROOT.parent.parent / "testdata" / "vectors",
+        )
+    )
     vectors = []
     for path in sorted(vectors_dir.glob("*.json")):
         with path.open(encoding="utf-8") as f:

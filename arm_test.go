@@ -1,7 +1,6 @@
 package soroauth
 
 import (
-	"errors"
 	"fmt"
 	"testing"
 
@@ -83,7 +82,7 @@ func TestAuthorizedFunctionTypeFromXDRUnknown(t *testing.T) {
 	if err == nil {
 		t.Error("expected ErrUnsupportedFunctionType for unknown XDR type, got nil")
 	}
-	if !errors.Is(err, ErrUnsupportedFunctionType) {
+	if !sentinelIs(err, ErrUnsupportedFunctionType) {
 		t.Errorf("got error %v, want it to wrap ErrUnsupportedFunctionType", err)
 	}
 }
@@ -96,7 +95,7 @@ func TestAuthorizedFunctionTypeToXDRUnknown(t *testing.T) {
 	if err == nil {
 		t.Error("expected ErrUnsupportedFunctionType for unknown AuthorizedFunctionType, got nil")
 	}
-	if !errors.Is(err, ErrUnsupportedFunctionType) {
+	if !sentinelIs(err, ErrUnsupportedFunctionType) {
 		t.Errorf("got error %v, want it to wrap ErrUnsupportedFunctionType", err)
 	}
 }

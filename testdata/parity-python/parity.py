@@ -78,11 +78,20 @@ def credential_type_name(value: int) -> str:
 
 @dataclasses.dataclass(frozen=True)
 class CaseResult:
-    """The outcome of checking one vector."""
+    """The outcome of checking one vector.
+
+    ``preimage_xdr`` and ``payload_hex`` carry the bytes this implementation
+    computed, even when they disagree with the record, so a three-way oracle can
+    compare the implementations' outputs directly and print the differing
+    values. They stay empty for a skip.
+    """
 
     name: str
     status: str  # "match", "mismatch" or "skip"
     detail: str = ""
+    credential_type: str = ""
+    preimage_xdr: str = ""
+    payload_hex: str = ""
 
     @property
     def matched(self) -> bool:
@@ -158,6 +167,7 @@ def check_vector(path: Path) -> CaseResult:
     entry = xdr.SorobanAuthorizationEntry.from_xdr(vector["unsigned_entry_xdr"])
     cred_type = int(entry.credentials.type)
 
+    credential_name = credential_type_name(cred_type)
     if not vector.get("preimage_xdr"):
         # A vector with an empty recorded preimage is one the recording side
         # decided has no preimage at all -- a source-account entry, which the
@@ -167,10 +177,10 @@ def check_vector(path: Path) -> CaseResult:
             name=name,
             status="skip",
             detail=(
-                "no recorded preimage: "
-                f"credential_type={credential_type_name(cred_type)}; cases with "
-                "no preimage cannot be recomputed"
+                f"no recorded preimage: credential_type={credential_name}; cases "
+                "with no preimage cannot be recomputed"
             ),
+            credential_type=credential_name,
         )
 
     try:
@@ -186,9 +196,10 @@ def check_vector(path: Path) -> CaseResult:
             name=name,
             status="skip",
             detail=(
-                f"credential_type={credential_type_name(cred_type)}: Python "
+                f"credential_type={credential_name}: Python "
                 f"stellar-sdk cannot express this case: {exc}"
             ),
+            credential_type=credential_name,
         )
 
     got_preimage = preimage.to_xdr()
@@ -205,9 +216,22 @@ def check_vector(path: Path) -> CaseResult:
         problems.append(f"payload differs\n    want {want_payload}\n     got {got_payload}")
 
     if problems:
-        return CaseResult(name=name, status="mismatch", detail="; ".join(problems))
+        return CaseResult(
+            name=name,
+            status="mismatch",
+            detail="; ".join(problems),
+            credential_type=credential_name,
+            preimage_xdr=got_preimage,
+            payload_hex=got_payload,
+        )
 
-    return CaseResult(name=name, status="match")
+    return CaseResult(
+        name=name,
+        status="match",
+        credential_type=credential_name,
+        preimage_xdr=got_preimage,
+        payload_hex=got_payload,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -286,9 +310,32 @@ def main(argv: list[str] | None = None) -> int:
             f"(default: {DEFAULT_VECTORS_DIR})"
         ),
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help=(
+            "emit machine-readable JSON results (including each computed "
+            "preimage and payload) on stdout for the three-way oracle"
+        ),
+    )
     args = parser.parse_args(argv)
 
     sdk_version = require_pinned_sdk()
+    if args.json:
+        results = run(args.vectors)
+        document = {
+            "reference": f"stellar-sdk=={sdk_version}",
+            "sdk_version": sdk_version,
+            "vectors": str(args.vectors),
+            "results": [dataclasses.asdict(result) for result in results],
+        }
+        print(json.dumps(document, indent=2, sort_keys=True))
+        if any(result.mismatched for result in results) or not any(
+            result.matched for result in results
+        ):
+            return 1
+        return 0
+
     print(f"Python stellar-sdk {sdk_version} parity harness")
     print(f"vectors: {args.vectors}")
 

@@ -39,8 +39,9 @@ the section that explains it.
       resolves, what you changed, and how you verified it. A space-separated
       list (`Closes #1 #2`) links only the first issue, and a closing line added
       after the pull request is merged closes nothing, so write them before the
-      merge — otherwise an issue the work delivered stays open. Two checks gate
-      the merge: `vet and test` and `golden vectors are reproducible`.
+      merge — otherwise an issue the work delivered stays open. Four checks gate
+      the merge: `vet and test`, `golden vectors are reproducible`,
+      `contracts build and test`, and `supply chain scan`.
 - [ ] **10. If the work turned out larger than its complexity label**, say so on
       the issue rather than absorbing it silently.
 
@@ -57,9 +58,9 @@ is documented in [docs/labels.md](docs/labels.md).
 
 ## The ci-local manifest and classification vocabulary
 
-When a contributor adds a workflow job or step that cannot run as written on a
-local machine, `make ci-local` or `go test ./scripts/cilocal` fails with a
-message like:
+When a contributor adds a workflow job or step without classifying it in the
+manifest, `make ci-local` or `go test ./scripts/cilocal` fails with a message
+like:
 
 ```text
 cilocal: the manifest and the CI workflows disagree, so a check could be missing from this run:
@@ -70,10 +71,15 @@ fix scripts/cilocal/manifest.json (see its "note")
 To fix this, classify the job or step in `scripts/cilocal/manifest.json`. The
 manifest's terms and classification vocabulary are defined as follows:
 
+- **`run`**: Lists, by name, the `run:` steps of a job that run locally exactly
+  as the workflow writes them. Every `run:` step of a job that is not skipped
+  must appear under exactly one of `run` and `steps`; a new step in neither
+  fails the check, naming its workflow, job and step.
 - **`requires`**: Names tools whose absence skips the job with that reason.
 - **`skip`**: Explains why a whole job or step cannot run on a developer
   machine. **Rule:** Never add a `skip` to make a failing check go away; a skip
-  is only for what a laptop cannot do.
+  is only for work a laptop cannot perform or cannot evaluate (for example, a
+  condition that depends on a GitHub event).
 - **`os`**: Limits a job to the listed `GOOS` values (CI runs on Linux). On any
   other host, the job is reported as skipped with that reason.
 - **`steps`**: Classifies single steps by name with exactly one of:
@@ -88,6 +94,27 @@ manifest's terms and classification vocabulary are defined as follows:
 Actions that only set a runner up are listed under `plumbing`; any other action
 in a runnable job must be classified because an action cannot be executed
 locally.
+
+## Pull request checks
+
+A pull request reports two workflows: `ci.yml` and `security.yml`. The branch
+ruleset requires exactly four jobs:
+
+| Required check                    | Workflow / job                  |
+| --------------------------------- | ------------------------------- |
+| `vet and test`                    | `ci.yml` / `build`              |
+| `golden vectors are reproducible` | `ci.yml` / `golden-drift`       |
+| `contracts build and test`        | `ci.yml` / `contracts`          |
+| `supply chain scan`               | `security.yml` / `supply-chain` |
+
+Everything else on a pull request is advisory: the remaining jobs in `ci.yml`
+(including the path-filtered browser, deploy, OpenAPI and Terraform jobs, which
+run when their changed-path filter matches) and `security.yml` (CodeQL,
+dependency review, spellcheck, internal/external links, advisory scan, secret
+scan, and main health). Advisory jobs can fail without blocking merge unless the
+branch ruleset is changed, but their rows remain visible even when a path filter
+skips their work. Other workflows are scheduled, manual, push-only, or
+release-only and do not run on pull requests.
 
 ## Setup
 
@@ -238,6 +265,12 @@ commands and outcomes in the pull request. When editing a README example, update
 both its source and its fenced block as described in
 [Verifying README snippets compile](#verifying-readme-snippets-compile).
 
+**Fixing a correctness bug?** Add the exact input that triggered it to
+`testdata/regressions/` (not a simplified version of it) and register its name
+in `manifest.json`'s active list, so the bug stays caught after the test written
+beside this fix is refactored into something else. See
+`testdata/regressions/README.md`.
+
 ## Adding Recipes
 
 When adding a new recipe to the README:
@@ -381,6 +414,53 @@ git ls-remote --tags https://github.com/<owner>/<repo> | grep 'refs/tags/v7$'
 Use the first column's SHA (for an _annotated_ tag, `git ls-remote` also prints
 a `refs/tags/v7^{}` line — use that dereferenced commit SHA, not the tag
 object's own SHA).
+
+### Dependabot update policy
+
+`.github/dependabot.yml` covers every dependency manifest in the repository: the
+root Go module and every nested module under `adapters/`, `examples/`,
+`integrations/`, `mutation/`, and `server/`; every `package.json` lockfile; the
+`e2e/contracts/` Cargo workspace root (which covers its member contracts) plus
+the other Rust crates; both Python projects; the JVM Maven project; and the
+GitHub Actions used by workflows. Dependabot does not discover nested Go modules
+or Cargo workspace members from the root, so a new module or package directory
+must be added to the config in the same PR that adds it.
+`TestDependabotCoversEveryManifestDirectory` in
+[`internal/doccheck/dependabot_test.go`](internal/doccheck/dependabot_test.go)
+fails on any uncovered or stale entry.
+
+Groups follow one rule at every ecosystem entry:
+
+- **Routine version updates are grouped per module/package directory.** Wildcard
+  groups carry `update-types: [minor, patch]` and `applies-to: version-updates`,
+  so major updates cannot hide inside a group.
+- **Major updates remain individual PRs and require human review.** Read the
+  changelog and the failing or changed checks before merging.
+- **Security updates are never grouped.** Every group is declared
+  `applies-to: version-updates`; advisory-driven security PRs arrive
+  individually with the GitHub security label and require human review of the
+  advisory and release notes. They are not auto-merged and are not swept into a
+  routine group.
+- **Grouped routine minor/patch updates may merge once all required checks are
+  green.** They are kept to one ecosystem and module per group because grouping
+  hides individual changelogs; if a group touches a protected path or changes
+  behavior a check cannot prove, split it or review it by hand. The repository
+  has no auto-merge enabled: a maintainer merges after green checks.
+- **Rust and Python reference pins are deliberate.** `@stellar/stellar-sdk` in
+  `testdata/gen` and `testdata/differential`, and `stellar-sdk` and `xdrlib3` in
+  `testdata/parity-python`, are ignored. A bump changes the reference
+  implementation used to prove byte parity, so it must update the pin,
+  generator/verifier constants, regenerated vectors or parity output, and
+  explain every changed byte in the commit body — never merge a Dependabot PR
+  for these dependencies.
+- **`github/codeql-action` is grouped as a version-only group.** Its `init` and
+  `analyze` steps must run the same release; Dependabot otherwise opens one PR
+  per action path and each PR leaves the workflow half-updated. The
+  `codeql-action` group moves the paths together in one version-update PR.
+  Security updates for the action remain ungrouped like every other security
+  update, so an advisory is individually visible and reviewed.
+  `TestDependabotGroupsRoutineUpdatesAndLeavesSecurityUngrouped` and
+  `TestDependabotGroupValidationRejectsUnsafeGroups` enforce these constraints.
 
 ## Editing a workflow
 

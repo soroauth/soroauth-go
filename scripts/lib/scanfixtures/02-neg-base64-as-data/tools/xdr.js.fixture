@@ -1,0 +1,4 @@
+const raw = Buffer.from(entryXdr, 'base64');
+console.log(raw.length);
+const m = /x/.exec(name);
+execFile('git', ['status']);

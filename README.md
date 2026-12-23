@@ -185,6 +185,12 @@ both checks to reject the copy, so a green run means the gate bites:
 scripts/verify-release.sh --tag "$tag" --tamper-demo
 ```
 
+The tamper demonstration also asks GitHub to verify an unrelated forged
+provenance predicate type and requires that request to be rejected. This does
+not prove the source is correct or that the release was audited; it proves the
+workflow identity and subject bytes are bound to the signed evidence, and that
+tampered subjects or non-matching predicate statements do not verify.
+
 ### Verifying the container image
 
 ```sh
@@ -751,7 +757,7 @@ non-zero if it is larger than its budget. The core is downloaded by a browser,
 so its size is worth failing on rather than noticing after a release.
 
 ```sh
-# Measure the built artifact against the default 7 MiB ceiling.
+# Measure the built artifact against the default 8 MiB ceiling.
 soroauth wasm-budget --out wasm/dist/soroauth.wasm
 
 # Build and measure in one step, with a budget of your own.
@@ -766,19 +772,19 @@ soroauth wasm-budget --json
 
 ```json
 {
-  "size": 6211959,
-  "budget": 7340032,
+  "size": 7562796,
+  "budget": 8388608,
   "exceeded": false,
-  "previous_size": 6204087,
-  "delta": 7872
+  "previous_size": 7541000,
+  "delta": 21796
 }
 ```
 
-The default budget is 7 MiB (7340032 bytes), a ceiling set above the size the
-build actually produces (6211959 bytes, measured with go1.25.4 on darwin/arm64)
-rather than an aspiration. A binary exactly at the budget passes; only one
-strictly larger fails. `--prev-size` is optional, and a negative `delta` means
-the artifact shrank.
+The default budget is 8 MiB (8388608 bytes), a ceiling set above the size the
+build actually produces (7562796 bytes, measured with go1.26.3 on linux/amd64,
+2026-12-22) rather than an aspiration. A binary exactly at the budget passes;
+only one strictly larger fails. `--prev-size` is optional, and a negative
+`delta` means the artifact shrank.
 
 Stdout carries only the result, on the over-budget path too — the diagnostic
 goes to stderr — so `soroauth wasm-budget --json | jq .exceeded` works whether
@@ -1363,134 +1369,136 @@ reports the structure; it does not replace the rest of the Stellar toolchain.
 
 <!-- BEGIN GENERATED CLI FLAGS -->
 
-| Command       | Flag                | Value   | Description                                                                                           |
-| ------------- | ------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| payload       | --config            | <value> | path to CLI configuration file                                                                        |
-| payload       | --entry             | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
-| payload       | --valid-until       | <value> | the last ledger at which the signature is valid                                                       |
-| payload       | --valid-for         | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
-| payload       | --rpc-url           | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
-| payload       | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| payload       | --json              | —       | output as JSON                                                                                        |
-| payload       | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| payload       | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| sign          | --config            | <value> | path to CLI configuration file                                                                        |
-| sign          | --entry             | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
-| sign          | --entries           | <value> | a file of entries to sign, one base64 entry per line, or - for stdin                                  |
-| sign          | --valid-until       | <value> | the last ledger at which the signature is valid                                                       |
-| sign          | --valid-for         | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
-| sign          | --rpc-url           | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
-| sign          | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| sign          | --secret-env        | <value> | name of the environment variable holding the seed                                                     |
-| sign          | --assertion         | <value> | path to a WebAuthn assertion JSON file, or - for stdin                                                |
-| sign          | --signer-cmd        | <value> | path to an external signer executable speaking the remote protocol over stdin/stdout                  |
-| sign          | --signer-timeout    | <value> | timeout for the external signer executable                                                            |
-| sign          | --for               | <value> | credential node to sign, when it is not the signer's own address                                      |
-| sign          | --json              | —       | output as JSON                                                                                        |
-| sign          | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| sign          | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| simulate      | --entry             | <value> | the transaction envelope to simulate, as base64 XDR                                                   |
-| simulate      | --rpc-url           | <value> | RPC endpoint to simulate against (default $SOROAUTH_RPC_URL)                                          |
-| simulate      | --use-upgraded-auth | —       | ask the host to record the address-bound V2 arm (best-effort)                                         |
-| simulate      | --timeout           | <value> | how long to wait for the simulation                                                                   |
-| simulate      | --json              | —       | output as JSON                                                                                        |
-| simulate      | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| simulate      | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| submit        | --entry             | <value> | the signed transaction envelope, as base64 XDR                                                        |
-| submit        | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| submit        | --secret-env        | <value> | name of the environment variable holding the source account's seed                                    |
-| submit        | --rpc-url           | <value> | RPC endpoint to submit to (default $SOROAUTH_RPC_URL)                                                 |
-| submit        | --allow-unsigned    | —       | submit even though an address entry is unsigned (the host will refuse it)                             |
-| submit        | --timeout           | <value> | how long to wait for the enforcing pass, the send and the poll                                        |
-| submit        | --json              | —       | output as JSON                                                                                        |
-| submit        | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| submit        | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| delegates     | --config            | <value> | path to CLI configuration file                                                                        |
-| delegates     | --entry             | <value> | the authorization entry, as base64 XDR                                                                |
-| delegates     | --valid-until       | <value> | the last ledger at which the signatures are valid                                                     |
-| delegates     | --valid-for         | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
-| delegates     | --rpc-url           | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
-| delegates     | --delegate          | <value> | a delegate address; repeat for several                                                                |
-| delegates     | --nested-json       | <value> | JSON string defining nested delegate tree                                                             |
-| delegates     | --json              | —       | output as JSON                                                                                        |
-| delegates     | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| delegates     | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| explain-error | --entry             | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
-| explain-error | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| explain-error | --json              | —       | output as JSON                                                                                        |
-| explain-error | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| explain-error | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| inspect       | --config            | <value> | path to CLI configuration file                                                                        |
-| inspect       | --entry             | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
-| inspect       | --entries           | <value> | a file of entries to inspect, one base64 entry per line, or - for stdin                               |
-| inspect       | --json              | —       | output as JSON (default)                                                                              |
-| inspect       | --text              | —       | output as human-readable text using EntryInfo.String()                                                |
-| inspect       | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| inspect       | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| tree          | --config            | <value> | path to CLI configuration file                                                                        |
-| tree          | --entry             | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
-| tree          | --format            | <value> | tree rendering: ascii or dot                                                                          |
-| tree          | --json              | —       | output structured JSON instead of a rendering                                                         |
-| tree          | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| tree          | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| tui           | --config            | <value> | path to CLI configuration file                                                                        |
-| tui           | --entry             | <value> | base64-encoded authorization entry (required)                                                         |
-| tui           | --valid-until       | <value> | signature expiration ledger (required)                                                                |
-| tui           | --network           | <value> | testnet, futurenet, public, or a literal passphrase (required)                                        |
-| tui           | --secret-env        | <value> | name of environment variable holding the secret seed (required)                                       |
-| tui           | --for               | <value> | target address to sign for (optional)                                                                 |
-| tui           | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| tui           | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| doctor        | --config            | <value> | path to CLI configuration file                                                                        |
-| doctor        | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| doctor        | --rpc-url           | <value> | URL to check network reachability against                                                             |
-| doctor        | --secret-env        | <value> | name of an environment variable holding the signing seed; checked for presence and key control        |
-| doctor        | --address           | <value> | account the signer is meant to sign for                                                               |
-| doctor        | --format            | <value> | output format: text or json                                                                           |
-| doctor        | --timeout           | <value> | timeout for the network check                                                                         |
-| doctor        | --json              | —       | output as JSON                                                                                        |
-| doctor        | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| doctor        | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| cross-compile | --json              | —       | emit results as JSON (one object per line)                                                            |
-| cross-compile | --targets           | <value> | comma-separated GOOS/GOARCH pairs (default: all)                                                      |
-| cross-compile | --output-dir        | <value> | directory to write binaries (default: stdout only)                                                    |
-| cross-compile | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| cross-compile | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| verify        | --config            | <value> | path to CLI configuration file                                                                        |
-| verify        | --entry             | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
-| verify        | --entries           | <value> | a file of entries to verify, one base64 entry per line, or - for stdin                                |
-| verify        | --network           | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
-| verify        | --valid-until       | <value> | assert the expiration the entry carries (optional)                                                    |
-| verify        | --allow-unsigned    | —       | accept unsigned nodes (a Void top-level node of a delegates entry is legitimate under CAP-71-01)      |
-| verify        | --json              | —       | output as JSON                                                                                        |
-| verify        | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| verify        | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| diff          | --config            | <value> | path to CLI configuration file                                                                        |
-| diff          | --before            | <value> | the first authorization entry, as base64 XDR                                                          |
-| diff          | --after             | <value> | the second authorization entry, as base64 XDR                                                         |
-| diff          | --before-entries    | <value> | a file of entries to compare, one base64 entry per line, or - for stdin; paired with --after-entries  |
-| diff          | --after-entries     | <value> | a file of entries to compare, one base64 entry per line, or - for stdin; paired with --before-entries |
-| diff          | --json              | —       | output as JSON                                                                                        |
-| diff          | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| diff          | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| completions   | --shell             | <value> | which shell: bash, zsh, or fish                                                                       |
-| completions   | --json              | —       | output as JSON                                                                                        |
-| completions   | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| completions   | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| man           | --out               | <value> | write the page to this path instead of stdout                                                         |
-| man           | --json              | —       | output as JSON                                                                                        |
-| man           | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| man           | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| wasm-budget   | --target            | <value> | which artifact to measure by default: browser or wasi                                                 |
-| wasm-budget   | --out               | <value> | path to the wasm artifact to measure                                                                  |
-| wasm-budget   | --budget            | <value> | maximum allowed size in bytes                                                                         |
-| wasm-budget   | --prev-size         | <value> | previous release's size, for a delta                                                                  |
-| wasm-budget   | --build-cmd         | <value> | command to build the artifact before measuring                                                        |
-| wasm-budget   | --json              | —       | output the result as JSON                                                                             |
-| wasm-budget   | --quiet             | —       | print nothing on success; the exit code is the result                                                 |
-| wasm-budget   | --verbose           | —       | explain the verdict on stderr without printing the entry or a secret                                  |
-| soroauth      | --help              | —       | Print this help                                                                                       |
-| soroauth      | --version           | —       | Print the build version, commit and Go version                                                        |
+| Command       | Flag                 | Value   | Description                                                                                           |
+| ------------- | -------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| payload       | --config             | <value> | path to CLI configuration file                                                                        |
+| payload       | --entry              | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
+| payload       | --valid-until        | <value> | the last ledger at which the signature is valid                                                       |
+| payload       | --valid-for          | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
+| payload       | --rpc-url            | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
+| payload       | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| payload       | --json               | —       | output as JSON                                                                                        |
+| payload       | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| payload       | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| sign          | --config             | <value> | path to CLI configuration file                                                                        |
+| sign          | --entry              | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
+| sign          | --entries            | <value> | a file of entries to sign, one base64 entry per line, or - for stdin                                  |
+| sign          | --valid-until        | <value> | the last ledger at which the signature is valid                                                       |
+| sign          | --valid-for          | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
+| sign          | --rpc-url            | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
+| sign          | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| sign          | --secret-env         | <value> | name of the environment variable holding the seed                                                     |
+| sign          | --assertion          | <value> | path to a WebAuthn assertion JSON file, or - for stdin                                                |
+| sign          | --signer-cmd         | <value> | path to an external signer executable speaking the remote protocol over stdin/stdout                  |
+| sign          | --signer-timeout     | <value> | timeout for the external signer executable                                                            |
+| sign          | --for                | <value> | credential node to sign, when it is not the signer's own address                                      |
+| sign          | --json               | —       | output as JSON                                                                                        |
+| sign          | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| sign          | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| simulate      | --entry              | <value> | the transaction envelope to simulate, as base64 XDR                                                   |
+| simulate      | --rpc-url            | <value> | RPC endpoint to simulate against (default $SOROAUTH_RPC_URL)                                          |
+| simulate      | --use-upgraded-auth  | —       | ask the host to record the address-bound V2 arm (best-effort)                                         |
+| simulate      | --timeout            | <value> | how long to wait for the simulation                                                                   |
+| simulate      | --json               | —       | output as JSON                                                                                        |
+| simulate      | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| simulate      | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| submit        | --entry              | <value> | the signed transaction envelope, as base64 XDR                                                        |
+| submit        | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| submit        | --secret-env         | <value> | name of the environment variable holding the source account's seed                                    |
+| submit        | --rpc-url            | <value> | RPC endpoint to submit to (default $SOROAUTH_RPC_URL)                                                 |
+| submit        | --allow-unsigned     | —       | submit even though an address entry is unsigned (the host will refuse it)                             |
+| submit        | --timeout            | <value> | how long to wait for the enforcing pass, the send and the poll                                        |
+| submit        | --json               | —       | output as JSON                                                                                        |
+| submit        | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| submit        | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| delegates     | --config             | <value> | path to CLI configuration file                                                                        |
+| delegates     | --entry              | <value> | the authorization entry, as base64 XDR                                                                |
+| delegates     | --valid-until        | <value> | the last ledger at which the signatures are valid                                                     |
+| delegates     | --valid-for          | <value> | the signature lifetime in ledgers, resolved against the current ledger (needs --rpc-url)              |
+| delegates     | --rpc-url            | <value> | RPC endpoint used to resolve --valid-for (default $SOROAUTH_RPC_URL)                                  |
+| delegates     | --delegate           | <value> | a delegate address; repeat for several                                                                |
+| delegates     | --nested-json        | <value> | JSON string defining nested delegate tree                                                             |
+| delegates     | --json               | —       | output as JSON                                                                                        |
+| delegates     | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| delegates     | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| explain-error | --entry              | <value> | authorization entry or transaction envelope, as base64 XDR                                            |
+| explain-error | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| explain-error | --json               | —       | output as JSON                                                                                        |
+| explain-error | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| explain-error | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| inspect       | --config             | <value> | path to CLI configuration file                                                                        |
+| inspect       | --entry              | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
+| inspect       | --entries            | <value> | a file of entries to inspect, one base64 entry per line, or - for stdin                               |
+| inspect       | --json               | —       | output as JSON (default)                                                                              |
+| inspect       | --text               | —       | output as human-readable text using EntryInfo.String()                                                |
+| inspect       | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| inspect       | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| tree          | --config             | <value> | path to CLI configuration file                                                                        |
+| tree          | --entry              | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
+| tree          | --format             | <value> | tree rendering: ascii or dot                                                                          |
+| tree          | --json               | —       | output structured JSON instead of a rendering                                                         |
+| tree          | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| tree          | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| tui           | --config             | <value> | path to CLI configuration file                                                                        |
+| tui           | --entry              | <value> | base64-encoded authorization entry (required)                                                         |
+| tui           | --valid-until        | <value> | signature expiration ledger (required)                                                                |
+| tui           | --network            | <value> | testnet, futurenet, public, or a literal passphrase (required)                                        |
+| tui           | --secret-env         | <value> | name of environment variable holding the secret seed (required)                                       |
+| tui           | --for                | <value> | target address to sign for (optional)                                                                 |
+| tui           | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| tui           | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| doctor        | --config             | <value> | path to CLI configuration file                                                                        |
+| doctor        | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| doctor        | --rpc-url            | <value> | URL to check network reachability against                                                             |
+| doctor        | --secret-env         | <value> | name of an environment variable holding the signing seed; checked for presence and key control        |
+| doctor        | --address            | <value> | account the signer is meant to sign for                                                               |
+| doctor        | --format             | <value> | output format: text or json                                                                           |
+| doctor        | --timeout            | <value> | timeout for the network check                                                                         |
+| doctor        | --json               | —       | output as JSON                                                                                        |
+| doctor        | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| doctor        | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| cross-compile | --json               | —       | emit results as JSON (one object per line)                                                            |
+| cross-compile | --targets            | <value> | comma-separated GOOS/GOARCH pairs (default: all)                                                      |
+| cross-compile | --output-dir         | <value> | directory to write binaries (default: stdout only)                                                    |
+| cross-compile | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| cross-compile | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| verify        | --config             | <value> | path to CLI configuration file                                                                        |
+| verify        | --entry              | <value> | the authorization entry or transaction envelope, as base64 XDR                                        |
+| verify        | --entries            | <value> | a file of entries to verify, one base64 entry per line, or - for stdin                                |
+| verify        | --network            | <value> | testnet, futurenet, public, or a literal network passphrase                                           |
+| verify        | --valid-until        | <value> | assert the expiration the entry carries (optional)                                                    |
+| verify        | --allow-unsigned     | —       | accept unsigned nodes (a Void top-level node of a delegates entry is legitimate under CAP-71-01)      |
+| verify        | --allow-cannot-check | —       | accept nodes whose custom-account signature cannot be checked offline                                 |
+| verify        | --fail-on            | <value> | comma-separated verdicts that fail: any, invalid, unsigned, cannot-check, unknown, verified           |
+| verify        | --json               | —       | output as JSON                                                                                        |
+| verify        | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| verify        | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| diff          | --config             | <value> | path to CLI configuration file                                                                        |
+| diff          | --before             | <value> | the first authorization entry, as base64 XDR                                                          |
+| diff          | --after              | <value> | the second authorization entry, as base64 XDR                                                         |
+| diff          | --before-entries     | <value> | a file of entries to compare, one base64 entry per line, or - for stdin; paired with --after-entries  |
+| diff          | --after-entries      | <value> | a file of entries to compare, one base64 entry per line, or - for stdin; paired with --before-entries |
+| diff          | --json               | —       | output as JSON                                                                                        |
+| diff          | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| diff          | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| completions   | --shell              | <value> | which shell: bash, zsh, or fish                                                                       |
+| completions   | --json               | —       | output as JSON                                                                                        |
+| completions   | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| completions   | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| man           | --out                | <value> | write the page to this path instead of stdout                                                         |
+| man           | --json               | —       | output as JSON                                                                                        |
+| man           | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| man           | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| wasm-budget   | --target             | <value> | which artifact to measure by default: browser or wasi                                                 |
+| wasm-budget   | --out                | <value> | path to the wasm artifact to measure                                                                  |
+| wasm-budget   | --budget             | <value> | maximum allowed size in bytes                                                                         |
+| wasm-budget   | --prev-size          | <value> | previous release's size, for a delta                                                                  |
+| wasm-budget   | --build-cmd          | <value> | command to build the artifact before measuring                                                        |
+| wasm-budget   | --json               | —       | output the result as JSON                                                                             |
+| wasm-budget   | --quiet              | —       | print nothing on success; the exit code is the result                                                 |
+| wasm-budget   | --verbose            | —       | explain the verdict on stderr without printing the entry or a secret                                  |
+| soroauth      | --help               | —       | Print this help                                                                                       |
+| soroauth      | --version            | —       | Print the build version, commit and Go version                                                        |
 
 <!-- END GENERATED CLI FLAGS -->
 
@@ -1510,14 +1518,18 @@ Security reports go through [SECURITY.md](SECURITY.md), not the issue tracker.
 For questions and where to send each kind of report, see
 [SUPPORT.md](SUPPORT.md).
 
-The Markdown in this repository is link-checked by the
-[`links` workflow](.github/workflows/links.yml) and spell-checked by the
-[`spellcheck` workflow](.github/workflows/spellcheck.yml). Neither runs on pull
-requests, which carry only the three checks the branch ruleset requires: both
-run on push to `main`, on a weekly schedule, and on demand. A broken internal
-link or a typo is therefore caught one commit after it lands rather than one
-review before. External links are only reported, never failed, since a page
-moving elsewhere is not a regression here.
+Pull requests are reported by two workflows:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) and
+[`.github/workflows/security.yml`](.github/workflows/security.yml). The branch
+ruleset requires exactly four checks: `vet and test`,
+`golden vectors are reproducible`, `contracts build and test`, and
+`supply chain scan`. Every other job on a pull request is advisory, including
+the moved path-filtered jobs in `ci.yml` and the link check, spellcheck, CodeQL,
+dependency review, advisory scan, and secret scan jobs in `security.yml`;
+skipped jobs still report a row so their result is visible. The Markdown link
+check (`links-internal`, with `links-external` reporting only on schedules and
+manual runs) and spellcheck (`spellcheck`) run on pull requests, on push to
+`main`, on a weekly schedule, and on demand.
 
 ## License
 

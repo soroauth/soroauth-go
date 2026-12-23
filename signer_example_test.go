@@ -138,7 +138,7 @@ func ExampleNewAccountMultiSigner_ordering() {
 		}
 	}
 	_, err = NewAccountMultiSigner(account.Address(), tooMany...)
-	fmt.Println("21 keys refused:", errors.Is(err, ErrTooManySignatures))
+	fmt.Println("21 keys refused:", sentinelIs(err, ErrTooManySignatures))
 
 	// Output:
 	// address: GD737IMYCLMR75GOFTLI7E4LEAULEUOFAWBQAL5OPAXQPOKGGO5BIH7M
@@ -245,7 +245,7 @@ func ExampleRequireUserPresence() {
 		RequireUserPresence(true),
 	)
 	_, err := signer.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-	fmt.Println("refused:", errors.Is(err, ErrVerificationFailed))
+	fmt.Println("refused:", sentinelIs(err, ErrVerificationFailed))
 
 	// Output:
 	// refused: true
@@ -267,7 +267,7 @@ func ExampleRequireUserVerification() {
 		RequireUserVerification(true),
 	)
 	_, err := signer.Sign(context.Background(), xdr.HashIdPreimage{}, [32]byte{})
-	fmt.Println("refused:", errors.Is(err, ErrVerificationFailed))
+	fmt.Println("refused:", sentinelIs(err, ErrVerificationFailed))
 
 	// Output:
 	// refused: true
@@ -328,7 +328,7 @@ func ExampleNewPasskeySignerFromAssertion_verify() {
 
 	other := sha256.Sum256([]byte("soroauth-example-other-payload"))
 	_, err = signer.Sign(context.Background(), xdr.HashIdPreimage{}, other)
-	fmt.Println("other payload refused:", errors.Is(err, ErrWebAuthnChallengeMismatch))
+	fmt.Println("other payload refused:", sentinelIs(err, ErrWebAuthnChallengeMismatch))
 
 	// Output:
 	// public_key=65 bytes signature=64 bytes

@@ -16,7 +16,7 @@ func cancelledContext(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if !errors.Is(ctx.Err(), context.Canceled) {
+	if !sentinelIs(ctx.Err(), context.Canceled) {
 		t.Fatal("cancelledContext: ctx.Err() is not context.Canceled")
 	}
 	return ctx
@@ -62,7 +62,7 @@ func TestAuthorizeEntryHonoursContextCancellation(t *testing.T) {
 			probe := mustNotSign(t, tt.probeAs)
 
 			got, err := AuthorizeEntry(ctx, entry, probe, testValidUntilLedger, network.TestNetworkPassphrase)
-			if !errors.Is(err, context.Canceled) {
+			if !sentinelIs(err, context.Canceled) {
 				t.Errorf("error %v does not match context.Canceled", err)
 			}
 			if !reflect.DeepEqual(got, xdr.SorobanAuthorizationEntry{}) {
@@ -113,7 +113,7 @@ func TestAuthorizeAllHonoursContextCancellation(t *testing.T) {
 			entryForSigner(t, "soroauth-ctx-batch", xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 2),
 		}
 		got, err := AuthorizeAll(ctx, entries, []Signer{probe}, testValidUntilLedger, network.TestNetworkPassphrase)
-		if !errors.Is(err, context.Canceled) {
+		if !sentinelIs(err, context.Canceled) {
 			t.Errorf("error %v does not match context.Canceled", err)
 		}
 		if got != nil {
@@ -126,7 +126,7 @@ func TestAuthorizeAllHonoursContextCancellation(t *testing.T) {
 			entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount, 1),
 		}
 		got, err := AuthorizeAll(ctx, entries, []Signer{probe}, testValidUntilLedger, network.TestNetworkPassphrase)
-		if !errors.Is(err, context.Canceled) {
+		if !sentinelIs(err, context.Canceled) {
 			t.Errorf("error %v does not match context.Canceled", err)
 		}
 		if got != nil {
@@ -136,7 +136,7 @@ func TestAuthorizeAllHonoursContextCancellation(t *testing.T) {
 
 	t.Run("empty batch", func(t *testing.T) {
 		got, err := AuthorizeAll(ctx, nil, nil, testValidUntilLedger, network.TestNetworkPassphrase)
-		if !errors.Is(err, context.Canceled) {
+		if !sentinelIs(err, context.Canceled) {
 			t.Errorf("error %v does not match context.Canceled", err)
 		}
 		if got != nil {
@@ -191,7 +191,7 @@ func TestAuthorizeAllStopsWhenContextCancelsMidBatch(t *testing.T) {
 	})
 
 	got, err := AuthorizeAll(ctx, entries, []Signer{signer}, testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Fatalf("error %v does not match context.Canceled", err)
 	}
 	if got != nil {
@@ -216,7 +216,7 @@ func TestAuthorizeInvocationHonoursContextCancellation(t *testing.T) {
 		ValidUntilLedger:  testValidUntilLedger,
 		NetworkPassphrase: network.TestNetworkPassphrase,
 	})
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 	if !reflect.DeepEqual(got, xdr.SorobanAuthorizationEntry{}) {
@@ -255,23 +255,23 @@ func TestAuthorizeInvocationPassesContextToSigner(t *testing.T) {
 func TestContextDeadlineAlsoFailsClosed(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	cancel()
-	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if !sentinelIs(ctx.Err(), context.DeadlineExceeded) {
 		t.Fatalf("ctx.Err() = %v, want DeadlineExceeded", ctx.Err())
 	}
 
 	entry := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 42)
 	probe := mustNotSign(t, testKeypair(t, "soroauth-preimage-signer").Address())
-	if _, err := AuthorizeEntry(ctx, entry, probe, testValidUntilLedger, network.TestNetworkPassphrase); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := AuthorizeEntry(ctx, entry, probe, testValidUntilLedger, network.TestNetworkPassphrase); !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("AuthorizeEntry error %v does not match context.DeadlineExceeded", err)
 	}
 	if _, err := AuthorizeAll(ctx, []xdr.SorobanAuthorizationEntry{entry}, []Signer{probe},
-		testValidUntilLedger, network.TestNetworkPassphrase); !errors.Is(err, context.DeadlineExceeded) {
+		testValidUntilLedger, network.TestNetworkPassphrase); !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("AuthorizeAll error %v does not match context.DeadlineExceeded", err)
 	}
 	if _, err := AuthorizeInvocation(ctx, AuthorizeInvocationParams{
 		Signer: probe, Invocation: testInvocation(t),
 		ValidUntilLedger: testValidUntilLedger, NetworkPassphrase: network.TestNetworkPassphrase,
-	}); !errors.Is(err, context.DeadlineExceeded) {
+	}); !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("AuthorizeInvocation error %v does not match context.DeadlineExceeded", err)
 	}
 }

@@ -1,6 +1,64 @@
 package remote
 
-import "github.com/stellar/go-stellar-sdk/xdr"
+import (
+	"bytes"
+	"encoding"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/stellar/go-stellar-sdk/xdr"
+)
+
+// errTrailingData is returned for a body holding anything but whitespace after
+// its JSON object.
+var errTrailingData = errors.New("trailing data after the JSON object")
+
+// errBodyTooLarge is returned, wrapped with the limit, for a body over it.
+var errBodyTooLarge = errors.New("body exceeds the limit")
+
+// readBody reads r through a limit and fails, rather than truncating, when r
+// holds more than limit bytes. A truncated read would hand the decoder a
+// prefix of the message, and a prefix that happens to parse is not the
+// message the other side sent.
+func readBody(r io.Reader, limit int) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limit {
+		return nil, fmt.Errorf("%w of %d bytes", errBodyTooLarge, limit)
+	}
+	return data, nil
+}
+
+// decodeOne decodes data as exactly one JSON object into v: unknown fields are
+// refused, and so is anything but whitespace after the object. A decoder that
+// stops at the first object reads a signature followed by an error, or one
+// request followed by a second, as whichever came first, so two readers of
+// the same bytes could disagree about what was said.
+func decodeOne(data []byte, v any) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return errTrailingData
+	}
+	return nil
+}
+
+// canonicalXDR reports whether raw is exactly the XDR encoding of v, the value
+// just decoded from it. The go-stellar-sdk decoders stop at the end of the
+// value and ignore what follows, so bytes after it would otherwise travel
+// unread: past the signer's inspection in a request, and into the caller's
+// hands in a response.
+func canonicalXDR(v encoding.BinaryMarshaler, raw []byte) bool {
+	encoded, err := v.MarshalBinary()
+	return err == nil && bytes.Equal(encoded, raw)
+}
 
 // Version is the protocol version this package speaks.
 //

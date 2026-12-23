@@ -263,8 +263,8 @@ func decodeBatchLine(index int, line string) batchInput {
 		return in
 	}
 
-	var envelope xdr.TransactionEnvelope
-	if envelopeErr := xdr.SafeUnmarshalBase64(line, &envelope); envelopeErr == nil {
+	envelope, envelopeErr := soroauth.DecodeTransactionEnvelope(line)
+	if envelopeErr == nil {
 		if entries, entriesErr := soroauth.EnvelopeEntries(envelope); entriesErr == nil {
 			in.Err = newErrorf(ExitUsageError,
 				"input is a transaction envelope carrying %d authorization entries; batch mode takes one entry per line",

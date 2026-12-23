@@ -13,12 +13,12 @@
 # reproducer becomes a committed regression seed through an ordinary pull
 # request, like any other change.
 #
-# The same workflow carries the scheduled batch signing soak (`soak` below):
-# the golden vectors signed continuously, under the race detector, with the
-# goroutine count and live heap asserted against a warm-up baseline after
-# every round. It is the steady-state counterpart to the searches above —
-# see docs/soak.md for a reported run and the measurements behind the
-# tolerances.
+# The same workflow carries the scheduled batch and delegate-tree signing soak
+# (`soak` below): the golden vectors and a three-level delegate tree signed
+# continuously, under the race detector, with the goroutine count and live heap
+# asserted against a warm-up baseline after every round. It is the steady-state
+# counterpart to the searches above — see docs/soak.md for a reported run, the
+# negative control, and the measurements behind the tolerances.
 name: continuous-fuzz
 
 on:
@@ -168,14 +168,17 @@ jobs:
             gh issue create --title "$title" --body-file issue.md
           fi
 
-  # The batch signing soak: the committed golden vectors signed continuously
-  # from several goroutines for ten minutes, with the race detector on, and
-  # after every round an assertion that the bytes still match the vectors and
-  # that the goroutine count and live heap settled back to the baseline taken
-  # after the warm-up. The fuzz jobs above search for new inputs; this one
-  # watches the steady state the service actually runs in, which a single
-  # `go test -race` run is too short to say anything about. docs/soak.md
-  # reports a real run and the measurements the tolerances come from.
+  # The batch and delegate-tree signing soak: the committed golden vectors and
+  # a deterministic delegate tree signed continuously from several goroutines
+  # for ten minutes, with the race detector on, and after every round an
+  # assertion that the bytes still match and that the goroutine count and live
+  # heap settled back to the baseline taken after the warm-up. The budget is ten
+  # minutes of signing (job timeout 30 minutes); it runs nightly, on push to
+  # main, and on demand, never on pull requests. The fuzz jobs above search for
+  # new inputs; this one watches the steady state the service actually runs in,
+  # which a single `go test -race` run is too short to say anything about.
+  # docs/soak.md reports a real run, the deliberate-leak negative control, and
+  # the measurements the tolerances come from.
   soak:
     name: soak TestSoakBatchSigning
     runs-on: ubuntu-latest

@@ -11,7 +11,7 @@ variable "environment" {
 variable "name_prefix" {
   type        = string
   description = "Short prefix applied to every resource name. Keep it under 20 characters."
-  default     = "soroauth-verification"
+  default     = "soroauth-verify"
 
   validation {
     condition     = length(var.name_prefix) <= 20
