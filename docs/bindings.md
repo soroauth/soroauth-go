@@ -5,8 +5,7 @@ status, and their platform support.
 
 ## c
 
-- **Install Method:** Build from source using `go build -buildmode=c-shared` or
-  the repository Makefile targets.
+- **Install Method:** Build from source with `bindings/c/build.sh`.
 - **Platform Support:** Linux and macOS only.
 
 ## jvm
@@ -37,6 +36,7 @@ status, and their platform support.
 
 ## wasm
 
-- **Install Method:** Installed via npm (`@soroauth/wasm`).
+- **Install Method:** Build from source. `@soroauth/wasm` is not published to
+  npm yet.
 - **Platform Support:** Cross-platform (WebAssembly / browser / Node.js
   runtime).
