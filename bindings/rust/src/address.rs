@@ -31,11 +31,15 @@ pub fn parse_address(address: &str) -> Result<ScAddress, Error> {
 pub fn format_address(address: &ScAddress) -> Result<String, Error> {
     match address {
         ScAddress::Account(AccountId(PublicKey::PublicKeyTypeEd25519(Uint256(raw)))) => {
-            Ok(stellar_strkey::ed25519::PublicKey(*raw).to_string())
+            Ok(stellar_strkey::ed25519::PublicKey(*raw)
+                .to_string()
+                .as_str()
+                .to_owned())
         }
-        ScAddress::Contract(ContractId(Hash(raw))) => {
-            Ok(stellar_strkey::Contract(*raw).to_string())
-        }
+        ScAddress::Contract(ContractId(Hash(raw))) => Ok(stellar_strkey::Contract(*raw)
+            .to_string()
+            .as_str()
+            .to_owned()),
         _ => Err(Error::InvalidAddress(
             "<non-account, non-contract address>".to_string(),
         )),
