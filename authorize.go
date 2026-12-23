@@ -165,11 +165,16 @@ func formatAddressBytes(encoded []byte) (string, error) {
 // of DecodeAuthorizationEntry, but a caller may have decoded it with the SDK's
 // own default or built it in memory, and this walk must not be the thing that
 // follows a pathological tree to the end.
-func delegateNodesOf(nodes []xdr.SorobanDelegateSignature, depth int) ([]credentialNode, error) {
+//
+// The nodes are appended to out, in the same pre-order a recursive flatten
+// gives, and the extended slice is returned. Appending into one slice keeps
+// the walk linear: returning a slice per level and copying it into the
+// parent's moved every node once per level above it, which is quadratic in a
+// delegate chain's depth.
+func delegateNodesOf(out []credentialNode, nodes []xdr.SorobanDelegateSignature, depth int) ([]credentialNode, error) {
 	if err := checkTraversalDepth(depth); err != nil {
 		return nil, err
 	}
-	var out []credentialNode
 	for i := range nodes {
 		encoded, err := addressBytes(nodes[i].Address)
 		if err != nil {
@@ -179,11 +184,10 @@ func delegateNodesOf(nodes []xdr.SorobanDelegateSignature, depth int) ([]credent
 		// entry being filled in; the slice is never regrown here.
 		out = append(out, credentialNode{encoded: encoded, signature: &nodes[i].Signature})
 
-		nested, err := delegateNodesOf(nodes[i].NestedDelegates, depth+1)
+		out, err = delegateNodesOf(out, nodes[i].NestedDelegates, depth+1)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, nested...)
 	}
 	return out, nil
 }
@@ -206,11 +210,10 @@ func credentialNodes(entry *xdr.SorobanAuthorizationEntry) ([]credentialNode, er
 	nodes := []credentialNode{{encoded: topLevel, signature: &credentials.Signature}}
 
 	if entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates {
-		delegates, err := delegateNodesOf(entry.Credentials.AddressWithDelegates.Delegates, 1)
+		nodes, err = delegateNodesOf(nodes, entry.Credentials.AddressWithDelegates.Delegates, 1)
 		if err != nil {
 			return nil, err
 		}
-		nodes = append(nodes, delegates...)
 	}
 
 	return nodes, nil
@@ -413,8 +416,12 @@ func AuthorizeEntry(
 	signature, err := signer.Sign(ctx, preimage, payload)
 	if err != nil {
 		config.hook.emit(ctx, HookEvent{Phase: HookPhaseSign, CredentialType: credentialTypeName(entry.Credentials.Type), TargetAddress: target, ValidUntilLedger: validUntilLedger, Error: err})
-		if auditErr := emitAuditRecord(ctx, config.auditSink, entry, target, validUntilLedger, networkPassphrase, payload, auditNodeCount(entry), AuditDecisionRefused, err); auditErr != nil {
-			return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize entry: audit: %w", auditErr)
+		// auditNodeCount walks the whole tree, so it runs only when there is
+		// a sink to receive the record; emitAuditRecord ignores a nil sink.
+		if config.auditSink != nil {
+			if auditErr := emitAuditRecord(ctx, config.auditSink, entry, target, validUntilLedger, networkPassphrase, payload, auditNodeCount(entry), AuditDecisionRefused, err); auditErr != nil {
+				return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize entry: audit: %w", auditErr)
+			}
 		}
 		return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize entry: %w", err)
 	}
@@ -439,8 +446,10 @@ func AuthorizeEntry(
 
 	config.hook.emit(ctx, HookEvent{Phase: HookPhasePostSign, CredentialType: credentialTypeName(entry.Credentials.Type), TargetAddress: target, ValidUntilLedger: validUntilLedger})
 
-	if auditErr := emitAuditRecord(ctx, config.auditSink, entry, target, validUntilLedger, networkPassphrase, payload, auditNodeCount(entry), AuditDecisionSigned, nil); auditErr != nil {
-		return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize entry: audit: %w", auditErr)
+	if config.auditSink != nil {
+		if auditErr := emitAuditRecord(ctx, config.auditSink, entry, target, validUntilLedger, networkPassphrase, payload, auditNodeCount(entry), AuditDecisionSigned, nil); auditErr != nil {
+			return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize entry: audit: %w", auditErr)
+		}
 	}
 
 	return signed, nil
