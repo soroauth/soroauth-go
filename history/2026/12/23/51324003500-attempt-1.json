@@ -1,0 +1,145 @@
+{
+  "measured_at": "2026-12-23T12:32:30Z",
+  "method": "Wall-clock critical-path span from the earliest included job started_at to the latest included job completed_at across all included PR workflow runs for the same head commit and branch; job durations are reported alongside for attribution.",
+  "earliest_start": "2026-12-23T11:44:36Z",
+  "latest_completion": "2026-12-23T12:25:36Z",
+  "budget_seconds": 1800,
+  "noise_slack_seconds": 120,
+  "enforced_budget_seconds": 1920,
+  "critical_path_seconds": 2460,
+  "headroom_seconds": -540,
+  "within_budget": false,
+  "included": [
+    {
+      "name": "ci.yml/contracts build and test",
+      "seconds": 379
+    },
+    {
+      "name": "ci.yml/the service matches the committed spec",
+      "seconds": 121
+    },
+    {
+      "name": "security.yml/codeql",
+      "seconds": 103
+    },
+    {
+      "name": "ci.yml/c binding shared corpus conformance",
+      "seconds": 54
+    },
+    {
+      "name": "security.yml/Scan dependencies for vulnerabilities",
+      "seconds": 47
+    },
+    {
+      "name": "ci.yml/verify SBOM toolchain",
+      "seconds": 35
+    },
+    {
+      "name": "ci.yml/vet and test",
+      "seconds": 25
+    },
+    {
+      "name": "security.yml/main health",
+      "seconds": 24
+    },
+    {
+      "name": "security.yml/cspell markdown",
+      "seconds": 18
+    },
+    {
+      "name": "ci.yml/CHANGELOG consistency",
+      "seconds": 17
+    },
+    {
+      "name": "ci.yml/golden vectors are reproducible",
+      "seconds": 16
+    },
+    {
+      "name": "ci.yml/changed workflows run on this pull request",
+      "seconds": 15
+    },
+    {
+      "name": "security.yml/Scan for committed secrets",
+      "seconds": 14
+    },
+    {
+      "name": "security.yml/internal links resolve",
+      "seconds": 14
+    },
+    {
+      "name": "security.yml/supply chain scan",
+      "seconds": 13
+    },
+    {
+      "name": "security.yml/dependency review",
+      "seconds": 6
+    },
+    {
+      "name": "ci.yml/detect changed paths",
+      "seconds": 5
+    }
+  ],
+  "excluded": {
+    "branch-protection-drift.yml": "scheduled/manual workflow; compares the live ruleset against the committed policy and does not gate PRs",
+    "ci-action.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-adapters.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-devcontainer.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-freighter.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-go.yml": "push-only advisory workflow; coverage/fuzz/bench are not PR gates",
+    "ci-grpc.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-image.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-jvm.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-node.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-otel-example.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-packaging.yml": "release-gated/scheduled packaging verification: installs the published release through Homebrew and Nix and does not gate pull requests",
+    "ci-parity.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-pre-release.yml": "release workflow; runs on pre-release tags, not PRs",
+    "ci-python.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-rust.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-sdk-main.yml": "scheduled/manual advisory workflow; not a PR gate",
+    "ci-wasm.yml": "explicitly advisory: the wasm core and TypeScript wrapper require a js/wasm and wasip1 build plus Node; the job is path-filtered on pull requests, runs on push to main and on demand, and does not gate pull requests",
+    "cost-report.yml": "reports the actual PR runtime after ci completes and maintains ci-runtime-history; measurement does not gate the pull request",
+    "e2e.yml": "scheduled/manual live-network workflow; not a PR gate",
+    "fuzz.yml": "scheduled/manual advisory workflow; not a PR gate",
+    "release-jvm.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "release-python.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "release.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "reproducible.yml": "scheduled/manual release verification workflow; not a PR gate",
+    "rpc-drift.yml": "scheduled/manual weekly RPC replay; reports testnet drift and does not gate PRs",
+    "terraform.yml": "path-filtered offline Terraform validation workflow; the standalone job is not an always-on PR gate",
+    "verify-release.yml": "manual release verification workflow; not a PR gate",
+    "vulnerability-scan.yml": "scheduled/manual workflow; scans artifacts already published to their registries and does not gate PRs",
+    "wallet-conformance.yml": "scheduled/manual weekly wallet conformance run; reports drift and does not gate PRs"
+  },
+  "ci_run": {
+    "id": 51324003500,
+    "run_attempt": 1,
+    "head_sha": "80701bdcfd19dba61bb468451c517b0d7ab8547f",
+    "head_branch": "docs/issue-657-bindings-index",
+    "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51324003500",
+    "created_at": "2026-12-23T11:44:36Z",
+    "updated_at": "2026-12-23T12:25:36Z"
+  },
+  "workflows": [
+    {
+      "workflow": "ci.yml",
+      "run_id": 51324003500,
+      "run_attempt": 1,
+      "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51324003500",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-23T11:44:36Z",
+      "updated_at": "2026-12-23T12:25:36Z"
+    },
+    {
+      "workflow": "security.yml",
+      "run_id": 51324003330,
+      "run_attempt": 1,
+      "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51324003330",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-23T11:44:36Z",
+      "updated_at": "2026-12-23T12:07:19Z"
+    }
+  ]
+}
