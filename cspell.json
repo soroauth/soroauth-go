@@ -610,7 +610,8 @@
     "plists",
     "Polin",
     "readyz",
-    "unreachability"
+    "unreachability",
+    "buildmode"
   ],
   "ignorePaths": [
     "node_modules",

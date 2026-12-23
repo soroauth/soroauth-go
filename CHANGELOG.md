@@ -62,6 +62,12 @@ this project adheres to
 
 ### Added
 
+- `NewPayloadReplayGuard`, a signer wrapper that refuses to sign a payload it
+  has already signed or is signing, from a bounded process-local history, and
+  a conformance suite run over every shipped signer. (#763, #942)
+- A complete worked `Signer` example (`internal/readmesnippets.ExampleSigner`)
+  that `docs/adding-a-signer.md` points to, tested by
+  `custom_signer_conformance_test.go`. (#776)
 - docs: a bindings index (`docs/bindings.md`) listing the install status,
   publishing path and platform support of all six language bindings (#657)
 - Add `RuleInvocationDepth` ("invocation-depth") to the host rule set as an
