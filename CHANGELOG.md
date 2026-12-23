@@ -62,6 +62,8 @@ this project adheres to
 
 ### Added
 
+- docs: a bindings index (`docs/bindings.md`) listing the install status,
+  publishing path and platform support of all six language bindings (#657)
 - Add `RuleInvocationDepth` ("invocation-depth") to the host rule set as an
   offline-checked rule. The sub-invocation tree is bounded at `MaxDecodeDepth`
   (64) levels, the library's decode-safety bound. `validateInvocationRules` now
