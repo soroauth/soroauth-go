@@ -53,19 +53,19 @@ replay" case). In practice this case requires the caller to deliberately share a
 signing key across accounts. It is not a risk in the common single-signer
 pattern.
 
-**CAP-71-02 notes:** this arm is **not deprecated, removed, or unsafe**. CAP-71-02
-has a section explicitly titled "No deprecation of `SOROBAN_CREDENTIALS_ADDRESS`"
-and states only that deprecation *may* be considered in protocol 28 or later.
-The Protocol 28 upgrade guide lists no removal. `rs-soroban-env` main still
-handles this arm.
+**CAP-71-02 notes:** this arm is **not deprecated, removed, or unsafe**.
+CAP-71-02 has a section explicitly titled "No deprecation of
+`SOROBAN_CREDENTIALS_ADDRESS`" and states only that deprecation _may_ be
+considered in protocol 28 or later. The Protocol 28 upgrade guide lists no
+removal. `rs-soroban-env` main still handles this arm.
 
 ---
 
 ## Arm 2 — address V2 (`SOROBAN_CREDENTIALS_ADDRESS_V2`)
 
-Defined in CAP-71-01 and CAP-71-02 (protocol 27+). Identical to arm 1 except
-the signed preimage is `ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS` (10)
-and includes the signer's address.
+Defined in CAP-71-01 and CAP-71-02 (protocol 27+). Identical to arm 1 except the
+signed preimage is `ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS` (10) and
+includes the signer's address.
 
 **Use when:**
 
@@ -81,7 +81,8 @@ upgraded without resigning.
 
 **How to get V2:** either call `UpgradeToV2` on a simulation-returned entry, or
 set `SimulateTransactionRequest.UseUpgradedAuth = true` in the RPC call. The
-latter asks for V2 on a best-effort basis; check the returned arm before signing.
+latter asks for V2 on a best-effort basis; check the returned arm before
+signing.
 
 ---
 
@@ -95,8 +96,8 @@ to) signing itself.
 
 - The authorizing account is a **custom smart-contract account** whose
   `__check_auth` calls `delegate_account_auth` for external G-account signers.
-- Multiple G-account signers must collectively authorize a single account without
-  a multisig threshold on a classic account.
+- Multiple G-account signers must collectively authorize a single account
+  without a multisig threshold on a classic account.
 - You want to avoid putting the signer set on-chain on the classic-account
   threshold (it may be a contract concern, not a Stellar account concern).
 
@@ -136,12 +137,12 @@ case does not apply. All delegates sign the **same** payload bound to the
 
 ## Protocol version requirements
 
-| Arm | Introduced      | Minimum on-chain protocol |
-| --- | --------------- | ------------------------- |
-| 0   | CAP-46-11, P20  | 20                        |
-| 1   | CAP-46-11, P20  | 20                        |
-| 2   | CAP-71-01, P27  | 27                        |
-| 3   | CAP-71-01, P27  | 27                        |
+| Arm | Introduced     | Minimum on-chain protocol |
+| --- | -------------- | ------------------------- |
+| 0   | CAP-46-11, P20 | 20                        |
+| 1   | CAP-46-11, P20 | 20                        |
+| 2   | CAP-71-01, P27 | 27                        |
+| 3   | CAP-71-01, P27 | 27                        |
 
 Mainnet and testnet are on protocol 29 as of the date of this document. Protocol
 version requirements are only a constraint if you operate a private network that
@@ -184,7 +185,8 @@ in the common single-signer pattern.
 
 - [docs/glossary.md](glossary.md) — terms used here, with CAP citations.
 - [ARCHITECTURE.md](../ARCHITECTURE.md) — the preimage table and signing flow.
-- [docs/host-rules.md](host-rules.md) — the host constraints on delegate ordering.
+- [docs/host-rules.md](host-rules.md) — the host constraints on delegate
+  ordering.
 - [docs/multi-party-signing.md](multi-party-signing.md) — patterns for M-of-N
   signing across all arms.
 - [docs/wrong-signature-runbook.md](wrong-signature-runbook.md) — what to do

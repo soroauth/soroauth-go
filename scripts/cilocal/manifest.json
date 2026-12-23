@@ -236,7 +236,9 @@
       "run": [
         "record tool versions",
         "run signing-path benchmarks",
-        "fail on allocation or byte regression"
+        "fail on allocation or byte regression",
+        "check package map is up to date",
+        "check performance doc values are within budget"
       ]
     },
     "ci-parity.yml/js-drift": {

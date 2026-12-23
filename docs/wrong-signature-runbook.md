@@ -15,16 +15,16 @@ preimage, payload, or signature — a potential library fault.
 Evidence is lost fastest in this scenario. Capture everything in this list
 **before** retrying, amending, or resubmitting.
 
-| Item | How to capture | Why it matters |
-| ---- | -------------- | -------------- |
+| Item                                   | How to capture                                            | Why it matters                                                         |
+| -------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
 | The entry as it was **before** signing | Your code's pre-sign entry base64, or the simulate output | The preimage depends on the unsigned entry's nonce and invocation tree |
-| The entry as it was **after** signing | Your code's post-sign entry base64 | The signed entry is the evidence; don't discard it |
-| The `validUntilLedger` value used | The value passed to `AuthorizeEntry` | The preimage encodes this, not the entry's stored expiration |
-| The network passphrase | `testnet` / `public` / custom | The preimage encodes the network ID |
-| The signer address | The `G…` address passed or returned by `signer.Address()` | Needed to identify which credential node was targeted |
-| The transaction hash (if submitted) | From the submission response or `stellar.expert` | Needed to retrieve the submitted envelope |
-| The raw error from the host (if any) | The `soroban_sdk` error or RPC error string | Distinguishes library fault, caller fault, and host change |
-| The soroauth version | `go list -m github.com/soroauth/soroauth-go` | Needed to identify if this is a known issue |
+| The entry as it was **after** signing  | Your code's post-sign entry base64                        | The signed entry is the evidence; don't discard it                     |
+| The `validUntilLedger` value used      | The value passed to `AuthorizeEntry`                      | The preimage encodes this, not the entry's stored expiration           |
+| The network passphrase                 | `testnet` / `public` / custom                             | The preimage encodes the network ID                                    |
+| The signer address                     | The `G…` address passed or returned by `signer.Address()` | Needed to identify which credential node was targeted                  |
+| The transaction hash (if submitted)    | From the submission response or `stellar.expert`          | Needed to retrieve the submitted envelope                              |
+| The raw error from the host (if any)   | The `soroban_sdk` error or RPC error string               | Distinguishes library fault, caller fault, and host change             |
+| The soroauth version                   | `go list -m github.com/soroauth/soroauth-go`              | Needed to identify if this is a known issue                            |
 
 **Nonces and payloads are not secrets. Seeds are. Never include a signing seed
 in a public issue, bug report, or Slack message.**
@@ -149,8 +149,8 @@ Before filing a GitHub issue:
 
 If you believe this is a library fault, report it privately first:
 
-> **Private reporting:** use GitHub Security Advisories for this repository.
-> See [SECURITY.md](../SECURITY.md) for instructions. A wrong-signature bug in a
+> **Private reporting:** use GitHub Security Advisories for this repository. See
+> [SECURITY.md](../SECURITY.md) for instructions. A wrong-signature bug in a
 > library that moves funds is a security-relevant report even if no funds were
 > lost.
 
