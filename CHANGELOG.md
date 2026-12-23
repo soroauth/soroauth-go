@@ -8,6 +8,11 @@ this project adheres to
 
 ## [Unreleased]
 
+- Read an empty `bytes` value back from canonical JSON. The encoder writes a
+  zero-length `ScBytes` as `"bytes":""`, which is its canonical base64, but the
+  decoder refused the empty string, so a valid entry carrying an empty bytes
+  signature or argument could not round-trip; `FuzzCanonicalJSON` found it, and
+  the input is now a committed regression seed. (#394)
 - Make the supply-chain scanner's check 1 report a helper that cannot run
   instead of passing clean, keep `node_modules` out of the Go package graph,
   give every package a coverage floor or a stated exclusion and check that on

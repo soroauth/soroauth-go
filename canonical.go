@@ -1332,7 +1332,7 @@ func decodeCanonicalScVal(value canonicalScVal, depth int) (xdr.ScVal, error) {
 		if err := requireScValFields(value, "bytes"); err != nil {
 			return xdr.ScVal{}, err
 		}
-		decoded, err := decodeCanonicalBase64(*value.Bytes)
+		decoded, err := decodeCanonicalBytes(*value.Bytes)
 		if err != nil {
 			return xdr.ScVal{}, err
 		}
@@ -1700,6 +1700,19 @@ func marshalCanonicalXDRValue(value interface{}) ([]byte, error) {
 		}
 	}()
 	return encoded, err
+}
+
+// decodeCanonicalBytes reads the value of a bytes ScVal. A zero-length ScBytes
+// is valid XDR and its canonical base64 is the empty string, which is exactly
+// what encodeCanonicalScVal writes for it, so "" decodes to empty bytes here.
+// Every other base64 field (invalid-UTF-8 text, XDR fallbacks) can never be
+// empty in a document the encoder produced, and decodeCanonicalBase64 keeps
+// refusing "" for them.
+func decodeCanonicalBytes(value string) ([]byte, error) {
+	if value == "" {
+		return []byte{}, nil
+	}
+	return decodeCanonicalBase64(value)
 }
 
 func decodeCanonicalBase64(value string) ([]byte, error) {

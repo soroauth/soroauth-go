@@ -114,6 +114,69 @@ func TestCanonicalJSONPreservesNilAndEmptyCollections(t *testing.T) {
 	assertCanonicalRoundTrip(t, entry)
 }
 
+// TestCanonicalJSONRoundTripsEmptyBytes pins the input FuzzCanonicalJSON found:
+// an ScvBytes of length zero is valid XDR, and the canonical base64 of zero
+// bytes is the empty string, so the encoder writes "bytes":"" and the decoder
+// must read it back. Each place a bytes value can sit in an entry is covered,
+// because the failure reached the credentials before the invocation.
+func TestCanonicalJSONRoundTripsEmptyBytes(t *testing.T) {
+	emptyBytes := func() xdr.ScVal {
+		value := xdr.ScBytes{}
+		return xdr.ScVal{Type: xdr.ScValTypeScvBytes, Bytes: &value}
+	}
+	var encoded string
+	for _, vector := range loadVectors(t) {
+		if vector.Name == "v2_single_testnet" {
+			encoded = vector.UnsignedEntryXDR
+			break
+		}
+	}
+	fixture := canonicalRoundTripEntry(t, encoded)
+	if fixture.Credentials.AddressV2 == nil || fixture.RootInvocation.Function.ContractFn == nil {
+		t.Fatal("v2_single_testnet fixture is missing or is not a V2 contract call")
+	}
+
+	tests := []struct {
+		name  string
+		build func(entry *xdr.SorobanAuthorizationEntry)
+	}{
+		{name: "top-level signature", build: func(entry *xdr.SorobanAuthorizationEntry) {
+			entry.Credentials.AddressV2.Signature = emptyBytes()
+		}},
+		{name: "invocation argument", build: func(entry *xdr.SorobanAuthorizationEntry) {
+			entry.RootInvocation.Function.ContractFn.Args = []xdr.ScVal{emptyBytes()}
+		}},
+		{name: "delegate signature", build: func(entry *xdr.SorobanAuthorizationEntry) {
+			credentials := *entry.Credentials.AddressV2
+			entry.Credentials = xdr.SorobanCredentials{
+				Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates,
+				AddressWithDelegates: &xdr.SorobanAddressCredentialsWithDelegates{
+					AddressCredentials: credentials,
+					Delegates: []xdr.SorobanDelegateSignature{{
+						Address:   credentials.Address,
+						Signature: emptyBytes(),
+					}},
+				},
+			}
+		}},
+	}
+	for _, test := range tests {
+		test := test
+		t.Run(test.name, func(t *testing.T) {
+			entry := canonicalRoundTripEntry(t, encoded)
+			test.build(&entry)
+			document, err := MarshalCanonicalJSON(entry)
+			if err != nil {
+				t.Fatalf("encoding canonical JSON: %v", err)
+			}
+			if !bytes.Contains(document, []byte(`"bytes":""`)) {
+				t.Fatalf("document does not spell empty bytes as \"\":\n%s", document)
+			}
+			assertCanonicalRoundTrip(t, entry)
+		})
+	}
+}
+
 func TestCanonicalJSONRejectsInvalidDocuments(t *testing.T) {
 	var entry xdr.SorobanAuthorizationEntry
 	for _, vector := range loadVectors(t) {
