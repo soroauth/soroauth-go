@@ -62,6 +62,7 @@
     "buffer",
     "buffers",
     "build",
+    "buildmode",
     "buildvcs",
     "byte",
     "bytemare",

@@ -15,7 +15,7 @@ edition = "2021"
 
 [dependencies]
 soroauth = { path = "$REPO/bindings/rust" }
-stellar-xdr = { version = "=28.0.0", features = ["base64"] }
+stellar-xdr = { version = "=30.0.0", features = ["base64"] }
 hex = "=0.4.3"
 EOF
 cat >src/main.rs <<'EOF'

@@ -41,7 +41,7 @@ use stellar_xdr::{
 
 /// The exact stellar-xdr version this harness is pinned to. The value is baked
 /// in by `build.rs` from `Cargo.lock`, never typed here.
-pub const REQUIRED_STELLAR_XDR_VERSION: &str = "28.0.0";
+pub const REQUIRED_STELLAR_XDR_VERSION: &str = "30.0.0";
 
 /// The stellar-xdr version the binary was actually built against, read from
 /// `Cargo.lock` by `build.rs`. It is `"unknown"` when the lockfile was absent.

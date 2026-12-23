@@ -126,7 +126,10 @@ pub fn signing_key_for_label(label: &str) -> SigningKey {
 
 /// The G… address of a signing key.
 fn account_address(key: &SigningKey) -> String {
-    stellar_strkey::ed25519::PublicKey(key.verifying_key().to_bytes()).to_string()
+    stellar_strkey::ed25519::PublicKey(key.verifying_key().to_bytes())
+        .to_string()
+        .as_str()
+        .to_owned()
 }
 
 /// The single `{public_key, signature}` map the host decodes as one
