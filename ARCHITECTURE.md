@@ -122,29 +122,51 @@ code before it can obtain a submittable envelope.
 
 ## Package map
 
-| File                 | Responsibility                                                                                                                                                                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `preimage.go`        | `Preimage` (variant selection), `Payload` (SHA-256), and `addressCredentials`, the accessor every arm shares                                                                                                                                                            |
-| `signer.go`          | The `Signer` interface, `NewEd25519Signer`, `NewAccountMultiSigner`, `SignerFunc`, and the account signature `ScVal` shape                                                                                                                                              |
-| `authorize.go`       | `AuthorizeEntry`, the credential-node walk, target matching, and the resign/expiration guards                                                                                                                                                                           |
-| `delegates.go`       | `Delegate`, `WithDelegates`, `ValidateDelegateOrder` — the CAP-71-01 tree                                                                                                                                                                                               |
-| `hostrules.go`       | `HostRules`, `ValidateEntry`, `HostRuleError`, `MaxDelegateDepth` — every host rule on an entry's ordering and canonical form, with its rs-soroban-env citation, checked in one place before signing (docs/host-rules.md)                                               |
-| `hostvalue.go`       | The host's ScVal order (map keys) and depth budget model, which ValidateEntry applies                                                                                                                                                                                   |
-| `invocation.go`      | `AuthorizeInvocation` and nonce generation                                                                                                                                                                                                                              |
-| `upgrade.go`         | `UpgradeToV2`                                                                                                                                                                                                                                                           |
-| `verify.go`          | `VerifyEntry` → `VerificationReport`: rebuilds the payload from an entry as it stands and decides each classic-account signature, reporting a per-node verdict (`verified`, `unsigned`, `invalid`, `cannot_check`)                                                      |
-| `inspect.go`         | `Inspect` → `EntryInfo`, structural reporting only                                                                                                                                                                                                                      |
-| `diff.go`            | `DiffEntries` → `EntryDiff`: compares two entries and separates the changes that invalidate signatures (anything inside the HashIdPreimage) from the ones that do not (the delegate tree, and the signatures themselves)                                                |
-| `batch.go`           | `AuthorizeAll`, all-or-nothing                                                                                                                                                                                                                                          |
-| `envelope.go`        | `EnvelopeEntries`, `InspectEnvelope`, `AuthorizeEnvelope`, `EnvelopePayloads` — the entry-shaped functions applied to a whole `TransactionEnvelope`                                                                                                                     |
-| `expiration.go`      | `ExpirationAfter`                                                                                                                                                                                                                                                       |
-| `address.go`         | `ParseAddress` / `FormatAddress` (G… and C… only)                                                                                                                                                                                                                       |
-| `errors.go`          | The eleven exported sentinels, plus the three typed address errors (`NoMatchingCredentialNodeError`, `DuplicateDelegateError`, `MissingSignerError`) that wrap them for `errors.As`                                                                                     |
-| `internal/xdrcopy`   | Deep copy by XDR round-trip                                                                                                                                                                                                                                             |
-| `cmd/soroauth`       | CLI: `payload`, `sign`, `delegates`, `inspect`, `doctor`, `cross-compile`. `inspect`, `payload` and `sign` take a whole envelope as well as a single entry, and work out which they were handed                                                                         |
-| `remote/`            | The HTTP signing protocol: `Request`/`Response`, a reference `Server`, and a client `Signer` that satisfies `soroauth.Signer`. Transmits the preimage, not just the digest; the server recomputes the digest and refuses a mismatch. The root module does not import it |
-| `server/`            | The HTTP verification service: `POST /verify` with the CLI's verdicts and JSON shape, plus `GET /healthz`. Stateless, holds no keys; served by `soroauth-server`, built with `make server`                                                                              |
-| `adapters/walletsdk` | A **separate Go module**: the wallet-SDK-shaped adapter. The root module does not import it, so no wallet SDK is a dependency of soroauth                                                                                                                               |
+The table below is generated from the repository's actual package list by
+`scripts/gen-pkgmap`. Run `go run ./scripts/gen-pkgmap ARCHITECTURE.md` to
+regenerate it. A drift check in CI
+(`go run ./scripts/gen-pkgmap --check ARCHITECTURE.md`) fails when the file is
+out of date, so a new package cannot be added without updating the map. Only the
+generated section is managed this way; the narrative above and below the markers
+is hand-written and unchanged.
+
+<!-- BEGIN GENERATED PACKAGE MAP -->
+
+| Package                           | Purpose                                                                                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.`                               | Package soroauth builds, signs, and inspects Soroban authorization entries for all four credential arms.                                             |
+| `bindings/c/panicguard`           | Package panicguard provides a CGO-safe panic barrier for use in C binding layers.                                                                    |
+| `cmd/difffuzz`                    | Command difffuzz is a fuzzing harness for DiffEntries, checking that two independently signed entries of the same kind produce a valid diff.         |
+| `cmd/gencorpus`                   | Command gencorpus writes a seed fuzzing corpus from the committed golden vectors.                                                                    |
+| `cmd/soroauth`                    | Command soroauth is the CLI for building, signing, and inspecting Soroban authorization entries.                                                     |
+| `cmd/soroauthwasi`                | Command soroauthwasi is the WASI build of the soroauth CLI, for use in browser and edge environments.                                                |
+| `conformance`                     | Package conformance runs the cross-implementation conformance suite against a soroauth signing stack.                                                |
+| `conformance/cmd/conformance-run` | Command conformance-run executes the conformance suite and reports results as JSON.                                                                  |
+| `e2e`                             | Package e2e contains end-to-end tests that run against the Stellar testnet.                                                                          |
+| `examples/remote-signer`          | Package main demonstrates using a remote HTTP signer with soroauth.                                                                                  |
+| `fireblocks`                      | Package fireblocks provides a soroauth.Signer backed by the Fireblocks MPC custody platform.                                                         |
+| `frost`                           | Package frost provides a FROST (Flexible Round-Optimized Schnorr Threshold) signing adapter for soroauth.                                            |
+| `integrations/action`             | Package action provides a GitHub Actions helper for soroauth-based signing workflows.                                                                |
+| `internal/decodepolicy`           | Package decodepolicy enforces the depth and size limits applied when decoding untrusted XDR.                                                         |
+| `internal/doccheck`               | Package doccheck verifies that every exported identifier in a package has a doc comment.                                                             |
+| `internal/invariants`             | Package invariants provides assertion helpers used in tests and debug builds.                                                                        |
+| `internal/readmesnippets`         | Package readmesnippets extracts and verifies the code snippets embedded in README.md.                                                                |
+| `internal/wasmcore`               | Package wasmcore provides the low-level WASM section reader shared by the CLI and the WASI build.                                                    |
+| `internal/xdrcopy`                | Package xdrcopy deep-copies XDR structs via marshal/unmarshal so callers never share memory with library internals.                                  |
+| `policy`                          | Package policy provides a Signer decorator that enforces caller-supplied signing policies before delegating to an inner Signer.                      |
+| `remote`                          | Package remote implements the HTTP signing protocol: a reference server and a client Signer that transmits the preimage rather than just the digest. |
+| `rpcflow`                         | Package rpcflow provides the two-pass simulation and submission flow for Soroban transactions.                                                       |
+| `rpcflow/rpcfixture`              | Package rpcfixture provides deterministic RPC stubs for testing rpcflow without a live network.                                                      |
+| `scripts/changelog-check`         | Command changelog-check verifies that CHANGELOG.md contains an entry for the version named in go.mod.                                                |
+| `scripts/checkbench`              | Command checkbench fails when a signing-path benchmark exceeds its committed alloc or byte budget.                                                   |
+| `scripts/checkcov`                | Command checkcov fails when test coverage for a package falls below its committed floor.                                                             |
+| `scripts/cibudget`                | Command cibudget reports and gates the total CI wall-clock budget across all workflows.                                                              |
+| `scripts/cilocal`                 | Command cilocal runs the full CI suite locally in Docker, mirroring the GitHub Actions environment.                                                  |
+| `scripts/docsite`                 | Command docsite builds the repository's Markdown documentation into a navigable, searchable static HTML site.                                        |
+| `scripts/frozengen`               | Command frozengen regenerates the frozen golden vectors and fails if the output differs from what is committed.                                      |
+| `scripts/gen-pkgmap`              | Command gen-pkgmap generates the package-map section of ARCHITECTURE.md from the repository's actual package list.                                   |
+
+<!-- END GENERATED PACKAGE MAP -->
 
 ## Untrusted input
 

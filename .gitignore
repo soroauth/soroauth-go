@@ -6,6 +6,7 @@
 /cmd/soroauth/soroauth
 *.test
 *.out
+*.exe
 /bin/
 
 # Build output of cmd/gencorpus. An 8 MB compiled binary was committed to the

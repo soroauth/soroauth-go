@@ -185,3 +185,7 @@ jobs:
         run: go test -run '^$' -bench . -benchmem -count=1 . | tee bench.out
       - name: fail on allocation or byte regression
         run: go run ./scripts/checkbench bench.out testdata/bench/budgets.json
+      - name: check performance doc values are within budget
+        run: go run ./scripts/checkperf docs/performance-characteristics.md testdata/bench/budgets.json
+      - name: check package map is up to date
+        run: go run ./scripts/gen-pkgmap --check ARCHITECTURE.md

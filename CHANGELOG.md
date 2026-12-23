@@ -99,6 +99,14 @@ this project adheres to
   `current_ledger > signatureExpirationLedger`, so the expiration ledger itself
   is still valid. Also document the canonical JSON rules and the muxed-address
   refusal, both of which were implicit in the code. (#871, #872)
+- Add a JSON Schema for the `soroauth-verification` Helm chart's values, so a
+  wrong type or an unknown key fails at install time rather than as a
+  crash-looping pod, and document every value with its type, default and effect.
+  (#882)
+- State each binding's publish status, registry, package name and version in
+  `docs/sdk-support.md`, and record that CAP-85 adds no credential arm and no
+  signing-preimage variant, so it needs no change to preimage construction.
+  (#847, #849, #879)
 - Classify this branch's three new workflows in the pull-request runtime budget
   registry, and give every supply-chain finding a SARIF location. GitHub code
   scanning rejects an entire SARIF run when any one result has no location

@@ -1,6 +1,7 @@
 package soroauth
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -182,5 +183,59 @@ func TestCredentialArmStringMatchesInspect(t *testing.T) {
 	}
 	if checked != len(armBehaviors) {
 		t.Errorf("checked %d SDK credentials types, but %d arms are defined", checked, len(armBehaviors))
+	}
+}
+
+// TestArmBehaviorsExhaustive verifies that every entry in armBehaviors has a
+// corresponding XDR SorobanCredentialsType and that credentialTypeToArm maps
+// it back to the same arm. This is the compile-time-equivalent exhaustiveness
+// check Go cannot enforce with a switch: if a new XDR arm is added upstream,
+// adding it to armBehaviors without a matching credentialTypeToArm case causes
+// this test to fail.
+func TestArmBehaviorsExhaustive(t *testing.T) {
+	// Build a reverse map: arm name → XDR type, by iterating all valid enum values.
+	var credentialsType xdr.SorobanCredentialsType
+	xdrForArm := make(map[CredentialArm]xdr.SorobanCredentialsType)
+	for v := int32(-16); v < 1024; v++ {
+		if !credentialsType.ValidEnum(v) {
+			continue
+		}
+		xdrType := xdr.SorobanCredentialsType(v)
+		arm := credentialTypeToArm(xdrType)
+		if arm != "" {
+			xdrForArm[arm] = xdrType
+		}
+	}
+
+	// Every arm in armBehaviors must have an XDR type that maps back to it.
+	for arm := range armBehaviors {
+		xdrType, ok := xdrForArm[arm]
+		if !ok {
+			t.Errorf("arm %q is in armBehaviors but no XDR SorobanCredentialsType maps to it via credentialTypeToArm; add a case to credentialTypeToArm", arm)
+			continue
+		}
+		// Cross-check the reverse direction.
+		if got := credentialTypeToArm(xdrType); got != arm {
+			t.Errorf("credentialTypeToArm(%v) = %q, want %q", xdrType, got, arm)
+		}
+	}
+}
+
+// TestGetArmBehaviorUnknownCredentialsTypeReturnsUnsupported asserts that
+// GetArmBehavior refuses an XDR credentials type that is not in armBehaviors
+// with ErrUnsupportedCredentials. This is the fail-closed default: a new XDR
+// arm that has not been handled yet is refused at run time rather than silently
+// accepted.
+func TestGetArmBehaviorUnknownCredentialsTypeReturnsUnsupported(t *testing.T) {
+	// Construct a credentials value with an XDR discriminant that no arm handles.
+	// SorobanCredentialsType(999) is not a valid enum value in the current SDK,
+	// so credentialTypeToArm returns "" and GetArmBehavior must return an error.
+	unknown := xdr.SorobanCredentials{Type: xdr.SorobanCredentialsType(999)}
+	_, err := GetArmBehavior(unknown)
+	if err == nil {
+		t.Fatal("GetArmBehavior returned nil error for an unknown credentials type; want ErrUnsupportedCredentials")
+	}
+	if !errors.Is(err, ErrUnsupportedCredentials) {
+		t.Errorf("GetArmBehavior error = %v; want errors.Is(err, ErrUnsupportedCredentials) == true", err)
 	}
 }
