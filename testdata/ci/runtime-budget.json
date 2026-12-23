@@ -39,6 +39,7 @@
     "terraform.yml": "path-filtered offline Terraform validation workflow; the standalone job is not an always-on PR gate",
     "verify-release.yml": "manual release verification workflow; not a PR gate",
     "vulnerability-scan.yml": "scheduled/manual workflow; scans artifacts already published to their registries and does not gate PRs",
-    "wallet-conformance.yml": "scheduled/manual weekly wallet conformance run; reports drift and does not gate PRs"
+    "wallet-conformance.yml": "scheduled/manual weekly wallet conformance run; reports drift and does not gate PRs",
+    "merge-gate.yml": "event-driven merge gate (issue comments, workflow_run, schedule); it sets the auto-merge status after ci and security finish and does not add PR runtime"
   }
 }

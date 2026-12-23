@@ -1,0 +1,17 @@
+{
+  "maintainers": [
+    "ciscokwiz"
+  ],
+  "required_checks": [
+    "supply chain scan",
+    "vet and test",
+    "golden vectors are reproducible",
+    "contracts build and test"
+  ],
+  "status_context": "auto-merge",
+  "merge_method": "merge",
+  "after_merge": [
+    "ci.yml",
+    "security.yml"
+  ]
+}

@@ -154,6 +154,10 @@ jobs:
           make branch-policy-check
       - name: test all
         run: go test -race ./...
+      # The merge gate's own tests (scripts/merge_gate_test.py). Standard
+      # library only; they make no network call (docs/merge-gate.md).
+      - name: test the merge gate script
+        run: python3 -I -B scripts/merge_gate_test.py -v
       # The parity regression test lives in the e2e package, so the tag hides it
       # from `go test ./...`, but it needs no network: it reads the committed
       # report when a live one is absent (e2e/testdata/parity_regression.json).
