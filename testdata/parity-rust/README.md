@@ -42,7 +42,7 @@ contract workspace uses, so a clean checkout builds with a known compiler.
 
 ## The pinned version
 
-`Cargo.toml` requires `stellar-xdr` exactly (`=28.0.0`) and `Cargo.lock` is
+`Cargo.toml` requires `stellar-xdr` exactly (`=30.0.0`) and `Cargo.lock` is
 committed. The build script reads the version cargo actually resolved out of
 `Cargo.lock` and bakes it into the binary; the harness refuses to run unless
 that value is exactly the pinned one, the way `testdata/gen/gen.mjs` refuses to
