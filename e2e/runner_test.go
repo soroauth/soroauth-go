@@ -117,6 +117,13 @@ type scenarioSpec struct {
 	// host reported the budget failure rather than the P-256 one. The value
 	// is measured, not guessed; see e2e/README.md.
 	headroom uint32
+
+	// extraReadOnly is added to the read-only footprint of the simulated
+	// transaction data. It exists for a refusal raised by a contract the
+	// recording pass never loaded (a nested contract delegate): without its
+	// instance in the footprint the host would refuse the transaction for the
+	// footprint and never reach the check the scenario is about.
+	extraReadOnly []xdr.LedgerKey
 }
 
 // runScenario is the one runner every scenario uses: record, sign with
@@ -172,6 +179,18 @@ func runScenario(t *testing.T, h *harness, spec scenarioSpec) submission {
 	// assembleTransaction, so harness.assembleWithHeadroom attaches the
 	// simulated SorobanTransactionData explicitly — and 5. sign the
 	// envelope as the payer.
+	if len(spec.extraReadOnly) > 0 {
+		var data xdr.SorobanTransactionData
+		if err := xdr.SafeUnmarshalBase64(sim.TransactionDataXDR, &data); err != nil {
+			t.Fatalf("decoding the simulated transaction data: %v", err)
+		}
+		data.Resources.Footprint.ReadOnly = append(data.Resources.Footprint.ReadOnly, spec.extraReadOnly...)
+		encoded, err := xdr.MarshalBase64(data)
+		if err != nil {
+			t.Fatalf("encoding the simulated transaction data: %v", err)
+		}
+		sim.TransactionDataXDR = encoded
+	}
 	finalTx := h.assembleWithHeadroom(t, h.account(t, spec.payer.Address()), spec.op, sim, headroom)
 	finalTx, err = finalTx.Sign(h.passphrase, spec.payer)
 	if err != nil {

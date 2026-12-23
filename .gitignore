@@ -7,6 +7,11 @@
 *.test
 *.out
 /bin/
+
+# Build output of cmd/gencorpus. An 8 MB compiled binary was committed to the
+# repository root in #465 and sat on main until it was noticed; nobody reviews a
+# binary, and this one was referenced by nothing.
+/gencorpus
 /_site/
 /packages.txt
 

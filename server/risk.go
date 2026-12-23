@@ -2,9 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/http"
 
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -63,7 +60,6 @@ func (s *server) riskHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
 	requestID := newRequestID()
 	fail := func(entry string, status int, msg string) {
 		if err := s.emitAudit(r.Context(), AuditRecord{
@@ -79,16 +75,9 @@ func (s *server) riskHandler(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, r, status, msg)
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, status, err := s.readBody(w, r)
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			s.metrics.recordLimitRejection(limitBody)
-			fail("", http.StatusRequestEntityTooLarge,
-				fmt.Sprintf("request body exceeds the %d-byte limit", s.cfg.MaxBodyBytes))
-			return
-		}
-		fail("", http.StatusBadRequest, "reading request body: "+err.Error())
+		fail("", status, err.Error())
 		return
 	}
 

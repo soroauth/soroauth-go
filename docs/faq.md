@@ -248,3 +248,228 @@ boundary, and it lives in
 No. It is proven byte-for-byte against `@stellar/stellar-sdk@17.1.0` and run
 live on testnet, and neither of those is an audit. See
 [Status](../README.md#status) and [SECURITY.md](../SECURITY.md).
+
+---
+
+## Errors from `soroauth explain-error`
+
+Every error that `soroauth explain-error` recognizes has a corresponding entry
+here. The two descriptions are kept in sync: when a mapping changes in
+`cmd/soroauth/explain_error.go`, the matching entry below must be updated in the
+same commit.
+
+Use `soroauth explain-error --entry <base64>` to get the explanation inline; use
+this page when you encounter the error in a log and want to look it up without
+running the CLI.
+
+### `source-account`: source-account credentials carry no signature payload
+
+**When you see it:** `soroauth` returns `ErrSourceAccountCredentials` when asked
+to sign (or explain) an entry whose credential arm is
+`SOROBAN_CREDENTIALS_SOURCE_ACCOUNT` (arm value 0).
+
+**What it means:** the entry authorizes the transaction's own source account.
+That account is authorized by the transaction envelope itself — the classic
+Ed25519 or multisig signature on the outer transaction — and no
+`SorobanAuthorizationEntry` signature is needed.
+
+**CAP reference:** CAP-46-11 §3.
+
+**What to do:** pass the entry through unchanged. `AuthorizeEntry` and
+`AuthorizeAll` already do this transparently; you do not need to handle
+source-account entries yourself.
+
+---
+
+### `expiration`: signature expiration ledger is in the past
+
+**When you see it:** `ErrInvalidExpiration` — from `AuthorizeEntry` when
+`validUntilLedger == 0`, from `ExpirationAfter` on overflow or a zero `ledgers`
+argument, or from `explain-error` when the stored `signatureExpirationLedger` is
+in the past.
+
+**What it means:** the host rejects an entry when
+`current_ledger > signatureExpirationLedger`. The expiration ledger itself is
+still accepted (the check is strictly greater-than).
+
+**CAP reference:** CAP-71-01 §5.1.
+
+**What to do:** call `ExpirationAfter(latestLedger, n)` where `latestLedger`
+comes from `soroauth expiration --rpc-url …` or the RPC's `getLatestLedger`
+response, and `n` is the number of ledgers you want the signature to stay valid.
+The result is the value to pass to `--valid-until`.
+
+---
+
+### `missing-signer`: no signer whose address matches the entry
+
+**When you see it:** `ErrMissingSigner` — from `AuthorizeAll` when it finds an
+address-arm entry whose top-level address has no matching signer in the provided
+slice.
+
+**What it means:** `AuthorizeAll` treats a missing signer as an error rather
+than silently skipping the entry, because a skipped entry means a transaction
+that pays fees and fails on-chain.
+
+**CAP reference:** CAP-71-01 §5.2.
+
+**What to do:** add the missing signer to the slice you pass to `AuthorizeAll`,
+or handle the entry separately before calling `AuthorizeAll` on the remainder.
+Run `soroauth inspect --entry <b64>` to see which address is missing.
+
+---
+
+### `no-matching-node`: no credential node matches the target address
+
+**When you see it:** `ErrNoMatchingCredentialNode` — from `AuthorizeEntry` when
+the target address (from `ForAddress` or `signer.Address()`) does not appear in
+any credential node of the entry.
+
+**What it means:** for the legacy and V2 arms, the entry's single node must
+match the target exactly. For the delegates arm, the target must appear in the
+top-level or delegate tree. When no node matches, `soroauth` refuses to sign
+rather than writing a signature to the wrong node.
+
+**CAP reference:** CAP-71-01 §5.3.
+
+**What to do:** check that you are passing the right signer. For a delegates
+entry, verify the signer's address is registered as a delegate. Use
+`soroauth inspect --entry <b64>` to see the full delegate tree and confirm which
+addresses are present.
+
+---
+
+### `already-signed`: credential node is already signed
+
+**When you see it:** `ErrAlreadySigned` — from `AuthorizeEntry` when the target
+node already carries a non-`Void`, non-empty signature and `AllowResign` was not
+passed. Also returned by `WithDelegates` and `UpgradeToV2` when the source entry
+already has a signature (the old signature becomes invalid when the credential
+arm changes).
+
+**What it means:** re-signing overwrites an existing signature. In the delegates
+arm, every node commits to the same payload (which includes the expiration), so
+overwriting one node with a different expiration silently invalidates all the
+others. `soroauth` refuses by default to protect the other parties' signatures.
+
+**CAP reference:** CAP-71-01 §5.4.
+
+**What to do:** if you genuinely want to replace a signature (e.g. extending the
+expiration), pass `AllowResign()` to `AuthorizeEntry`. Note that for a delegates
+entry you can only resign when the stored expiration matches the new
+`validUntilLedger` — `soroauth` enforces this even with `AllowResign` to protect
+the other nodes. If you need a new expiration for all parties, start from an
+unsigned entry.
+
+---
+
+### `unsupported`: unsupported credentials arm
+
+**When you see it:** `ErrUnsupportedCredentials` — from `AuthorizeEntry`,
+`WithDelegates`, `UpgradeToV2`, or the `explain-error` command when the entry's
+credential arm is not `source_account`, `address` (V1), `address_v2`, or
+`address_with_delegates`.
+
+**What it means:** this library version does not handle that arm. Future
+protocol versions may introduce new credential arms.
+
+**CAP reference:** CAP-71-02 §2.
+
+**What to do:** upgrade to a newer library version that supports the arm, or
+file an issue if you believe the arm should already be supported.
+
+---
+
+### `signature-mismatch`: signature does not verify against the payload
+
+**When you see it:** `ErrSignatureMismatch` — from `NewEd25519Signer.Sign` when
+the signer's self-verification step fails. This is a defensive check; it
+indicates that the keypair or the payload bytes are corrupt.
+
+**CAP reference:** CAP-71-01 §5.5.
+
+**What to do:** verify that the keypair you passed to `NewEd25519Signer` is the
+correct key for the credential address. If you are using a custom signer
+(`SignerFunc`), no self-verification is performed — the error will only surface
+on-chain.
+
+---
+
+### `too-many-signatures`: too many signatures for a classic account
+
+**When you see it:** from `NewAccountMultiSigner` when more than 20 keys are
+provided. The Soroban host enforces `MAX_ACCOUNT_SIGNATURES = 20`.
+
+**CAP reference:** CAP-71-01 §5.6.
+
+**What to do:** reduce the number of keys. A classic account multisig is capped
+at 20 signers by the host contract in `rs-soroban-env`.
+
+---
+
+### `nonce-consumed`: nonce already consumed
+
+**When you see it:** from the host when a transaction reuses a nonce that was
+already consumed by an earlier authorization check in the same ledger. The host
+rejects the entry with an error that the `explain-error` command categorizes as
+`nonce-consumed`.
+
+**CAP reference:** CAP-71-01 §5.1.
+
+**What to do:** use a fresh nonce for each authorization. `AuthorizeInvocation`
+generates an 8-byte cryptographically random nonce automatically. Never reuse
+the same `SorobanAuthorizationEntry` across multiple transaction submissions.
+
+---
+
+### `resource-budget`: resource budget exceeded
+
+**When you see it:** from the host when a transaction exceeds the per-ledger
+resource budget (CPU instructions, memory, or call-tree depth).
+
+**CAP reference:** CAP-46-11 §4.
+
+**What to do:** simplify the contract invocation — reduce sub-invocation depth
+or the number of contract calls. The enforcing simulation pass
+(`simulateTransaction` in enforce mode) will report the resource usage before
+you submit; use it to diagnose which resource is exhausted.
+
+---
+
+### `unknown-delegate`: delegate is not registered in the account's stored signers
+
+**When you see it:** when the host's `__check_auth` returns `UnknownDelegate`
+because a delegate in the entry's delegates arm is not in the modular account's
+stored signer list.
+
+**CAP reference:** CAP-71-01 §5.7.
+
+**What to do:** call the account contract's registration function (e.g.
+`grant_delegate`) to add the delegate before submitting the transaction, or
+remove the unregistered delegate from the entry.
+
+---
+
+### `contract-unknown-delegate`: host returned UnknownDelegate
+
+**When you see it:** a contract-level `UnknownDelegate` error from the modular
+account contract, surfaced by the host during authorization checks.
+
+**CAP reference:** CAP-71-01 §5.7 and host sources.
+
+**What to do:** same as `unknown-delegate` above. Run `soroauth inspect` to see
+which delegate is in the entry and verify it against the account's on-chain
+signer list.
+
+---
+
+### `contract-no-delegates`: account has zero stored signers
+
+**When you see it:** when the host's `__check_auth` returns `NoDelegates`
+because the account has no delegates stored at all.
+
+**CAP reference:** CAP-71-01 §5.7 and host sources.
+
+**What to do:** the account must have at least one signer registered before it
+can authorize via delegates. Call the account contract's constructor or
+registration function to set up the initial signer list.

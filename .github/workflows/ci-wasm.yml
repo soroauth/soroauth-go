@@ -27,6 +27,8 @@ on:
     branches: [main]
     paths:
       - 'wasm/**'
+      - 'integrations/browser-extension/**'
+      - 'examples/browser-passkey/**'
       - '*.go'
       - 'cmd/**'
       - 'go.mod'
@@ -57,7 +59,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: wasm/ts/package-lock.json
+          cache-dependency-path: |
+            wasm/ts/package-lock.json
+            integrations/browser-extension/package-lock.json
       - name: record tool versions
         run: bash .github/scripts/record-tool-versions.sh go . node wasm/ts/package-lock.json
       # The core builds only for js/wasm, so `go build ./...` on the host skips
@@ -96,6 +100,13 @@ jobs:
           npm ci
           npm run check:types
           npm run typecheck
+          npm test
+      # Installs from the committed lockfile, then runs the extension's tests
+      # against the wasm core and wrapper built above.
+      - name: browser extension tests
+        working-directory: integrations/browser-extension
+        run: |
+          npm ci
           npm test
       - name: e2e wasm integration exercise
         run: |

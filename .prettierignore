@@ -26,3 +26,6 @@ testdata/vectors
 .tools
 **/*.min.js
 **/*.min.css
+
+# Generated from a golden vector; delegate_walkthrough_test.go owns its bytes.
+docs/delegate-walkthrough.md

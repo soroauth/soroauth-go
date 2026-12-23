@@ -167,19 +167,19 @@ var hostRules = []HostRule{
 	{
 		ID:      RuleAccountSignature,
 		Summary: "A signed classic-account node carries 1 to 20 {public_key, signature} maps with strictly ascending public keys.",
-		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:25, 64-67 and 181-213 (read at soroban-env-host 30.0.1)",
-		Offline: true,
-	},
-	{
-		ID:      RuleInvocationDepth,
-		Summary: fmt.Sprintf("The sub-invocation tree is at most %d levels deep (MaxDecodeDepth); the library's decode-safety bound, not a host limit.", MaxDecodeDepth),
-		Source:  "soroban-env-host/src/budget/limits.rs:41 (DEFAULT_HOST_DEPTH_LIMIT = 100); soroauth decode.go:MaxDecodeDepth",
+		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:25 (MAX_ACCOUNT_SIGNATURES), 64-67 and 181-213 (read at soroban-env-host 30.0.1)",
 		Offline: true,
 	},
 	{
 		ID:      RuleCreateContractAuth,
 		Summary: "An authorized create-contract call names a Wasm or external-reference executable and an address-based contract ID preimage.",
 		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:82-104, built for every authentication at auth.rs:2749-2750",
+		Offline: true,
+	},
+	{
+		ID:      RuleInvocationDepth,
+		Summary: fmt.Sprintf("The sub-invocation tree is at most %d levels deep (MaxDecodeDepth); the library's decode-safety bound, not a host limit.", MaxDecodeDepth),
+		Source:  "soroban-env-host/src/budget/limits.rs:41 (DEFAULT_HOST_DEPTH_LIMIT = 100); soroauth decode.go:MaxDecodeDepth",
 		Offline: true,
 	},
 	{

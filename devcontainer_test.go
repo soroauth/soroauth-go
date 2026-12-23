@@ -2,7 +2,9 @@ package soroauth
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -26,6 +28,7 @@ var pinFiles = []string{
 	"e2e/contracts/stellar-cli.sha256",
 	"bindings/rust/rust-toolchain.toml",
 	"testdata/parity-rust/rust-toolchain.toml",
+	"testdata/host-probe/rust-toolchain.toml",
 }
 
 func readRepoFile(t *testing.T, path string) string {
@@ -220,5 +223,118 @@ func TestContributingPresentsTheDevcontainerAsAnOption(t *testing.T) {
 	}
 	if !strings.Contains(text, "not required") {
 		t.Error("CONTRIBUTING.md must say the dev container is not required: the local instructions stay the reference")
+	}
+}
+
+// A rust-toolchain.toml added anywhere in the repository is a toolchain CI will
+// use, so the container has to copy it: the list above may not lag behind.
+func TestEveryRustToolchainFileReachesTheDevcontainer(t *testing.T) {
+	listed := map[string]bool{}
+	for _, pin := range pinFiles {
+		listed[pin] = true
+	}
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules" || d.Name() == "target") {
+			return fs.SkipDir
+		}
+		if d.Name() == "rust-toolchain.toml" && !listed[filepath.ToSlash(path)] {
+			t.Errorf("%s is not in pinFiles, so the dev container does not install it", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pinnedGo is the version setup-go resolves from go.mod and pins.sh installs:
+// the toolchain line, else the go line.
+func pinnedGo(t *testing.T) string {
+	t.Helper()
+	mod := readRepoFile(t, "go.mod")
+	for _, pattern := range []string{`(?m)^toolchain go(\S+)$`, `(?m)^go (\S+)$`} {
+		if m := regexp.MustCompile(pattern).FindStringSubmatch(mod); m != nil {
+			return m[1]
+		}
+	}
+	t.Fatal("go.mod pins no Go version")
+	return ""
+}
+
+func pinnedNode(t *testing.T) string {
+	t.Helper()
+	m := regexp.MustCompile(`"node"\s*:\s*">=(\d+\.\d+\.\d+)"`).FindStringSubmatch(readRepoFile(t, "testdata/gen/package.json"))
+	if m == nil {
+		t.Fatal("testdata/gen/package.json pins no engines.node")
+	}
+	return m[1]
+}
+
+// The container reads its versions through pins.sh, and the command a
+// contributor runs to see them is pins.sh itself. Both must report what the
+// files CI reads actually say.
+func TestPinsScriptReportsTheRepositoryPins(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil || filepath.Separator != '/' {
+		t.Skip("needs a POSIX bash")
+	}
+	out, err := exec.Command(bash, ".devcontainer/pins.sh").CombinedOutput()
+	if err != nil {
+		t.Fatalf("pins.sh: %v\n%s", err, out)
+	}
+	want := "go " + pinnedGo(t) + "\n" +
+		"node >=" + pinnedNode(t) + "\n" +
+		"rust " + rustChannel(t, "e2e/contracts/rust-toolchain.toml") + "\n" +
+		"stellar-cli " + strings.TrimSpace(readRepoFile(t, "e2e/contracts/stellar-cli.version")) + "\n"
+	if string(out) != want {
+		t.Errorf("pins.sh printed:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+// workflowDrift lists the toolchain versions a workflow types that differ from
+// the pin files. go-version-file and matrix expressions carry no version of
+// their own and are not matched.
+func workflowDrift(text, goPin, nodePin, rustPin string) []string {
+	var drift []string
+	check := func(pattern, tool, want string) {
+		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(text, -1) {
+			if m[1] != want {
+				drift = append(drift, tool+" "+m[1]+", the pin is "+want)
+			}
+		}
+	}
+	nodeMajor, _, _ := strings.Cut(nodePin, ".")
+	check(`(?m)^\s*go-version:\s*["']?(\d[\w.]*)`, "go", goPin)
+	check(`(?m)^\s*node-version:\s*["']?(\d+)`, "node", nodeMajor)
+	check(`(?m)^\s*toolchain:\s*["']?(\d[\w.]*)`, "rust", rustPin)
+	check(`rustup (?:toolchain install|default)\s+(\d[\w.]*)`, "rust", rustPin)
+	return drift
+}
+
+func TestWorkflowsUseThePinnedToolchains(t *testing.T) {
+	paths, err := filepath.Glob(".github/workflows/*.yml")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no workflows found: %v", err)
+	}
+	goPin, nodePin := pinnedGo(t), pinnedNode(t)
+	rustPin := rustChannel(t, "e2e/contracts/rust-toolchain.toml")
+	for _, path := range paths {
+		for _, d := range workflowDrift(readRepoFile(t, path), goPin, nodePin, rustPin) {
+			t.Errorf("%s uses %s", path, d)
+		}
+	}
+}
+
+func TestWorkflowDriftIsReported(t *testing.T) {
+	text := "  go-version: '1.0.0'\n  node-version: \"18\"\n  toolchain: 1.1.0\n  run: rustup default 1.2.0\n"
+	if got := workflowDrift(text, "9.9.9", "22.0.0", "3.3.3"); len(got) != 4 {
+		t.Fatalf("drift = %v, want all four", got)
+	}
+	same := "  go-version: '9.9.9'\n  node-version: 22\n  go-version-file: go.mod\n  node-version: ${{ matrix.node }}\n"
+	if got := workflowDrift(same, "9.9.9", "22.0.0", "3.3.3"); len(got) != 0 {
+		t.Fatalf("drift = %v, want none", got)
 	}
 }

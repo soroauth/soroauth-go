@@ -331,7 +331,8 @@
         "typescript wrapper",
         "e2e wasm integration exercise",
         "validate CDN layout and Subresource Integrity hashes",
-        "demo checks"
+        "demo checks",
+        "browser extension tests"
       ]
     },
     "ci-adapters.yml/adapter": {

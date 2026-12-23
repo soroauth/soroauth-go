@@ -87,6 +87,10 @@ func TestEveryCLICommandHasJSONSuccessAndFailure(t *testing.T) {
 			success: []string{"--entry", vector.SignedEntryXDR, "--network", "testnet"},
 			failure: []string{"--entry", "not-base64", "--network", "testnet"},
 		},
+		"bundle": {
+			success: []string{"create", "--entry", vector.UnsignedEntryXDR, "--network", "testnet", "--valid-until", "1234567"},
+			failure: []string{"create", "--entry", "not-base64", "--network", "testnet", "--valid-until", "1"},
+		},
 		"diff": {
 			success: []string{"--before", vector.UnsignedEntryXDR, "--after", vector.UnsignedEntryXDR},
 			failure: []string{"--before", "not-base64", "--after", vector.UnsignedEntryXDR},

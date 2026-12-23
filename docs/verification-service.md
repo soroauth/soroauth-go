@@ -113,6 +113,25 @@ The graceful-shutdown deadline is fixed at 10s and is not configurable; a signal
 drains the API before the metrics listener, so a final scrape still describes a
 live process.
 
+## Limits against hostile clients
+
+| Variable               | Default   | Bound                                                                             |
+| ---------------------- | --------- | --------------------------------------------------------------------------------- |
+| `READ_HEADER_TIMEOUT`  | `5s`      | A client that dribbles headers is disconnected.                                   |
+| `BODY_READ_TIMEOUT`    | `2s`      | A body that has not fully arrived gets 408 and the connection is closed.          |
+| `READ_TIMEOUT`         | `5s`      | Whole request, headers and body.                                                  |
+| `WRITE_TIMEOUT`        | `10s`     | Writing the response.                                                             |
+| `IDLE_TIMEOUT`         | `120s`    | An idle keep-alive connection is closed.                                          |
+| `MAX_HEADER_BYTES`     | `16384`   | Request line and headers (net/http adds 4096 bytes of slack); over it gets 431.   |
+| `MAX_BODY_BYTES`       | `1048576` | A larger declared length gets 413 unread; a chunked body is cut off at the limit. |
+| `READY_CHECK_INTERVAL` | `10s`     | How long `/readyz` reuses its self-verification result.                           |
+
+Zero and negative values are refused at startup, since `net/http` reads a zero
+timeout as no timeout. An upload holds a concurrency slot, so an authenticated
+caller that opens `MAX_CONCURRENT_REQUESTS` slow uploads can still cause 503s
+for up to `BODY_READ_TIMEOUT` at a time. There is no cap on open connections:
+put one in front of a directly exposed service.
+
 ## Threat model
 
 The service is hardened for untrusted exposure, but "hardened" is not the same
@@ -164,6 +183,9 @@ as "public internet, unexamined". What is now safe and what is still not:
   (`/proc/<pid>/environ`, `docker inspect`). Treat `AUTH_TOKEN` with the care
   any process environment deserves.
 
+`/readyz` is the readiness check, described in the
+[operator runbook](verification-service-runbook.md#probes).
+
 There is no authentication on `/healthz`, so a load balancer's check needs no
 token. It reports liveness and the version only: the stamped service `version`,
 the soroauth `library_version` linked into the binary and the build `commit`,
@@ -195,9 +217,9 @@ Prometheus. A test walks every gathered series and asserts each label name and
 value is in the set the code declares.
 
 - `method`: the standard methods; anything else is `other`.
-- `route`: `/verify`, `/risk`, `/healthz`, or `unmatched` — the path is logged
-  as the matched route template, so an arbitrary path cannot become a label or a
-  log-injection vector.
+- `route`: `/verify`, `/risk`, `/healthz`, `/readyz`, or `unmatched` — the path
+  is logged as the matched route template, so an arbitrary path cannot become a
+  label or a log-injection vector.
 - `status`: `200`, `400`, `401`, `404`, `405`, `413`, `429`, `500`, `503`;
   anything else is `other`.
 - `credential_type`: `source_account`, `address`, `address_v2`,

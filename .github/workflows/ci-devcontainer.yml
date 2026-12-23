@@ -22,6 +22,7 @@ on:
       - 'e2e/contracts/stellar-cli.sha256'
       - 'bindings/rust/rust-toolchain.toml'
       - 'testdata/parity-rust/rust-toolchain.toml'
+      - 'testdata/host-probe/rust-toolchain.toml'
       - 'Makefile'
       - '.github/workflows/ci-devcontainer.yml'
   schedule:

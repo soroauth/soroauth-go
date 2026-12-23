@@ -150,6 +150,126 @@ pub fn with_top_signature(signature: ScVal) -> SorobanAuthorizationEntry {
     entry(vec![], signature)
 }
 
+/// A delegates-arm entry with the given expiration ledger, for expiration boundary probes.
+pub fn entry_with_expiration(expiration_ledger: u32) -> SorobanAuthorizationEntry {
+    SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::AddressWithDelegates(
+            SorobanAddressCredentialsWithDelegates {
+                address_credentials: SorobanAddressCredentials {
+                    address: account(999_999),
+                    nonce: 1,
+                    signature_expiration_ledger: expiration_ledger,
+                    signature: ScVal::Void,
+                },
+                delegates: vec![].try_into().unwrap(),
+            },
+        ),
+        root_invocation: SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: ScAddress::Contract(ContractId(Hash([7; 32]))),
+                function_name: ScSymbol("f".try_into().unwrap()),
+                args: vec![].try_into().unwrap(),
+            }),
+            sub_invocations: vec![].try_into().unwrap(),
+        },
+    }
+}
+
+/// A delegates-arm entry with the given nonce, for nonce wire representation probes.
+pub fn entry_with_nonce(nonce: i64) -> SorobanAuthorizationEntry {
+    SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::AddressWithDelegates(
+            SorobanAddressCredentialsWithDelegates {
+                address_credentials: SorobanAddressCredentials {
+                    address: account(999_999),
+                    nonce,
+                    signature_expiration_ledger: 100,
+                    signature: ScVal::Void,
+                },
+                delegates: vec![].try_into().unwrap(),
+            },
+        ),
+        root_invocation: SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: ScAddress::Contract(ContractId(Hash([7; 32]))),
+                function_name: ScSymbol("f".try_into().unwrap()),
+                args: vec![].try_into().unwrap(),
+            }),
+            sub_invocations: vec![].try_into().unwrap(),
+        },
+    }
+}
+
+/// A delegates-arm entry with an invocation tree `depth` sub-invocations deep.
+pub fn entry_with_invocation_depth(depth: u32) -> SorobanAuthorizationEntry {
+    fn sub_inv(d: u32) -> SorobanAuthorizedInvocation {
+        let sub = if d > 0 {
+            vec![sub_inv(d - 1)].try_into().unwrap()
+        } else {
+            vec![].try_into().unwrap()
+        };
+        SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: ScAddress::Contract(ContractId(Hash([7; 32]))),
+                function_name: ScSymbol("f".try_into().unwrap()),
+                args: vec![].try_into().unwrap(),
+            }),
+            sub_invocations: sub,
+        }
+    }
+    SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::AddressWithDelegates(
+            SorobanAddressCredentialsWithDelegates {
+                address_credentials: SorobanAddressCredentials {
+                    address: account(999_999),
+                    nonce: 1,
+                    signature_expiration_ledger: 100,
+                    signature: ScVal::Void,
+                },
+                delegates: vec![].try_into().unwrap(),
+            },
+        ),
+        root_invocation: sub_inv(depth),
+    }
+}
+
+/// A delegates-arm entry with `count` account ed25519 signatures in the top-level
+/// credential, for account signature limit probes.
+pub fn entry_with_account_sig_count(count: u32) -> SorobanAuthorizationEntry {
+    let sigs: Vec<ScVal> = (1..=count)
+        .map(|i| {
+            let mut key = [0u8; 32];
+            key[0] = i as u8;
+            map(vec![
+                (symbol("public_key"), bytes(&key)),
+                (symbol("signature"), bytes(&[i as u8; 64])),
+            ])
+        })
+        .collect();
+    // Top-level account credential for the account-signature shape.
+    SorobanAuthorizationEntry {
+        credentials: SorobanCredentials::AddressWithDelegates(
+            SorobanAddressCredentialsWithDelegates {
+                address_credentials: SorobanAddressCredentials {
+                    address: account(1),
+                    nonce: 1,
+                    signature_expiration_ledger: 100,
+                    signature: ScVal::Vec(Some(sigs.try_into().unwrap())),
+                },
+                delegates: vec![].try_into().unwrap(),
+            },
+        ),
+        root_invocation: SorobanAuthorizedInvocation {
+            function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
+                contract_address: ScAddress::Contract(ContractId(Hash([7; 32]))),
+                function_name: ScSymbol("f".try_into().unwrap()),
+                args: vec![].try_into().unwrap(),
+            }),
+            sub_invocations: vec![].try_into().unwrap(),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +371,81 @@ mod tests {
             ]))),
             Err("Error(Object, InvalidInput)".into())
         );
+    }
+
+    // --- Issue #878: nonce wire representation ---
+    // The nonce is an XDR Int64 (signed), so negative values and i64::MAX are
+    // valid wire encodings. These tests confirm the host accepts both at
+    // pre-registration (set_authorization_entries). Semantic checks such as
+    // nonce uniqueness happen at execution time, not here.
+    // Observed with soroban-env-host = "=30.0.1".
+
+    #[test]
+    fn nonce_negative_is_structurally_accepted() {
+        assert_eq!(host_accepts(&entry_with_nonce(-1)), Ok(()));
+    }
+
+    #[test]
+    fn nonce_max_i64_is_structurally_accepted() {
+        assert_eq!(host_accepts(&entry_with_nonce(i64::MAX)), Ok(()));
+    }
+
+    // --- Issue #881: host responses for violations ---
+    // For each offline rule soroauth enforces, record what the host does with a
+    // violating entry. Some violations cannot be encoded (the XDR library
+    // refuses them); those are marked "encoding refused".
+    // All tests observed with soroban-env-host = "=30.0.1".
+
+    // RuleValueDepth: a value nested past HostDepthLimit is refused with
+    // Error(Context, ExceededLimit).
+    #[test]
+    fn value_depth_exceeds_limit_is_refused() {
+        // Build a vec nested 101 levels deep (past the host's limit of 100).
+        let mut v = ScVal::Void;
+        for _ in 0..101 {
+            v = ScVal::Vec(Some(vec![v].try_into().unwrap()));
+        }
+        assert_eq!(
+            host_accepts(&with_top_signature(v)),
+            Err(EXCEEDED.to_string())
+        );
+    }
+
+    // RuleInvocationDepth: soroauth refuses an invocation tree deeper than
+    // MaxDecodeDepth (64), which is a library safety bound. The host has no
+    // equivalent structural check at pre-registration; a 100-level tree is
+    // accepted here (the depth limit applies to the call stack at execution time,
+    // not to the entry structure at pre-registration).
+    #[test]
+    fn invocation_depth_100_is_accepted_at_preregistration() {
+        assert_eq!(host_accepts(&entry_with_invocation_depth(100)), Ok(()));
+    }
+
+    // RuleExpirationReached: the host rejects when current_ledger >
+    // signature_expiration_ledger (> not >=). Both extremes of the u32 range
+    // are structurally accepted at pre-registration (the host cannot check the
+    // current ledger here). This confirms the XDR encoding is accepted and that
+    // the comparison is against >, so expiration_ledger=0 and =u32::MAX are
+    // both valid wire values. Source: verify_and_consume_nonce,
+    // soroban-env-host/src/auth.rs:2663-2673 (30.0.1).
+    #[test]
+    fn expiration_zero_is_structurally_accepted() {
+        assert_eq!(host_accepts(&entry_with_expiration(0)), Ok(()));
+    }
+
+    #[test]
+    fn expiration_max_is_structurally_accepted() {
+        assert_eq!(host_accepts(&entry_with_expiration(u32::MAX)), Ok(()));
+    }
+
+    // RuleAccountSignature: 20 signatures are accepted; 21 are not tested here
+    // because the host's check runs during account __check_auth execution, not
+    // at set_authorization_entries. The structural acceptance confirms the XDR
+    // shape is correct before the execution-time cap is reached.
+    #[test]
+    fn account_signatures_20_structurally_accepted() {
+        // 20 signatures = MAX_ACCOUNT_SIGNATURES (account_contract.rs:25).
+        assert_eq!(host_accepts(&entry_with_account_sig_count(20)), Ok(()));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-.TH SOROAUTH 1 "" "soroauth 9375847-dirty" "User Commands"
+.TH SOROAUTH 1 "" "soroauth v0.1.0" "User Commands"
 .SH NAME
 soroauth \- build, sign and inspect Soroban authorization entries
 .SH SYNOPSIS
@@ -25,7 +25,7 @@ Run
 .I command
 .B \-h
 for a command's own flags. With --json, a command prints a single JSON
-object on stdout and, on failure, a JSON object with an "error" field.
+object on stdout and, on failure, a versioned JSON error with code, message, field and exit code.
 .SH COMMANDS
 .TP
 .B payload
@@ -52,6 +52,12 @@ testnet, futurenet, public, or a literal network passphrase
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B sign
@@ -96,6 +102,12 @@ credential node to sign, when it is not the signer's own address
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B simulate
@@ -116,6 +128,12 @@ how long to wait for the simulation
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B submit
@@ -142,6 +160,12 @@ how long to wait for the enforcing pass, the send and the poll
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B delegates
@@ -171,6 +195,32 @@ JSON string defining nested delegate tree
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
+.RE
+.TP
+.B explain-error
+explain what a host/RPC error means for an authorization entry
+.RS
+.TP
+.B \-\-entry
+authorization entry or transaction envelope, as base64 XDR
+.TP
+.B \-\-network
+testnet, futurenet, public, or a literal network passphrase
+.TP
+.B \-\-json
+output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B inspect
@@ -187,7 +237,16 @@ the authorization entry or transaction envelope, as base64 XDR
 a file of entries to inspect, one base64 entry per line, or - for stdin
 .TP
 .B \-\-json
-accepted for consistency; inspect's output is always JSON
+output as JSON (default)
+.TP
+.B \-\-text
+output as human-readable text using EntryInfo.String()
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B tree
@@ -205,6 +264,12 @@ tree rendering: ascii or dot
 .TP
 .B \-\-json
 output structured JSON instead of a rendering
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B tui
@@ -228,6 +293,12 @@ name of environment variable holding the secret seed (required)
 .TP
 .B \-\-for
 target address to sign for (optional)
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B doctor
@@ -257,6 +328,12 @@ timeout for the network check
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B cross-compile
@@ -271,6 +348,12 @@ comma-separated GOOS/GOARCH pairs (default: all)
 .TP
 .B \-\-output-dir
 directory to write binaries (default: stdout only)
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B verify
@@ -297,6 +380,44 @@ accept unsigned nodes (a Void top-level node of a delegates entry is legitimate 
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
+.RE
+.TP
+.B bundle
+make and check an offline review bundle (create, verify)
+.RS
+.TP
+.B \-\-entry
+create: the authorization entry or transaction envelope, as base64 XDR
+.TP
+.B \-\-network
+create: testnet, futurenet, public, or a literal network passphrase
+.TP
+.B \-\-valid-until
+create: the last ledger at which the signature is valid
+.TP
+.B \-\-out
+create: write the bundle to this file
+.TP
+.B \-\-bundle
+verify: the bundle file, or - for stdin
+.TP
+.B \-\-expect-digest
+verify: the expected SHA-256 of the bundle file
+.TP
+.B \-\-json
+output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B diff
@@ -320,6 +441,12 @@ a file of entries to compare, one base64 entry per line, or - for stdin; paired 
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B completions
@@ -331,6 +458,12 @@ which shell: bash, zsh, or fish
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B man
@@ -342,11 +475,20 @@ write the page to this path instead of stdout
 .TP
 .B \-\-json
 output as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .TP
 .B wasm-budget
 measure the wasm core against a size ceiling
 .RS
+.TP
+.B \-\-target
+which artifact to measure by default: browser or wasi
 .TP
 .B \-\-out
 path to the wasm artifact to measure
@@ -365,6 +507,12 @@ command to build the artifact before measuring
 .TP
 .B \-\-json
 output the result as JSON
+.TP
+.B \-\-quiet
+print nothing on success; the exit code is the result
+.TP
+.B \-\-verbose
+explain the verdict on stderr without printing the entry or a secret
 .RE
 .SH GLOBAL FLAGS
 .TP

@@ -357,6 +357,8 @@ func TestServiceMatchesSpec(t *testing.T) {
 	}{
 		{"healthz", "GET", "GET", "/healthz", "", false, true, http.StatusOK},
 		{"healthz wrong method", "POST", "GET", "/healthz", "", false, false, http.StatusMethodNotAllowed},
+		{"readyz", "GET", "GET", "/readyz", "", false, true, http.StatusOK},
+		{"readyz wrong method", "POST", "GET", "/readyz", "", false, false, http.StatusMethodNotAllowed},
 		{"verify wrong method", "GET", "POST", "/verify", "", false, false, http.StatusMethodNotAllowed},
 		{"verify unauthenticated", "POST", "POST", "/verify", string(validBody), false, false, http.StatusUnauthorized},
 		{"verify malformed json", "POST", "POST", "/verify", "{", true, false, http.StatusBadRequest},

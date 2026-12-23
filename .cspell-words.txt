@@ -415,5 +415,6 @@ delocate
 manylinux
 initialisation
 GOMAXPROCS
+readyz
 exfiltration
 wasmtypesgen

@@ -94,8 +94,13 @@ build; both are build output and are never committed. From the repository root:
 ```sh
 ./wasm/build.sh
 (cd wasm/ts && npm ci && npm run build)
-cd integrations/browser-extension && npm test
+cd integrations/browser-extension && npm ci && npm test
 ```
+
+The extension declares no dependencies; its tests run on Node 22's built-in
+`node:test`. The only third-party packages on this path are the wrapper's build
+and test tools, pinned to exact versions in `wasm/ts`. Both directories commit a
+lockfile and CI installs with `npm ci`.
 
 `npm test` stages `vendor/` and runs the Node check, which exercises the report,
 the overlay (including that Escape rejects and only the approve button approves)

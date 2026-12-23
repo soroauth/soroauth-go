@@ -22,6 +22,8 @@ on:
       # file re-runs it. Without this line a change to this workflow
       # cannot validate itself.
       - ".github/workflows/ci-rust.yml"
+  schedule:
+    - cron: '0 6 * * 1'  # weekly Monday 06:00 UTC — catches host-probe drift
   workflow_dispatch:
 
 permissions:

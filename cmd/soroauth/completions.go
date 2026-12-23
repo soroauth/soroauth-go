@@ -238,6 +238,19 @@ var commandSpecs = []commandSpec{
 		},
 	},
 	{
+		Name:        "bundle",
+		Description: "make and check an offline review bundle (create, verify)",
+		Flags: []flagSpec{
+			{Name: "entry", Description: "create: the authorization entry or transaction envelope, as base64 XDR", TakesValue: true},
+			{Name: "network", Description: "create: testnet, futurenet, public, or a literal network passphrase", TakesValue: true, Values: namedNetworks},
+			{Name: "valid-until", Description: "create: the last ledger at which the signature is valid", TakesValue: true},
+			{Name: "out", Description: "create: write the bundle to this file", TakesValue: true},
+			{Name: "bundle", Description: "verify: the bundle file, or - for stdin", TakesValue: true},
+			{Name: "expect-digest", Description: "verify: the expected SHA-256 of the bundle file", TakesValue: true},
+			{Name: "json", Description: "output as JSON", TakesValue: false},
+		},
+	},
+	{
 		Name:        "diff",
 		Description: "compare two entries and report what changed",
 		Flags: []flagSpec{
