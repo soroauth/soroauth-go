@@ -511,18 +511,20 @@ test("the panel shows the payload hash the authenticator will sign", { skip }, a
 
 // --- passkey signature is only produced for contract addresses ---
 
-test("a passkey signature is only produced for a contract address, not a legacy address", { skip }, async () => {
+test("a passkey signature is only produced for an entry with a payload, not a source-account entry", { skip }, async () => {
   const soroauth = await core();
-  // Legacy (V1) entry: preimage returns ErrSourceAccountCredentials,
-  // so no payload exists to sign with a passkey.
-  const legacyV = vector("legacy_single_testnet.json");
+  // A source-account entry has no preimage (the transaction envelope
+  // authenticates it), so preimage returns ErrSourceAccountCredentials and
+  // there is no payload for a passkey to sign. legacy_single_testnet.json,
+  // which this used before, is a legacy address entry: it has a payload.
+  const legacyV = vector("source_account_testnet.json");
   await assert.rejects(
     signEntryWithPasskey({
       core: soroauth,
       entryXdr: legacyV.unsigned_entry_xdr,
       validUntilLedger: legacyV.valid_until_ledger,
       networkPassphrase: legacyV.network_passphrase,
-      publicKeyHex: "04" + "00".repeat(32), // valid P-256 key
+      publicKeyHex: "04" + "00".repeat(64), // a well-formed 65-byte uncompressed key
       expectedPayloadHex: "5dd421bd7c8454d1e152e4418b3c879cf4b7b5ba6442329c6b549a692937f8e8",
       credentials: {
         get: async () => {
@@ -530,11 +532,13 @@ test("a passkey signature is only produced for a contract address, not a legacy 
         },
       },
     }),
-    /source account credentials/,
+    /credentials are source-account/,
   );
 
-  // V2 (contract) entry: preimage succeeds and a passkey signature is produced.
-  const v2V = vector("v2_single_testnet.json");
+  // An entry for a contract address: preimage succeeds and a passkey
+  // signature is produced. v2_single_testnet.json, used before, is for a
+  // classic G account, whose signature must be the account signature vector.
+  const v2V = vector("v2_contract_address_testnet.json");
   const { payloadHex } = soroauth.preimage(
     v2V.unsigned_entry_xdr,
     v2V.valid_until_ledger,

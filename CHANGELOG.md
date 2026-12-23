@@ -8,6 +8,11 @@ this project adheres to
 
 ## [Unreleased]
 
+- Read an empty `bytes` value back from canonical JSON. The encoder writes a
+  zero-length `ScBytes` as `"bytes":""`, which is its canonical base64, but the
+  decoder refused the empty string, so a valid entry carrying an empty bytes
+  signature or argument could not round-trip; `FuzzCanonicalJSON` found it, and
+  the input is now a committed regression seed. (#394)
 - Make the supply-chain scanner's check 1 report a helper that cannot run
   instead of passing clean, keep `node_modules` out of the Go package graph,
   give every package a coverage floor or a stated exclusion and check that on
@@ -574,6 +579,12 @@ this project adheres to
 
 ### Fixed
 
+- The Helm chart's values schema accepts the `bodyReadTimeout`,
+  `readyCheckInterval` and `maxHeaderBytes` settings the chart has carried since
+  #898, so `helm lint` and the kind install pass again. (#898)
+- The gRPC service's generated Go code now carries the header CI's pinned buf
+  toolchain writes, so `generated code is in sync` passes again; the headers
+  committed in #693 named a local protoc. (#693)
 - Make `main` compile again after #941 and restore 150 lines of
   `docs/signers.md` that a stray code fence had turned into a code block. #941
   replaced `signertest`'s API without updating its four callers, redeclared

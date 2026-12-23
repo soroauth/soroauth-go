@@ -27,11 +27,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 
 	okxkeypair "github.com/okx/go-wallet-sdk/coins/stellar/keypair"
+	"github.com/stellar/go-stellar-sdk/strkey"
 	"github.com/stellar/go-stellar-sdk/xdr"
 
 	"github.com/soroauth/soroauth-go"
@@ -39,8 +42,19 @@ import (
 
 // conformanceVectorStep is one signing call from a golden vector.
 type conformanceVectorStep struct {
-	SignerLabel string  `json:"signer_label"`
-	ForAddress  *string `json:"for_address"`
+	SignerLabel string                     `json:"signer_label"`
+	ForAddress  *string                    `json:"for_address"`
+	Multisig    *conformanceVectorMultisig `json:"multisig,omitempty"`
+}
+
+// conformanceVectorMultisig marks a step that the reference signed with every
+// key of a classic multisig account rather than with one key: the account is
+// SignerLabel's account, and SignerLabels are the keys whose signatures the
+// credential node carries. It mirrors vectorMultisig in the root module's
+// golden_test.go. A step that has it cannot be signed with SignerLabel's key
+// alone: that produces a one-signature vector, not the reference's.
+type conformanceVectorMultisig struct {
+	SignerLabels []string `json:"signer_labels"`
 }
 
 // conformanceVector holds the fields from a golden vector file that the
@@ -114,6 +128,65 @@ func okxSignerForLabel(t *testing.T, label string) *okxkeypair.Full {
 	return kp
 }
 
+// okxMultisigSigner signs a classic multisig account's credential node with one
+// OKX keypair per label, each through FromOKXKeypair. Every adapter signer
+// returns a one-map vector ({public_key, signature}); the maps are gathered and
+// ordered by raw public key, ascending, because that is the order the host
+// requires of an account's signature vector (rs-soroban-env
+// soroban-env-host/src/builtin_contracts/account_contract.rs, "public keys are
+// not ordered") and the order the reference generator wrote. The adapter itself
+// is a single-key signer; this is how a caller holding several OKX keys for one
+// account puts their signatures together.
+func okxMultisigSigner(t *testing.T, account string, labels []string) soroauth.Signer {
+	t.Helper()
+	signers := make([]soroauth.Signer, 0, len(labels))
+	for _, label := range labels {
+		signer, err := FromOKXKeypair(okxSignerForLabel(t, label))
+		if err != nil {
+			t.Fatalf("FromOKXKeypair(%q): %v", label, err)
+		}
+		signers = append(signers, signer)
+	}
+	return soroauth.SignerFunc(account, func(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
+		type signed struct {
+			raw []byte
+			sig xdr.ScVal
+		}
+		all := make([]signed, 0, len(signers))
+		for _, signer := range signers {
+			value, err := signer.Sign(ctx, preimage, payload)
+			if err != nil {
+				return xdr.ScVal{}, fmt.Errorf("%s: %w", signer.Address(), err)
+			}
+			vec, ok := value.GetVec()
+			if !ok || vec == nil || len(*vec) != 1 {
+				return xdr.ScVal{}, fmt.Errorf("%s: adapter signature is not a one-entry vector", signer.Address())
+			}
+			raw, err := testRawPublicKey(signer.Address())
+			if err != nil {
+				return xdr.ScVal{}, err
+			}
+			all = append(all, signed{raw: raw, sig: (*vec)[0]})
+		}
+		sort.Slice(all, func(i, j int) bool { return bytes.Compare(all[i].raw, all[j].raw) < 0 })
+		out := make(xdr.ScVec, 0, len(all))
+		for _, s := range all {
+			out = append(out, s.sig)
+		}
+		ptr := &out
+		return xdr.ScVal{Type: xdr.ScValTypeScvVec, Vec: &ptr}, nil
+	})
+}
+
+// testRawPublicKey decodes a G… address to its 32 raw ed25519 key bytes.
+func testRawPublicKey(address string) ([]byte, error) {
+	raw, err := strkey.Decode(strkey.VersionByteAccountID, address)
+	if err != nil {
+		return nil, fmt.Errorf("decoding %s: %w", address, err)
+	}
+	return raw, nil
+}
+
 // TestOKXAdapterMatchesGoldenVectors is the byte-equality gate for the OKX
 // wallet SDK adapter: for each golden vector that uses a single signing step
 // and no delegate tree, the adapter must produce a signed entry that is
@@ -153,9 +226,15 @@ func TestOKXAdapterMatchesGoldenVectors(t *testing.T) {
 			step := v.Steps[0]
 			kp := okxSignerForLabel(t, step.SignerLabel)
 
-			signer, err := FromOKXKeypair(kp)
-			if err != nil {
-				t.Fatalf("FromOKXKeypair: %v", err)
+			var signer soroauth.Signer
+			if step.Multisig != nil {
+				signer = okxMultisigSigner(t, kp.Address(), step.Multisig.SignerLabels)
+			} else {
+				var err error
+				signer, err = FromOKXKeypair(kp)
+				if err != nil {
+					t.Fatalf("FromOKXKeypair: %v", err)
+				}
 			}
 
 			var opts []soroauth.AuthorizeOption
@@ -241,6 +320,13 @@ func TestOKXAdapterEnvelopeConformance(t *testing.T) {
 			}
 			if len(v.Steps) != 1 {
 				t.Skip("multi-step vector; conformance test covers single-step vectors only")
+				return
+			}
+			if v.Steps[0].Multisig != nil {
+				// Sign takes one keypair, and a multisig account's node needs
+				// every key's signature. The multi-key bytes are proven through
+				// the adapter's Signer in TestOKXAdapterMatchesGoldenVectors.
+				t.Skip("multisig step; walletsdk.Sign signs with one keypair, covered by TestOKXAdapterMatchesGoldenVectors")
 				return
 			}
 

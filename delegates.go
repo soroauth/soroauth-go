@@ -251,7 +251,9 @@ func WithDelegates(
 	}
 	// Caller-supplied delegate signatures count toward the host's depth
 	// budget, so the finished tree is held to RuleDelegateDepth here.
-	if err := checkDelegateTreeDepth(nodes, "credentials", 1); err != nil {
+	var top rulePath
+	top.push(textSeg("credentials"))
+	if err := checkDelegateTreeDepth(nodes, &top, 1); err != nil {
 		return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: with delegates: %w", err)
 	}
 
@@ -293,37 +295,35 @@ func WithDelegates(
 // the host refuses both while reading the tree (rs-soroban-env
 // soroban-env-host/src/auth.rs:2163-2193). It compares the addresses with their
 // derived Ord, which for ScAddress is the order of their XDR bytes.
-func validateDelegateLevel(nodes []xdr.SorobanDelegateSignature, depth int, parentPath string) error {
+func validateDelegateLevel(nodes []xdr.SorobanDelegateSignature, depth int, at *rulePath) error {
 	if err := checkTraversalDepth(depth); err != nil {
 		return err
 	}
-	var previous []byte
+	// Two keys, swapped each step, so the previous address's bytes are kept
+	// without copying or allocating them.
+	var keys [2]addressKey
 	for i := range nodes {
-		current, err := addressBytes(nodes[i].Address)
-		if err != nil {
+		current, previous := &keys[i%2], &keys[(i+1)%2]
+		if err := current.set(nodes[i].Address); err != nil {
 			return err
 		}
-		address, err := FormatAddress(nodes[i].Address)
-		if err != nil {
-			address = "<unformattable address>"
-		}
-		path := parentPath + ".delegates[" + address + "]"
-		if depth > 1 {
-			path = parentPath + ".nested[" + address + "]"
-		}
+		at.push(delegateSeg(pathDelegateNamed, &nodes[i].Address, i, depth))
 
-		if previous != nil {
-			switch bytes.Compare(previous, current) {
+		if i > 0 {
+			switch bytes.Compare(previous.bytes(), current.bytes()) {
 			case 0:
-				return ruleError(RuleDelegateUnique, path, address, &DuplicateDelegateError{Address: address})
+				address := delegateLabel(nodes[i].Address, unformattableAddress)
+				return ruleError(RuleDelegateUnique, at.String(), address, &DuplicateDelegateError{Address: address})
 			case 1:
-				return ruleError(RuleDelegateOrder, path, fmt.Sprintf(
+				address := delegateLabel(nodes[i].Address, unformattableAddress)
+				return ruleError(RuleDelegateOrder, at.String(), fmt.Sprintf(
 					"delegates are not in ascending address order at index %d (%s)", i, address))
 			}
 		}
-		previous = current
 
-		if err := validateDelegateLevel(nodes[i].NestedDelegates, depth+1, path); err != nil {
+		err := validateDelegateLevel(nodes[i].NestedDelegates, depth+1, at)
+		at.pop()
+		if err != nil {
 			return err
 		}
 	}
@@ -355,7 +355,9 @@ func ValidateDelegateOrder(entry xdr.SorobanAuthorizationEntry) error {
 		return fmt.Errorf("soroauth: validate delegate order: address_with_delegates credentials arm is empty")
 	}
 
-	if err := validateDelegateLevel(entry.Credentials.AddressWithDelegates.Delegates, 1, "credentials"); err != nil {
+	var top rulePath
+	top.push(textSeg("credentials"))
+	if err := validateDelegateLevel(entry.Credentials.AddressWithDelegates.Delegates, 1, &top); err != nil {
 		return fmt.Errorf("soroauth: validate delegate order: %w", err)
 	}
 	return nil

@@ -26,7 +26,7 @@ minor bump does not flake CI. Baselines were re-measured on
 | `BenchmarkDelegateTree/nodes_1`               | signing      | delegates_tree (1 node)                | 120       | 7450   |
 | `BenchmarkDelegateTree/nodes_4`               | signing      | delegates_tree (4 nodes)               | 160       | 10400  |
 | `BenchmarkDelegateTree/nodes_16`              | signing      | delegates_tree (16 nodes)              | 330       | 26300  |
-| `BenchmarkDelegateTree/nodes_63`              | signing      | delegates_tree (63 nodes)              | 990       | 157500 |
+| `BenchmarkDelegateTree/nodes_54`              | signing      | delegates_tree (54 nodes)              | 565       | 46000  |
 | `BenchmarkVerifyEntry/legacy`                 | verification | legacy                                 | 52        | 2800   |
 | `BenchmarkVerifyEntry/v2`                     | verification | v2                                     | 56        | 3100   |
 | `BenchmarkVerifyEntry/delegates`              | verification | delegates (3 nodes)                    | 70        | 3850   |
@@ -46,22 +46,27 @@ minor bump does not flake CI. Baselines were re-measured on
 
 ### Delegate tree scaling
 
-The delegate tree benchmarks (`BenchmarkDelegateTree/nodes_{1,4,16,63}`) expose
-the per-node allocation cost. The jump from 16 to 63 nodes shows super-linear
-growth:
+The delegate tree benchmarks (`BenchmarkDelegateTree/nodes_{1,4,16,54}`) expose
+the per-node allocation cost. 54 is the deepest chain `WithDelegates` accepts
+(`MaxDelegateDepth`); the benchmark measured 63 nodes until that limit made 63 a
+refusal. The table gives the budgets:
 
-| Nodes | allocs/op | B/op   | vs-nodes-16               |
-| ----- | --------- | ------ | ------------------------- |
-| 1     | 120       | 7450   | —                         |
-| 4     | 160       | 10400  | +33% allocs, +39% bytes   |
-| 16    | 330       | 26300  | +106% allocs, +153% bytes |
-| 63    | 990       | 157500 | +200% allocs, +500% bytes |
+| Nodes | allocs/op | B/op  | vs-nodes-16               |
+| ----- | --------- | ----- | ------------------------- |
+| 1     | 120       | 7450  | —                         |
+| 4     | 160       | 10400 | +33% allocs, +39% bytes   |
+| 16    | 330       | 26300 | +106% allocs, +153% bytes |
+| 54    | 565       | 46000 | +71% allocs, +75% bytes   |
 
-The `allocs/op` count roughly triples from 16 to 63 nodes, and `B/op` grows
-nearly 6x. This is the one super-linear risk in the signing path — the recursive
-walk and deep copy scale with delegate count. The budgets carry ~40% headroom so
-that a Go minor version change does not cause flakes, but a significant increase
-in delegate tree depth should be evaluated carefully.
+Measured on 2026-12-23 (Intel(R) Xeon(R) Processor @ 2.30GHz, 4 vCPU,
+linux/amd64, go1.27.5), a 16-node chain costs 173 allocs / 13803 B and a 54-node
+chain 402 allocs / 32847 B: about 6 allocs and 500 B per extra node, so the walk
+is linear. It was super-linear until the host-rule check stopped building every
+node's error path eagerly and the credential-node walk stopped copying each
+level into its parent (54 nodes cost 1781 allocs / 1230514 B before). A budget
+failure on the larger trees is the first sign of that growth coming back; the
+budgets carry ~40% headroom so that a Go minor version change does not cause
+flakes.
 
 ### Cost relative to signer latency
 
@@ -75,7 +80,7 @@ what a remote signer introduces. Consider:
   overhead.
 - `BenchmarkAuthorizeAll` (12 entries, 4 signers): ~1900 allocs/op, ~109 KB/op.
   The cost grows linearly with the number of entries and signers.
-- `BenchmarkDelegateTree/nodes_63`: 990 allocs/op, ~157 KB/op. This is the
+- `BenchmarkDelegateTree/nodes_54`: 565 allocs/op, ~46 KB/op. This is the
   heaviest library-only cost, but it is still a single-process operation.
 
 **Key point:** A remote signer's latency (RPC round-trip + ed25519 signing time)
@@ -114,11 +119,11 @@ credential arm. The RPC latency can be approximated by probing
 
 | Cost domain                  | Dominant operation                                         | Relative cost                            |
 | ---------------------------- | ---------------------------------------------------------- | ---------------------------------------- |
-| Library allocations          | `BenchmarkXDRCopy/entry`, `BenchmarkDelegateTree/nodes_63` | Deterministic, ~40% headroom in CI       |
+| Library allocations          | `BenchmarkXDRCopy/entry`, `BenchmarkDelegateTree/nodes_54` | Deterministic, ~40% headroom in CI       |
 | Library SHA-256 + XDR        | `BenchmarkPreimage`, `BenchmarkPayload`                    | Small, single-shot                       |
 | ed25519 signing (in-process) | `BenchmarkAuthorizeEntry/*`                                | Dominates runtime but still < 1 ms/local |
 | RPC round-trip               | `simulateTransaction` (e2e)                                | 10–100 ms per call, dwarfs library cost  |
-| Delegate tree walk           | `BenchmarkDelegateTree/nodes_63`                           | Super-linear: 990 allocs/op at 63 nodes  |
+| Delegate tree walk           | `BenchmarkDelegateTree/nodes_54`                           | Linear: ~6 allocs/op per extra node      |
 | Batch signing                | `BenchmarkAuthorizeAll`                                    | Linear in entry count and signer count   |
 
 ## Reproduction recap
