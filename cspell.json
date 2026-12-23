@@ -113,6 +113,7 @@
     "codeql",
     "commit",
     "commits",
+    "compatmatrix",
     "compinit",
     "concurrency",
     "concurrent",

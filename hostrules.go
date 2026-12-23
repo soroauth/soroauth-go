@@ -104,6 +104,12 @@ type HostRule struct {
 	// Source cites the rs-soroban-env file and lines that enforce it, read at
 	// soroban-env-host 30.0.1 (soroban-env-common 30.0.1 where it says so).
 	Source string
+	// CAPCitation is the CAP number and section this rule enforces, for
+	// example "CAP-71-01, §4 (Validation)". Rules derived entirely from the
+	// host implementation with no corresponding CAP requirement carry
+	// "host-implementation-only" here rather than a cited section, so callers
+	// can tell the two apart.
+	CAPCitation string
 	// Offline reports whether ValidateEntry checks the rule. A rule that
 	// depends on ledger state, network configuration or contract behaviour
 	// cannot be decided from the entry alone, and is listed so the list is
@@ -117,115 +123,133 @@ type HostRule struct {
 // TestHostRulesDocumentMatchesCode fails if the two ever disagree.
 var hostRules = []HostRule{
 	{
-		ID:      RuleDelegateOrder,
-		Summary: "Each delegates array, at every depth, is in strictly ascending address order.",
-		Source:  "soroban-env-host/src/auth.rs:2163-2193 (DelegatedAccountAuthSignerTreeNode::from_xdr); ScAddress order: host/comparison.rs:193",
-		Offline: true,
+		ID:          RuleDelegateOrder,
+		Summary:     "Each delegates array, at every depth, is in strictly ascending address order.",
+		Source:      "soroban-env-host/src/auth.rs:2163-2193 (DelegatedAccountAuthSignerTreeNode::from_xdr); ScAddress order: host/comparison.rs:193",
+		Offline:     true,
+		CAPCitation: "CAP-71-01, §4 (SorobanAddressCredentialsWithDelegates validation, ordered delegates requirement)",
 	},
 	{
-		ID:      RuleDelegateUnique,
-		Summary: "No address repeats within one delegates array; the same address at different depths is allowed.",
-		Source:  "soroban-env-host/src/auth.rs:2176-2183",
-		Offline: true,
+		ID:          RuleDelegateUnique,
+		Summary:     "No address repeats within one delegates array; the same address at different depths is allowed.",
+		Source:      "soroban-env-host/src/auth.rs:2176-2183",
+		Offline:     true,
+		CAPCitation: "CAP-71-01, §4 (SorobanAddressCredentialsWithDelegates validation, unique delegates requirement)",
 	},
 	{
-		ID:      RuleDelegateDepth,
-		Summary: "A delegate at depth k with signature s needs k + 1 + depth(s) <= 100; soroauth also caps k at MaxDelegateDepth (54).",
-		Source:  "soroban-env-host/src/auth.rs:2163, 2197 and 2209; host/conversion.rs:432-441; budget/limits.rs:41 and 83-93",
-		Offline: true,
+		ID:          RuleDelegateDepth,
+		Summary:     "A delegate at depth k with signature s needs k + 1 + depth(s) <= 100; soroauth also caps k at MaxDelegateDepth (54).",
+		Source:      "soroban-env-host/src/auth.rs:2163, 2197 and 2209; host/conversion.rs:432-441; budget/limits.rs:41 and 83-93",
+		Offline:     true,
+		CAPCitation: "CAP-71-01, §4 (delegate tree depth); host-implementation-only for the precise budget arithmetic",
 	},
 	{
-		ID:      RuleValueDepth,
-		Summary: "Every signature, argument and constructor argument value has depth(v) <= 100 when converted at the top of the host's budget.",
-		Source:  "soroban-env-host/src/host/conversion.rs:432-441 and 549-565; auth.rs:809, 2437, 2446 and 2457; account_contract.rs:111",
-		Offline: true,
+		ID:          RuleValueDepth,
+		Summary:     "Every signature, argument and constructor argument value has depth(v) <= 100 when converted at the top of the host's budget.",
+		Source:      "soroban-env-host/src/host/conversion.rs:432-441 and 549-565; auth.rs:809, 2437, 2446 and 2457; account_contract.rs:111",
+		Offline:     true,
+		CAPCitation: "host-implementation-only",
 	},
 	{
-		ID:      RuleMapKeyOrder,
-		Summary: "Every map's keys are strictly ascending in the host's value order (derived Ord of ScVal), so no key repeats.",
-		Source:  "soroban-env-host/src/host/metered_map.rs:128-136; host/comparison.rs:298-376 and 655; host/conversion.rs:556-565",
-		Offline: true,
+		ID:          RuleMapKeyOrder,
+		Summary:     "Every map's keys are strictly ascending in the host's value order (derived Ord of ScVal), so no key repeats.",
+		Source:      "soroban-env-host/src/host/metered_map.rs:128-136; host/comparison.rs:298-376 and 655; host/conversion.rs:556-565",
+		Offline:     true,
+		CAPCitation: "host-implementation-only",
 	},
 	{
-		ID:      RuleValueForm,
-		Summary: "No vec or map without a body, and no ContractInstance, LedgerKeyContractInstance or LedgerKeyNonce value.",
-		Source:  "soroban-env-common/src/val.rs:602-640 (Val::can_represent_scval); soroban-env-common/src/convert.rs:589-600",
-		Offline: true,
+		ID:          RuleValueForm,
+		Summary:     "No vec or map without a body, and no ContractInstance, LedgerKeyContractInstance or LedgerKeyNonce value.",
+		Source:      "soroban-env-common/src/val.rs:602-640 (Val::can_represent_scval); soroban-env-common/src/convert.rs:589-600",
+		Offline:     true,
+		CAPCitation: "host-implementation-only",
 	},
 	{
-		ID:      RuleSymbolForm,
-		Summary: "Every symbol, including each invoked function name, is at most 32 bytes of [A-Za-z0-9_].",
-		Source:  "soroban-env-host/src/host_object.rs:294-314; soroban-env-common/src/symbol.rs:237-246; auth.rs:808",
-		Offline: true,
+		ID:          RuleSymbolForm,
+		Summary:     "Every symbol, including each invoked function name, is at most 32 bytes of [A-Za-z0-9_].",
+		Source:      "soroban-env-host/src/host_object.rs:294-314; soroban-env-common/src/symbol.rs:237-246; auth.rs:808",
+		Offline:     true,
+		CAPCitation: "host-implementation-only",
 	},
 	{
-		ID:      RuleAddressType,
-		Summary: "Credential and delegate addresses are G accounts or C contracts; an address value is an account, contract or muxed account.",
-		Source:  "soroban-env-host/src/auth.rs:2769-2774 and 1098-1104; host/conversion.rs:624-641",
-		Offline: true,
+		ID:          RuleAddressType,
+		Summary:     "Credential and delegate addresses are G accounts or C contracts; an address value is an account, contract or muxed account.",
+		Source:      "soroban-env-host/src/auth.rs:2769-2774 and 1098-1104; host/conversion.rs:624-641",
+		Offline:     true,
+		CAPCitation: "CAP-46-11, §Authorization Entries (address kinds accepted in credentials)",
 	},
 	{
-		ID:      RuleAccountSignature,
-		Summary: "A signed classic-account node carries 1 to 20 {public_key, signature} maps with strictly ascending public keys.",
-		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:25 (MAX_ACCOUNT_SIGNATURES), 64-67 and 181-213 (read at soroban-env-host 30.0.1)",
-		Offline: true,
+		ID:          RuleAccountSignature,
+		Summary:     "A signed classic-account node carries 1 to 20 {public_key, signature} maps with strictly ascending public keys.",
+		Source:      "soroban-env-host/src/builtin_contracts/account_contract.rs:25 (MAX_ACCOUNT_SIGNATURES), 64-67 and 181-213 (read at soroban-env-host 30.0.1)",
+		Offline:     true,
+		CAPCitation: "CAP-46-11, §Account Authorization (AccountEd25519Signature shape and MAX_ACCOUNT_SIGNATURES)",
 	},
 	{
-		ID:      RuleCreateContractAuth,
-		Summary: "An authorized create-contract call names a Wasm or external-reference executable and an address-based contract ID preimage.",
-		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:82-104, built for every authentication at auth.rs:2749-2750",
-		Offline: true,
+		ID:          RuleCreateContractAuth,
+		Summary:     "An authorized create-contract call names a Wasm or external-reference executable and an address-based contract ID preimage.",
+		Source:      "soroban-env-host/src/builtin_contracts/account_contract.rs:82-104, built for every authentication at auth.rs:2749-2750",
+		Offline:     true,
+		CAPCitation: "CAP-46-11, §Authorization of Contract Deployment (create-contract authorization context)",
 	},
 	{
-		ID:      RuleInvocationDepth,
-		Summary: fmt.Sprintf("The sub-invocation tree is at most %d levels deep (MaxDecodeDepth); the library's decode-safety bound, not a host limit.", MaxDecodeDepth),
-		Source:  "soroban-env-host/src/budget/limits.rs:41 (DEFAULT_HOST_DEPTH_LIMIT = 100); soroauth decode.go:MaxDecodeDepth",
-		Offline: true,
+		ID:          RuleInvocationDepth,
+		Summary:     fmt.Sprintf("The sub-invocation tree is at most %d levels deep (MaxDecodeDepth); the library's decode-safety bound, not a host limit.", MaxDecodeDepth),
+		Source:      "soroban-env-host/src/budget/limits.rs:41 (DEFAULT_HOST_DEPTH_LIMIT = 100); soroauth decode.go:MaxDecodeDepth",
+		CAPCitation: "host-implementation-only",
+		Offline:     true,
 	},
 	{
-		ID:      RuleNonceUnused,
-		Summary: "The (address, nonce) pair has not been consumed before.",
-		Source:  "soroban-env-host/src/auth.rs:3058-3063",
-		Why:     "needs ledger state",
+		ID:          RuleNonceUnused,
+		Summary:     "The (address, nonce) pair has not been consumed before.",
+		Source:      "soroban-env-host/src/auth.rs:3058-3063",
+		Why:         "needs ledger state",
+		CAPCitation: "CAP-46-11, §Replay Prevention (nonce uniqueness requirement)",
 	},
 	{
 		ID: RuleExpirationReached,
 		// The host rejects when current_ledger > signatureExpirationLedger (> not >=),
 		// so the expiration ledger itself is still valid (verify_and_consume_nonce,
 		// soroban-env-host/src/auth.rs:2663-2673, 30.0.1).
-		Summary: "The current ledger is not past the signature expiration ledger; the expiration ledger itself is still valid (host rejects when current_ledger > expiration_ledger, not >=).",
-		Source:  "soroban-env-host/src/auth.rs:2663-2673 verify_and_consume_nonce (30.0.1)",
-		Why:     "needs the current ledger",
+		Summary:     "The current ledger is not past the signature expiration ledger; the expiration ledger itself is still valid (host rejects when current_ledger > expiration_ledger, not >=).",
+		Source:      "soroban-env-host/src/auth.rs:2663-2673 verify_and_consume_nonce (30.0.1)",
+		Why:         "needs the current ledger",
+		CAPCitation: "CAP-46-11, §Expiration (signatureExpirationLedger check)",
 	},
 	{
-		ID:      RuleExpirationTooLate,
-		Summary: "The signature expiration ledger does not exceed max_live_until_ledger.",
-		Source:  "soroban-env-host/src/auth.rs:2675-2686",
-		Why:     "needs the network's state archival settings",
+		ID:          RuleExpirationTooLate,
+		Summary:     "The signature expiration ledger does not exceed max_live_until_ledger.",
+		Source:      "soroban-env-host/src/auth.rs:2675-2686",
+		Why:         "needs the network's state archival settings",
+		CAPCitation: "CAP-46-11, §Expiration (max_live_until_ledger upper bound)",
 	},
 	{
-		ID:      RuleAccountWeight,
-		Summary: "Each classic signer belongs to the account and the summed weights meet its medium threshold.",
-		Source:  "soroban-env-host/src/builtin_contracts/account_contract.rs:224-263",
-		Why:     "needs the account's ledger entry",
+		ID:          RuleAccountWeight,
+		Summary:     "Each classic signer belongs to the account and the summed weights meet its medium threshold.",
+		Source:      "soroban-env-host/src/builtin_contracts/account_contract.rs:224-263",
+		Why:         "needs the account's ledger entry",
+		CAPCitation: "CAP-46-11, §Account Authorization (signer weights and threshold check)",
 	},
 	{
-		ID:      RuleDelegateUse,
-		Summary: "A delegate is matched only by the account contract's delegate_auth call for it, at most once per frame, and must carry a signature when matched.",
-		Source:  "soroban-env-host/src/auth.rs:1070-1080 and 2316-2356",
-		Why:     "depends on what the account contract's __check_auth does at run time",
+		ID:          RuleDelegateUse,
+		Summary:     "A delegate is matched only by the account contract's delegate_auth call for it, at most once per frame, and must carry a signature when matched.",
+		Source:      "soroban-env-host/src/auth.rs:1070-1080 and 2316-2356",
+		Why:         "depends on what the account contract's __check_auth does at run time",
+		CAPCitation: "CAP-71-01, §4 (delegate_auth consumption and uniqueness per frame)",
 	},
 	{
-		ID:      RuleCallDepth,
-		Summary: "The contract call stack during authentication, including nested delegated authentication, stays within the host depth limit.",
-		Source:  "soroban-env-host/src/host/frame.rs:476",
-		Why:     "depends on the call stack at the moment of authentication",
+		ID:          RuleCallDepth,
+		Summary:     "The contract call stack during authentication, including nested delegated authentication, stays within the host depth limit.",
+		Source:      "soroban-env-host/src/host/frame.rs:476",
+		Why:         "depends on the call stack at the moment of authentication",
+		CAPCitation: "host-implementation-only",
 	},
 	{
-		ID:      RuleResourceLimits,
-		Summary: "The transaction fits the network's size, instruction and memory limits; the host has no count limit on delegates per array.",
-		Source:  "soroban-env-host/src/auth.rs:2164 and 2205-2211 walk every delegate with no count check; each node is metered",
-		Why:     "the limits are network configuration settings",
+		ID:          RuleResourceLimits,
+		Summary:     "The transaction fits the network's size, instruction and memory limits; the host has no count limit on delegates per array.",
+		Source:      "soroban-env-host/src/auth.rs:2164 and 2205-2211 walk every delegate with no count check; each node is metered",
+		Why:         "the limits are network configuration settings",
+		CAPCitation: "host-implementation-only",
 	},
 }
 
@@ -266,6 +290,10 @@ type HostRuleError struct {
 	Path string
 	// Detail describes the violation.
 	Detail string
+	// CAPCitation is the CAP and section the violated rule comes from, copied
+	// from HostRule.CAPCitation. "host-implementation-only" means the rule is
+	// enforced by the host's source but has no corresponding CAP requirement.
+	CAPCitation string
 
 	errs []error
 }
@@ -294,7 +322,25 @@ func ruleError(rule, path, detail string, errs ...error) *HostRuleError {
 	if len(path) > maxMessagePath && strings.HasPrefix(detail, path) {
 		detail = "…" + path[len(path)-maxMessagePath:] + detail[len(path):]
 	}
-	return &HostRuleError{Rule: rule, Path: path, Detail: detail, errs: errs}
+	return &HostRuleError{
+		Rule:        rule,
+		Path:        path,
+		Detail:      detail,
+		CAPCitation: capCitationFor(rule),
+		errs:        errs,
+	}
+}
+
+// capCitationFor returns the CAP citation recorded for a rule, so an error
+// carries the same citation the rule enumeration states. An unknown rule
+// returns the empty string rather than a guess.
+func capCitationFor(rule string) string {
+	for _, r := range HostRules() {
+		if r.ID == rule {
+			return r.CAPCitation
+		}
+	}
+	return ""
 }
 
 // checkDelegateTreeDepth applies RuleDelegateDepth alone to every delegate in
