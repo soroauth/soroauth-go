@@ -608,6 +608,9 @@ this project adheres to
 
 ### Fixed
 
+- `DiffEntries` no longer reports a payload change, or a stale signature, when
+  an entry only moves between the `address_v2` and `address_with_delegates`
+  arms, which sign the same preimage variant. (#950)
 - The Helm chart's values schema accepts the `bodyReadTimeout`,
   `readyCheckInterval` and `maxHeaderBytes` settings the chart has carried since
   #898, so `helm lint` and the kind install pass again. (#898)
