@@ -69,7 +69,7 @@ func discoverSignerTypes(t *testing.T) []string {
 			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
 				continue
 			}
-			recv := receiverName(fn.Recv.List[0].Type)
+			recv := boundaryReceiverName(fn.Recv.List[0].Type)
 			if recv == "" {
 				continue
 			}
@@ -103,7 +103,7 @@ func discoverSignerTypes(t *testing.T) []string {
 	return types
 }
 
-func receiverName(expr ast.Expr) string {
+func boundaryReceiverName(expr ast.Expr) string {
 	if star, ok := expr.(*ast.StarExpr); ok {
 		expr = star.X
 	}
