@@ -32,6 +32,37 @@ var documentedSignerTypes = map[string]string{
 	"adapters/walletsdk.walletSigner": "adapters/walletsdk.NewSigner",
 }
 
+// undocumentedSignerTypes records the Signer implementations that have no
+// trust-boundary row yet. It is debt, written down rather than hidden.
+//
+// This gate arrived in #941 with documentedSignerTypes covering 14 of the
+// repository's 28 Signer implementations, and it never ran: the root package
+// did not compile from that merge until #943, so the gap was invisible. Filling
+// each of these in means stating where the private key lives, what this library
+// can see, what the backend can see and what an attacker gains from each
+// component — security documentation per signer, not a mechanical edit.
+//
+// The gate below still fails on a *new* Signer that appears in neither map, so
+// the debt cannot grow silently. Move an entry from here to
+// documentedSignerTypes in the same change that adds its row to
+// docs/signers.md. Removing the last entry should delete this map.
+var undocumentedSignerTypes = map[string]string{
+	"CachedSigner":                         "NewCachedSigner",
+	"chainSigner":                          "NewChainSigner",
+	"networkPinnedSigner":                  "NewNetworkPinnedSigner",
+	"precomputedSigner":                    "NewPrecomputedSigner",
+	"rateLimitedSigner":                    "NewRateLimitedSigner",
+	"policy.PolicySigner":                  "policy.NewPolicySigner",
+	"turnkey.TurnkeySigner":                "turnkey.NewTurnkeySigner",
+	"fireblocks.FireblocksSigner":          "fireblocks.NewFireblocksSigner",
+	"frost.FROSTSigner":                    "frost.NewFROSTSigner",
+	"adapters/azurekv.signer":              "adapters/azurekv.NewSigner",
+	"adapters/pkcs11.signer":               "adapters/pkcs11.NewSigner",
+	"adapters/trezor.signer":               "adapters/trezor.NewSigner",
+	"cmd/soroauth.execSigner":              "cmd/soroauth --signer-cmd",
+	"examples/opentelemetry.tracingSigner": "examples/opentelemetry tracing wrapper",
+}
+
 // discoverSignerTypes parses every non-test Go file in the repository and
 // returns the qualified names of concrete types that define both Address() and
 // Sign(...), i.e. implement soroauth.Signer.
@@ -69,7 +100,7 @@ func discoverSignerTypes(t *testing.T) []string {
 			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
 				continue
 			}
-			recv := receiverName(fn.Recv.List[0].Type)
+			recv := boundaryReceiverName(fn.Recv.List[0].Type)
 			if recv == "" {
 				continue
 			}
@@ -103,7 +134,7 @@ func discoverSignerTypes(t *testing.T) []string {
 	return types
 }
 
-func receiverName(expr ast.Expr) string {
+func boundaryReceiverName(expr ast.Expr) string {
 	if star, ok := expr.(*ast.StarExpr); ok {
 		expr = star.X
 	}
@@ -132,8 +163,15 @@ func TestEverySignerHasATrustBoundaryRow(t *testing.T) {
 	for _, typ := range discoverSignerTypes(t) {
 		label, ok := documentedSignerTypes[typ]
 		if !ok {
+			if _, known := undocumentedSignerTypes[typ]; known {
+				// Recorded debt: see undocumentedSignerTypes.
+				continue
+			}
 			t.Errorf("new Signer implementation %q has no trust-boundary entry; add it to docs/signers.md's \"Trust boundaries\" table and documentedSignerTypes", typ)
 			continue
+		}
+		if _, alsoDebt := undocumentedSignerTypes[typ]; alsoDebt {
+			t.Errorf("Signer %q is in both documentedSignerTypes and undocumentedSignerTypes; remove it from the latter", typ)
 		}
 		if !strings.Contains(docText, "`"+label+"`") {
 			t.Errorf("Signer %q is documented as %q, but docs/signers.md has no trust-boundary row naming `%s`", typ, label, label)

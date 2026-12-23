@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
 	"crypto/ed25519"
 	"errors"
 	"fmt"

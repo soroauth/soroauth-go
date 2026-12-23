@@ -532,18 +532,31 @@ func TestFireblocksSignerConformance(t *testing.T) {
 		t.Fatalf("NewFireblocksSigner: %v", err)
 	}
 
-	signertest.Run(t, signertest.Config{
-		Signer:        signer,
-		Deterministic: false,
-		Verify: func(sig xdr.ScVal, payload [32]byte) error {
-			sigBytes := extractSignatureBytes(sig)
-			if sigBytes == nil {
-				return errors.New("invalid signature format")
-			}
-			if !ed25519.Verify(testPubKey, payload[:], sigBytes) {
-				return errors.New("signature verification failed")
-			}
-			return nil
-		},
-	})
+	// #941 replaced signertest.Run(t, Config{...}) with a preimage-isolation
+	// check and did not carry over the caller-supplied Verify callback. The
+	// callback verified the signature bytes, so dropping it would quietly stop
+	// checking that this signer signs what it claims. It is kept here as an
+	// explicit assertion and the new check runs alongside it.
+	preimage, payload, err := signertest.DefaultFixture(signer.Address())
+	if err != nil {
+		t.Fatalf("signertest.DefaultFixture: %v", err)
+	}
+	sig, err := signer.Sign(context.Background(), preimage, payload)
+	if err != nil {
+		t.Fatalf("Sign: %v", err)
+	}
+	if err := func(sig xdr.ScVal, payload [32]byte) error {
+
+		sigBytes := extractSignatureBytes(sig)
+		if sigBytes == nil {
+			return errors.New("invalid signature format")
+		}
+		if !ed25519.Verify(testPubKey, payload[:], sigBytes) {
+			return errors.New("signature verification failed")
+		}
+		return nil
+	}(sig, payload); err != nil {
+		t.Errorf("signature does not verify: %v", err)
+	}
+	signertest.Check(t, signer)
 }
