@@ -53,7 +53,9 @@ def copy_vector(name: str, mutate) -> tempfile.TemporaryDirectory:
     mutate(doc)
 
     tmp = tempfile.TemporaryDirectory()
-    (Path(tmp.name) / name).write_text(json.dumps(doc), encoding="utf-8")
+    dest = Path(tmp.name) / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(doc), encoding="utf-8")
     return tmp
 
 
@@ -136,6 +138,25 @@ class VectorTests(unittest.TestCase):
                 result = parity.check_vector(parity.DEFAULT_VECTORS_DIR / name)
                 self.assertTrue(result.skipped, f"{name} should skip, got {result.status}")
                 self.assertIn("source_account", result.detail)
+
+    def test_passkey_signature_map_vectors_are_checked(self):
+        # testdata/vectors/passkey records signature values, not entries. They
+        # are cross-checked, not skipped and not mistaken for entries.
+        paths = sorted((parity.DEFAULT_VECTORS_DIR / "passkey").glob("*.json"))
+        self.assertTrue(paths, "expected passkey vectors under testdata/vectors/passkey")
+        for path in paths:
+            with self.subTest(vector=path.name):
+                result = parity.check_vector(path)
+                self.assertTrue(result.matched, f"{path.name}: {result.status} {result.detail}")
+
+    def test_a_tampered_passkey_signature_is_detected(self):
+        name = "passkey/passkey_signature_map_typical.json"
+        tmp = copy_vector(name, lambda doc: doc.__setitem__("signature_hex", "00" * 64))
+        try:
+            result = parity.check_vector(Path(tmp.name) / name)
+            self.assertTrue(result.mismatched, result)
+        finally:
+            tmp.cleanup()
 
     def test_a_tampered_payload_is_detected(self):
         # The negative control: if the harness cannot tell that a recorded

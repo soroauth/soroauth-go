@@ -164,6 +164,16 @@ def check_vector(path: Path) -> CaseResult:
         vector = json.load(handle)
 
     name = vector.get("name") or path.name
+    if "unsigned_entry_xdr" not in vector and "signature_map_xdr" in vector:
+        return check_passkey_vector(name, vector)
+    if "unsigned_entry_xdr" not in vector:
+        # A file under testdata/vectors that is neither layout is a mistake in
+        # the corpus, not something to skip, so it fails by name.
+        return CaseResult(
+            name=name,
+            status="mismatch",
+            detail="not a known vector layout: no unsigned_entry_xdr or signature_map_xdr",
+        )
     entry = xdr.SorobanAuthorizationEntry.from_xdr(vector["unsigned_entry_xdr"])
     cred_type = int(entry.credentials.type)
 
@@ -232,6 +242,52 @@ def check_vector(path: Path) -> CaseResult:
         preimage_xdr=got_preimage,
         payload_hex=got_payload,
     )
+
+
+def check_passkey_vector(name: str, vector: dict) -> CaseResult:
+    """Cross-check one passkey signature-map vector (testdata/vectors/passkey).
+
+    These record no authorization entry, so there is no preimage to rebuild.
+    What the Python SDK can check independently is the signature value the
+    vector commits to: ``signature_map_xdr`` must decode to the map
+    ``{public_key: bytes, signature: bytes}`` holding exactly
+    ``public_key_hex`` and ``signature_hex``, re-encode to the same bytes, and
+    ``library_scval_xdr`` (soroauth's own output) must be the one-element
+    vector holding that same map.
+    """
+    import stellar_sdk.xdr as xdr
+
+    problems: list[str] = []
+    try:
+        sig_map = xdr.SCVal.from_xdr(vector["signature_map_xdr"])
+        library = xdr.SCVal.from_xdr(vector["library_scval_xdr"])
+    except Exception as exc:  # noqa: BLE001 - the SDK's own error is the detail
+        return CaseResult(name=name, status="mismatch", detail=f"decoding the vector: {exc}",
+                          credential_type="passkey_signature_map")
+
+    if sig_map.to_xdr() != vector["signature_map_xdr"]:
+        problems.append("signature_map_xdr does not re-encode to the same bytes")
+    if sig_map.type != xdr.SCValType.SCV_MAP or sig_map.map is None:
+        problems.append("signature_map_xdr is not a map")
+    else:
+        fields: dict[str, str] = {}
+        for item in sig_map.map.sc_map:
+            if item.key.type != xdr.SCValType.SCV_SYMBOL or item.val.type != xdr.SCValType.SCV_BYTES:
+                problems.append("signature map entry is not symbol -> bytes")
+                continue
+            fields[item.key.sym.sc_symbol.decode()] = item.val.bytes.sc_bytes.hex()
+        want = {"public_key": vector["public_key_hex"].lower(), "signature": vector["signature_hex"].lower()}
+        if fields != want:
+            problems.append(f"signature map holds {sorted(fields)} that differ from the recorded keys")
+    if library.type != xdr.SCValType.SCV_VEC or library.vec is None or len(library.vec.sc_vec) != 1:
+        problems.append("library_scval_xdr is not a one-element vector")
+    elif library.vec.sc_vec[0].to_xdr() != vector["signature_map_xdr"]:
+        problems.append("library_scval_xdr does not wrap signature_map_xdr")
+
+    if problems:
+        return CaseResult(name=name, status="mismatch", detail="; ".join(problems),
+                          credential_type="passkey_signature_map")
+    return CaseResult(name=name, status="match", credential_type="passkey_signature_map")
 
 
 # ---------------------------------------------------------------------------
