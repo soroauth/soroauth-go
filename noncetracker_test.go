@@ -33,7 +33,7 @@ func TestInMemoryNonceTrackerRejectsARepeatForTheSameAddress(t *testing.T) {
 	if err == nil {
 		t.Fatal("reserving the same nonce twice for the same address succeeded")
 	}
-	if !errors.Is(err, ErrNonceAlreadyReserved) {
+	if !sentinelIs(err, ErrNonceAlreadyReserved) {
 		t.Errorf("error %q does not match ErrNonceAlreadyReserved", err)
 	}
 	var typed *NonceAlreadyReservedError
@@ -66,7 +66,7 @@ func TestInMemoryNonceTrackerHonoursContextCancellation(t *testing.T) {
 	cancel()
 
 	err := tracker.Reserve(ctx, "GBEXAMPLE", 1)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %q does not wrap context.Canceled", err)
 	}
 }

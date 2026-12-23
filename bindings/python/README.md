@@ -234,7 +234,11 @@ pytest tests/
 ```
 
 The tests require the golden vectors in `../../../testdata/vectors/` relative to
-the package root.
+the package root. The release workflow installs the already-built wheel into a
+clean virtual environment and runs this suite from outside the source tree on
+Python 3.9 (the declared minimum) and Python 3.15 (the newest stable release).
+Both runs use the wheel artifact that the publish job uploads; no second wheel
+is built for testing.
 
 ## License
 

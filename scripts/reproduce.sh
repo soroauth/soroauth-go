@@ -75,7 +75,7 @@ targets="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"
 for target in $targets; do
 	goos="${target%%/*}"
 	goarch="${target##*/}"
-	asset="soroauth_${goos}_${goarch}"
+	asset="soroauth-${goos}-${goarch}"
 	if [ "$goos" = "windows" ]; then
 		asset="${asset}.exe"
 	fi
@@ -91,7 +91,7 @@ done
 (
 	cd "$out"
 	# shellcheck disable=SC2012 # the names are known and space-free
-	checksum soroauth_* | sort -k2 >checksums.txt
+	checksum soroauth-* | sort -k2 >checksums.txt
 )
 
 echo "wrote $out/checksums.txt"

@@ -16,9 +16,10 @@ import (
 // MaxRequestBytes bounds the JSON request body the reference server will read.
 //
 // The body is untrusted input, so it is read through a limit rather than in
-// full: a request larger than this is refused with a 400 instead of being
-// buffered. It is far larger than any real preimage, whose invocation tree is
-// bounded by the caller's own construction.
+// full: a request larger than this is refused with a 400 after reading at most
+// one byte past it, never truncated to a prefix that might parse. The client
+// holds a response to the same bound. It is far larger than any real preimage,
+// whose invocation tree is bounded by the caller's own construction.
 const MaxRequestBytes = 1 << 20
 
 // Server is a reference implementation of the remote signing protocol.
@@ -63,10 +64,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	decoder := json.NewDecoder(io.LimitReader(r.Body, MaxRequestBytes))
-	decoder.DisallowUnknownFields()
+	// One request object, read whole and nothing after it: a body cut off in
+	// transit, padded past the limit, or carrying a second request is refused
+	// rather than read as whatever prefix happens to parse.
+	data, err := readBody(r.Body, MaxRequestBytes)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "malformed request: "+err.Error())
+		return
+	}
 	var req Request
-	if err := decoder.Decode(&req); err != nil {
+	if err := decodeOne(data, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "malformed request: "+err.Error())
 		return
 	}
@@ -87,6 +94,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var preimage xdr.HashIdPreimage
 	if err := preimage.UnmarshalBinary(preimageBytes); err != nil {
 		writeError(w, http.StatusBadRequest, "preimage is not valid XDR: "+err.Error())
+		return
+	}
+	// The digest is recomputed from the decoded preimage, so bytes the decoder
+	// skipped would be signed over without the Approver having seen them.
+	if !canonicalXDR(preimage, preimageBytes) {
+		writeError(w, http.StatusBadRequest, "preimage is not canonical XDR: the bytes sent are not the encoding of the preimage they decode to")
 		return
 	}
 

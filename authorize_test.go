@@ -188,7 +188,7 @@ func TestAuthorizeEntryOnlyWritesToTheTargetNode(t *testing.T) {
 	if err == nil {
 		t.Fatalf("AuthorizeEntry signed with a key that owns no node, returning %+v", got)
 	}
-	if !errors.Is(err, ErrNoMatchingCredentialNode) {
+	if !sentinelIs(err, ErrNoMatchingCredentialNode) {
 		t.Errorf("error %q does not match ErrNoMatchingCredentialNode", err)
 	}
 }
@@ -233,7 +233,7 @@ func TestAuthorizeEntryForAddress(t *testing.T) {
 		if err == nil {
 			t.Fatalf("AuthorizeEntry succeeded for an absent address, returning %+v", got)
 		}
-		if !errors.Is(err, ErrNoMatchingCredentialNode) {
+		if !sentinelIs(err, ErrNoMatchingCredentialNode) {
 			t.Errorf("error %q does not match ErrNoMatchingCredentialNode", err)
 		}
 		if !strings.Contains(err.Error(), absent) {
@@ -257,7 +257,7 @@ func TestAuthorizeEntryResignGuard(t *testing.T) {
 		if err == nil {
 			t.Fatalf("AuthorizeEntry overwrote a signature, returning %+v", got)
 		}
-		if !errors.Is(err, ErrAlreadySigned) {
+		if !sentinelIs(err, ErrAlreadySigned) {
 			t.Errorf("error %q does not match ErrAlreadySigned", err)
 		}
 	})
@@ -376,7 +376,7 @@ func TestAuthorizeEntryResignGuardScoped(t *testing.T) {
 		if err == nil {
 			t.Fatalf("AllowResign(first) let a call targeting second overwrite it, returning %+v", got)
 		}
-		if !errors.Is(err, ErrAlreadySigned) {
+		if !sentinelIs(err, ErrAlreadySigned) {
 			t.Errorf("error %q does not match ErrAlreadySigned", err)
 		}
 	})
@@ -408,7 +408,7 @@ func TestAuthorizeEntryResignGuardScoped(t *testing.T) {
 		if err == nil {
 			t.Fatalf("a scoped AllowResign lifted the delegates expiration guard, returning %+v", got)
 		}
-		if !errors.Is(err, ErrInvalidExpiration) {
+		if !sentinelIs(err, ErrInvalidExpiration) {
 			t.Errorf("error %q does not match ErrInvalidExpiration", err)
 		}
 	})
@@ -504,7 +504,7 @@ func ExampleAllowResign() {
 
 	_, err = AuthorizeEntry(ctx, signed, NewEd25519Signer(d2), validUntil, passphrase,
 		ForAddress(d2.Address()), AllowResign(d1.Address()))
-	fmt.Println("resign d2, scoped to d1, refused:", errors.Is(err, ErrAlreadySigned))
+	fmt.Println("resign d2, scoped to d1, refused:", sentinelIs(err, ErrAlreadySigned))
 
 	// Output:
 	// resign d1, scoped to d1: <nil>
@@ -586,7 +586,7 @@ func TestAuthorizeEntryRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("AuthorizeEntry succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match the expected error %q", err, tt.wantErr)
 			}
 			if !strings.HasPrefix(err.Error(), "soroauth: ") {
@@ -766,7 +766,7 @@ func TestAuthorizeEntryDelegatesZeroMatch(t *testing.T) {
 	if err == nil {
 		t.Fatalf("AuthorizeEntry signed for an address outside the tree, returning %+v", got)
 	}
-	if !errors.Is(err, ErrNoMatchingCredentialNode) {
+	if !sentinelIs(err, ErrNoMatchingCredentialNode) {
 		t.Errorf("error %q does not match ErrNoMatchingCredentialNode", err)
 	}
 }
@@ -793,7 +793,7 @@ func TestAuthorizeEntryDelegatesExpirationGuard(t *testing.T) {
 		if err == nil {
 			t.Fatalf("AuthorizeEntry invalidated the existing signature, returning %+v", got)
 		}
-		if !errors.Is(err, ErrInvalidExpiration) {
+		if !sentinelIs(err, ErrInvalidExpiration) {
 			t.Errorf("error %q does not match ErrInvalidExpiration", err)
 		}
 	})
@@ -805,7 +805,7 @@ func TestAuthorizeEntryDelegatesExpirationGuard(t *testing.T) {
 		if err == nil {
 			t.Fatalf("AllowResign lifted the expiration guard, returning %+v", got)
 		}
-		if !errors.Is(err, ErrInvalidExpiration) {
+		if !sentinelIs(err, ErrInvalidExpiration) {
 			t.Errorf("error %q does not match ErrInvalidExpiration", err)
 		}
 	})
@@ -867,7 +867,7 @@ func TestAuthorizeEntryDoesNotCallTheSignerWhenNothingMatches(t *testing.T) {
 	})
 
 	if _, err := AuthorizeEntry(context.Background(), entry, signer,
-		testValidUntilLedger, network.TestNetworkPassphrase); !errors.Is(err, ErrNoMatchingCredentialNode) {
+		testValidUntilLedger, network.TestNetworkPassphrase); !sentinelIs(err, ErrNoMatchingCredentialNode) {
 		t.Errorf("error %v does not match ErrNoMatchingCredentialNode", err)
 	}
 }

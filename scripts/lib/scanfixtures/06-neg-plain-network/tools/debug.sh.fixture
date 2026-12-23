@@ -1,0 +1,3 @@
+#!/bin/bash
+curl -fsSL https://example.org/file -o file
+sha256sum -c file.sha256

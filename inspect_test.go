@@ -3,7 +3,6 @@ package soroauth
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -467,7 +466,7 @@ func TestInspectRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Inspect succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {
@@ -503,7 +502,7 @@ func TestInspectRejectsUnsupportedFunctionType(t *testing.T) {
 	if err == nil {
 		t.Fatal("Inspect succeeded on an unsupported function type, want an error")
 	}
-	if !errors.Is(err, ErrUnsupportedFunctionType) {
+	if !sentinelIs(err, ErrUnsupportedFunctionType) {
 		t.Errorf("Inspect returned %q, want %q", err, ErrUnsupportedFunctionType)
 	}
 	if got.CredentialType != "" {
@@ -630,7 +629,7 @@ func TestInspectEmptyUnionArms(t *testing.T) {
 		if err == nil {
 			t.Fatal("Inspect succeeded on an unsupported function type, want an error")
 		}
-		if !errors.Is(err, ErrUnsupportedFunctionType) {
+		if !sentinelIs(err, ErrUnsupportedFunctionType) {
 			t.Errorf("Inspect returned %q, want %q", err, ErrUnsupportedFunctionType)
 		}
 		if got.CredentialType != "" {

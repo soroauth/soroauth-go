@@ -13,6 +13,7 @@ import (
 )
 
 var issueRE = regexp.MustCompile(`#(\d+)`)
+var branchIssueRE = regexp.MustCompile(`issues?-([0-9]+(?:-[0-9]+)*)`)
 
 type commit struct {
 	hash   string
@@ -199,15 +200,44 @@ func parseChangelogIssues(path string) (map[string]bool, error) {
 }
 
 func pullRequestIssues() ([]string, error) {
-	path := os.Getenv("GITHUB_EVENT_PATH")
-	if path == "" {
-		return nil, nil
+	issues := make([]string, 0)
+	if path := os.Getenv("GITHUB_EVENT_PATH"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		parsed, err := parsePullRequestIssues(data)
+		if err != nil {
+			return nil, err
+		}
+		issues = append(issues, parsed...)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
+
+	names := []string{os.Getenv("GITHUB_HEAD_REF"), os.Getenv("GITHUB_REF_NAME")}
+	if names[0] == "" && names[1] == "" {
+		if output, err := exec.Command("git", "symbolic-ref", "--short", "HEAD").Output(); err == nil {
+			names = append(names, strings.TrimSpace(string(output)))
+		}
 	}
-	return parsePullRequestIssues(data)
+	for _, name := range names {
+		for _, match := range branchIssueRE.FindAllStringSubmatch(name, -1) {
+			for _, issue := range strings.Split(match[1], "-") {
+				if !containsIssue(issues, issue) {
+					issues = append(issues, issue)
+				}
+			}
+		}
+	}
+	return issues, nil
+}
+
+func containsIssue(issues []string, issue string) bool {
+	for _, candidate := range issues {
+		if candidate == issue {
+			return true
+		}
+	}
+	return false
 }
 
 func parsePullRequestIssues(data []byte) ([]string, error) {

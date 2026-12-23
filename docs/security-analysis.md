@@ -1,49 +1,44 @@
-# Static security analysis and dependency review
+# Security and advisory checks on a pull request
 
-This is the ledger for the security checks on a pull request: what runs, why the
-pull-request check cap was raised to accommodate it, and how a finding is
-triaged. A scanner whose findings nobody reads is worse than none, so the triage
-below is the deliverable, not the workflow file alone.
+This is the ledger for the security checks on a pull request: what runs and how
+a finding is triaged. A scanner whose findings nobody reads is worse than none,
+so the triage below is the deliverable, not the workflow file alone.
 
 ## What runs
 
-Both jobs live in
-[`.github/workflows/security.yml`](../.github/workflows/security.yml) and pin
-their actions by commit SHA, as every workflow here does.
+Pull requests report two workflows: `ci.yml` and `security.yml`. The branch
+ruleset requires exactly four jobs: `vet and test`,
+`golden vectors are reproducible`, and `contracts build and test` in
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml), plus
+`supply chain scan` in
+[`.github/workflows/security.yml`](../.github/workflows/security.yml). All jobs
+in `security.yml` pin their actions by commit SHA, as every workflow here does.
 
-| Job                 | Runs on                                                 | What it does                                                                                                                                                             |
-| ------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `codeql`            | `pull_request`, `push` to `main`, and a weekly schedule | CodeQL over the Go **security-and-quality** query suite. Uploads SARIF to GitHub code scanning, where findings are dismissed or resolved individually.                   |
-| `dependency review` | `pull_request`                                          | Fails a pull request that introduces a dependency with a known advisory at severity `high` or above, and posts the dependency diff as a pull-request comment on failure. |
+| Job                       | Runs on                                                  | What it does                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `supply-chain` (required) | `pull_request`, `push` to `main`, and dispatch           | Runs `scripts/supply-chain-scan.sh` over the pull request diff and uploads SARIF.                                                                                        |
+| `codeql`                  | `pull_request`, `push` to `main`, and a weekly schedule  | CodeQL over the Go **security-and-quality** query suite. Uploads SARIF to GitHub code scanning, where findings are dismissed or resolved individually.                   |
+| `dependency review`       | `pull_request`                                           | Fails a pull request that introduces a dependency with a known advisory at severity `high` or above, and posts the dependency diff as a pull-request comment on failure. |
+| `advisory-scan`           | `pull_request`, `push` to `main`, schedule, and dispatch | Runs OSV Scanner across the repository's lockfiles and reports findings.                                                                                                 |
+| `secret-scan`             | `pull_request`, `push` to `main`, schedule, and dispatch | Runs gitleaks over the full history with the deterministic-test-key allowlist and reports findings.                                                                      |
+| `spellcheck`              | `pull_request`, `push` to `main`, schedule, and dispatch | Checks Markdown spelling against the committed dictionary.                                                                                                               |
+| `links-internal`          | `pull_request`, `push` to `main`, schedule, and dispatch | Builds the documentation site and fails broken internal links.                                                                                                           |
+| `links-external`          | weekly schedule and dispatch only                        | Reports broken external links without failing.                                                                                                                           |
+| `main-health`             | `pull_request`, `push` to `main`, schedule, and dispatch | Warns about workflows already red on `main`; never fails a pull request.                                                                                                 |
 
 The scheduled `codeql` run is what catches a newly-published query finding a
 problem in code that has not changed since the last run.
 
-## Why the pull-request cap is five, not three
+## Required versus advisory
 
-The repository deliberately capped pull requests at a short list so a
-contributor does not face a wall of checks: `vet and test`,
-`golden vectors are reproducible`, and `contracts build and test`, all in
-`.github/workflows/ci.yml`. This change raises the cap to **five**, adding
-`codeql` and `dependency review`.
-
-The reasoning is explicit rather than incidental:
-
-- A security gate that runs only after merge is not a gate. Dependency review in
-  particular does nothing useful on a push to `main` — by then the vulnerable
-  dependency is already merged.
-- The two new checks are the only ones that changed. The three in `ci.yml` are
-  untouched, and neither new job runs the test suite, so the review wait grows
-  by the two security jobs and nothing else.
-- Every other workflow here (links, spellcheck, ci-go, ci-parity, ci-wasm,
-  ci-adapters) stays push-only for exactly the original reason. Only the
-  security jobs are promoted to pull requests.
-
-**To make them block.** A job only blocks a merge if the branch ruleset requires
-it. Rulesets are configured on GitHub, not in this repository, so enabling
-`codeql` and `dependency review` as required checks is a repository-settings
-step that accompanies this change. Until then they report on the pull request
-but do not hold the merge.
+The four required jobs above gate merge through the branch ruleset. Every other
+job listed here is advisory: it reports a visible row on the pull request but
+does not hold the merge unless the ruleset is changed. This keeps the required
+list small and stable while still surfacing spellcheck, link, scanning, and
+static-analysis failures before merge. The path-filtered browser, deploy,
+OpenAPI, and Terraform jobs in `ci.yml` are also advisory jobs; they run only
+when the `changes` job reports a matching path so their checks still execute
+when relevant.
 
 ## Triage policy
 

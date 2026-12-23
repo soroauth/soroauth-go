@@ -54,13 +54,15 @@ func (j Job) Key() string { return j.Workflow + "/" + j.ID }
 
 // Workflow is a parsed workflow file.
 type Workflow struct {
-	File string // base name, for example "ci.yml"
-	Jobs []Job
+	File     string // base name, for example "ci.yml"
+	Jobs     []Job
+	Triggers Triggers
 }
 
 type workflowDoc struct {
 	Env      map[string]string `yaml:"env"`
 	Defaults defaultsDoc       `yaml:"defaults"`
+	On       yaml.Node         `yaml:"on"`
 	Jobs     yaml.Node         `yaml:"jobs"`
 }
 
@@ -99,6 +101,11 @@ func ParseWorkflow(file string, data []byte) (Workflow, error) {
 		return Workflow{}, fmt.Errorf("%s: %w", file, err)
 	}
 	wf := Workflow{File: file}
+	triggers, err := parseTriggers(file, doc.On)
+	if err != nil {
+		return wf, err
+	}
+	wf.Triggers = triggers
 	if doc.Jobs.Kind != yaml.MappingNode {
 		return wf, fmt.Errorf("%s: no jobs mapping", file)
 	}

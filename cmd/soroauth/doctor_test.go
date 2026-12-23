@@ -151,8 +151,8 @@ func TestDoctorCLIAllPass(t *testing.T) {
 	if !report.OK {
 		t.Errorf("report.OK is false: %+v", report)
 	}
-	if len(report.Checks) != 4 {
-		t.Fatalf("got %d checks, want 4 (go toolchain, network, secret env, signer possession)", len(report.Checks))
+	if len(report.Checks) != 9 {
+		t.Fatalf("got %d checks, want 9 (go toolchain, network, go version, node version, rust version, python version, stellar-cli version, secret env, signer possession)", len(report.Checks))
 	}
 	for _, c := range report.Checks {
 		if !c.Pass {
@@ -304,8 +304,8 @@ func TestDoctorNoSecretEnvFlagSkipsThatCheck(t *testing.T) {
 	if jsonErr := json.Unmarshal([]byte(stdout), &report); jsonErr != nil {
 		t.Fatalf("stdout is not valid JSON: %v", jsonErr)
 	}
-	if len(report.Checks) != 2 {
-		t.Errorf("got %d checks with no --secret-env, want 2 (go toolchain, network)", len(report.Checks))
+	if len(report.Checks) != 7 {
+		t.Errorf("got %d checks with no --secret-env, want 7 (go toolchain, network, go version, node version, rust version, python version, stellar-cli version)", len(report.Checks))
 	}
 	for _, c := range report.Checks {
 		if strings.HasPrefix(c.Name, "secret env") {

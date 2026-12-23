@@ -33,6 +33,10 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "e2e suite skipped every scenario")
 		code = 1
 	}
+	if rpcFixtureModeEnabled() {
+		fmt.Fprintln(os.Stderr, "RPC fixture mode does not write RESULTS.md; use a normal live run for current network evidence")
+		os.Exit(code)
+	}
 	writeResults()
 	writeParityReport()
 	os.Exit(code)
@@ -101,13 +105,14 @@ func writeResults() {
 		out.WriteString("evidence of record: the testnet run in RESULTS.md is. Do not edit it by hand.\n\n")
 	}
 
-	fmt.Fprintf(&out, "- Date (UTC): %s\n", time.Now().UTC().Format("2006-01-02 15:04"))
+	now := time.Now().UTC()
+	fmt.Fprintf(&out, "- Date (UTC): %s\n", now.Format("2006-01-02 15:04"))
 	fmt.Fprintf(&out, "- Network: %s\n", runNetwork)
 	fmt.Fprintf(&out, "- RPC: %s\n", runRPCURL)
 	fmt.Fprintf(&out, "- Protocol version reported by the RPC: %d\n\n", runProtocolVersion)
 
-	out.WriteString("| ID | Proves | Result | Ledger | Credential arm observed on the submitted envelope |\n")
-	out.WriteString("|----|--------|--------|--------|---------------------------------------------------|\n")
+	out.WriteString("| ID | Proves | Result | Ledger | Transaction hash | Protocol | Credential arm observed on the submitted envelope |\n")
+	out.WriteString("|----|--------|--------|--------|------------------|----------|---------------------------------------------------|\n")
 	for _, r := range results {
 		outcome := "accepted"
 		if r.ExpectRejection {
@@ -116,8 +121,12 @@ func writeResults() {
 		if !r.Succeeded {
 			outcome = "**unexpected outcome**"
 		}
-		fmt.Fprintf(&out, "| %s | %s | %s | %d | `%s` |\n",
-			r.ID, r.Name, outcome, r.Ledger, r.Arm)
+		hash := "none (refused before submission)"
+		if r.TxHash != "" {
+			hash = "`" + r.TxHash + "`"
+		}
+		fmt.Fprintf(&out, "| %s | %s | %s | %d | %s | %d | `%s` |\n",
+			r.ID, r.Name, outcome, r.Ledger, hash, runProtocolVersion, r.Arm)
 	}
 	out.WriteString("\n")
 
@@ -126,7 +135,10 @@ func writeResults() {
 		fmt.Fprintf(&out, "%s\n\n", r.Proves)
 		if r.TxHash != "" {
 			fmt.Fprintf(&out, "- Transaction: `%s`\n", r.TxHash)
-			fmt.Fprintf(&out, "- Explorer: %s\n", r.ExplorerURL)
+			fmt.Fprintf(&out, "- Protocol version reported by the RPC: %d\n", runProtocolVersion)
+			if r.ExplorerURL != "" {
+				fmt.Fprintf(&out, "- Explorer: %s\n", r.ExplorerURL)
+			}
 		}
 		if r.Ledger != 0 {
 			fmt.Fprintf(&out, "- Ledger: %d\n", r.Ledger)
@@ -143,11 +155,45 @@ func writeResults() {
 		out.WriteString("\n")
 	}
 
+	// A testnet run is also kept as its own dated file under runs/, created
+	// exclusively so that no earlier run's record is ever rewritten.
+	// RESULTS.md always carries the latest complete run.
+	if kind == networkTestnet {
+		dated := datedRunFileName(now)
+		if err := writeNewFile(dated, out.String()); err != nil {
+			fmt.Fprintf(os.Stderr, "not writing %s: %v\n", dated, err)
+			return
+		}
+		fmt.Fprintf(os.Stderr, "wrote e2e/%s\n", dated)
+	}
+
 	if err := os.WriteFile(fileName, []byte(out.String()), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "writing %s: %v\n", fileName, err)
 		return
 	}
 	fmt.Fprintf(os.Stderr, "wrote e2e/%s\n", fileName)
+}
+
+// datedRunFileName is where one testnet run is kept for good.
+func datedRunFileName(at time.Time) string {
+	return "runs/" + at.UTC().Format("2006-01-02-1504") + ".md"
+}
+
+// writeNewFile creates path with content and refuses to replace a file that
+// already exists, so a dated run can never overwrite another.
+func writeNewFile(path, content string) error {
+	if err := os.MkdirAll("runs", 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // Recorded by the first harness so the results file can name the network it ran

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"flag"
 	"fmt"
 	"runtime"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stellar/go-stellar-sdk/network"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
@@ -34,7 +36,20 @@ var soakDuration = flag.Duration("soak-duration", 2*time.Minute,
 var soakBatch = flag.Int("soak-batch", 16,
 	"minimum entries per AuthorizeBatch call (each vector's entries repeat up to this size)")
 
+// soakInjectLeak is the negative control for the bounds assertions (#789). When
+// set, after the warm-up round the soak deliberately leaks two goroutines and
+// 5 MiB of live heap per round, well past the documented headroom, so a run
+// that does not fail has a bounds check that cannot catch a real leak. It is
+// off by default and must never be set in CI's soak job.
+var soakInjectLeak = flag.Bool("soak-inject-leak", false,
+	"negative control: deliberately leak goroutines and heap so the bounds assertion must fail")
+
 const (
+	// soakDelegateWorkers is how many goroutines sign the delegate tree
+	// concurrently. It matches soakWorkers so the two workloads put similar
+	// pressure on the scheduler and the pools.
+	soakDelegateWorkers = 4
+
 	// soakWorkers is how many goroutines call AuthorizeBatch concurrently.
 	// Each call itself spawns one goroutine per entry and signs through a
 	// bounded semaphore (batch_sign.go), so the total in flight is this many
@@ -122,6 +137,15 @@ func buildSoakCorpus(t *testing.T) []soakGroup {
 		var entry xdr.SorobanAuthorizationEntry
 		if err := xdr.SafeUnmarshalBase64(v.UnsignedEntryXDR, &entry); err != nil {
 			t.Fatalf("soak: %s: decoding the unsigned entry: %v", v.Name, err)
+		}
+		// A vector with no signing step whose credentials are not the
+		// source-account pass-through is an unsigned contract-credential
+		// vector: it cannot be signed offline, so AuthorizeBatch has no
+		// signer to reach and would refuse the batch. The delegate soak
+		// below covers real delegates-arm trees with signatures; skip the
+		// unsigned record here rather than pretend to sign it.
+		if len(v.Steps) == 0 && entry.Credentials.Type != xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
+			continue
 		}
 		wantSigned, err := base64.StdEncoding.DecodeString(v.SignedEntryXDR)
 		if err != nil {
@@ -303,13 +327,220 @@ func soakCorpusIsPristine(t *testing.T, groups []soakGroup) {
 	}
 }
 
-// soakRound signs for one round, joins every worker, and returns how many
-// entries were signed. Any byte mismatch, error or surprise shape stops the
-// whole test rather than a worker.
-func soakRound(t *testing.T, groups []soakGroup) int {
+// soakDelegateStep is one credential node of the delegate tree the soak signs:
+// the address ForAddress targets and the deterministic signer for that key.
+type soakDelegateStep struct {
+	address string
+	signer  Signer
+}
+
+// soakDelegateFixture is a delegate tree with placeholders, the ordered steps
+// that fill every node, and the bytes those steps must produce. The fixture is
+// built and signed once before the round loop; every concurrent worker signs a
+// fresh copy of unsigned and must reproduce wantSigned byte for byte. That is
+// the workload a backend service runs continuously: allocate the tree, hold it
+// in memory, validate every level and write one signature per node.
+type soakDelegateFixture struct {
+	name        string
+	unsigned    xdr.SorobanAuthorizationEntry
+	rawUnsigned []byte
+	steps       []soakDelegateStep
+	wantSigned  []byte
+}
+
+// soakDelegateTree builds a deterministic three-level delegate tree: three
+// top-level delegates, each with two nested delegates, each of those with one
+// nested delegate. Every address is unique and derived from its label, so the
+// tree passes CAP-71-01 ordering and no duplicate rejection masks the signing
+// path.
+func soakDelegateTree(t *testing.T, prefix string, depth int) ([]Delegate, []soakDelegateStep, int) {
+	t.Helper()
+	breadth := 3
+	if depth > 1 {
+		breadth = 2
+	}
+	if depth == 3 {
+		breadth = 1
+	}
+	delegates := make([]Delegate, 0, breadth)
+	steps := make([]soakDelegateStep, 0, breadth)
+	nodes := 0
+	for i := 0; i < breadth; i++ {
+		label := fmt.Sprintf("%s-%d-%d", prefix, depth, i)
+		kp := testKeypair(t, label)
+		address := kp.Address()
+		delegate := Delegate{Address: address}
+		steps = append(steps, soakDelegateStep{address: address, signer: NewEd25519Signer(kp)})
+		nodes++
+		if depth < 3 {
+			nested, nestedSteps, nestedNodes := soakDelegateTree(t, label, depth+1)
+			delegate.Nested = nested
+			steps = append(steps, nestedSteps...)
+			nodes += nestedNodes
+		}
+		delegates = append(delegates, delegate)
+	}
+	return delegates, steps, nodes
+}
+
+// buildSoakDelegateFixture assembles the delegate-tree workload and records the
+// exact bytes a complete signing pass must produce.
+func buildSoakDelegateFixture(t *testing.T) soakDelegateFixture {
+	t.Helper()
+
+	base := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 42)
+	ownerKP := testKeypair(t, "soroauth-preimage-signer")
+	owner := soakDelegateStep{address: ownerKP.Address(), signer: NewEd25519Signer(ownerKP)}
+
+	delegates, delegateSteps, nodes := soakDelegateTree(t, "soroauth-soak-delegate", 1)
+	steps := append([]soakDelegateStep{owner}, delegateSteps...)
+
+	wrapped, err := WithDelegates(base, testValidUntilLedger, delegates, nil)
+	if err != nil {
+		t.Fatalf("soak: wrapping the delegate tree: %v", err)
+	}
+	rawUnsigned, err := wrapped.MarshalBinary()
+	if err != nil {
+		t.Fatalf("soak: marshalling the unsigned delegate tree: %v", err)
+	}
+
+	current := wrapped
+	for _, step := range steps {
+		current, err = AuthorizeEntry(context.Background(), current, step.signer,
+			testValidUntilLedger, network.TestNetworkPassphrase, ForAddress(step.address))
+		if err != nil {
+			t.Fatalf("soak: signing %s in the delegate tree: %v", step.address, err)
+		}
+	}
+	wantSigned, err := current.MarshalBinary()
+	if err != nil {
+		t.Fatalf("soak: marshalling the signed delegate tree: %v", err)
+	}
+
+	return soakDelegateFixture{
+		name:        fmt.Sprintf("delegate tree (%d delegates + top level)", nodes),
+		unsigned:    wrapped,
+		rawUnsigned: rawUnsigned,
+		steps:       steps,
+		wantSigned:  wantSigned,
+	}
+}
+
+// soakFixtureIsPristine asserts the shared delegate tree still marshals to its
+// recorded unsigned bytes before a round starts, so a write through a caller's
+// input is blamed on the input rather than on the signature.
+func soakFixtureIsPristine(t *testing.T, fixture *soakDelegateFixture) {
+	t.Helper()
+	raw, err := fixture.unsigned.MarshalBinary()
+	if err != nil {
+		t.Fatalf("soak: %s: marshalling the unsigned fixture: %v", fixture.name, err)
+	}
+	if !bytes.Equal(raw, fixture.rawUnsigned) {
+		t.Fatalf("soak: %s: the shared delegate tree no longer matches its unsigned XDR: %d bytes now, %d recorded",
+			fixture.name, len(raw), len(fixture.rawUnsigned))
+	}
+}
+
+// signSoakDelegateTree signs every node of one fresh copy of the delegate tree
+// and returns the marshalled entry.
+func signSoakDelegateTree(ctx context.Context, fixture *soakDelegateFixture) ([]byte, error) {
+	entry := fixture.unsigned
+	for _, step := range fixture.steps {
+		signed, err := AuthorizeEntry(ctx, entry, step.signer, testValidUntilLedger,
+			network.TestNetworkPassphrase, ForAddress(step.address))
+		if err != nil {
+			return nil, fmt.Errorf("signing %s: %w", step.address, err)
+		}
+		entry = signed
+	}
+	return entry.MarshalBinary()
+}
+
+// soakDelegateWorker signs the delegate tree repeatedly until the round's
+// deadline, comparing every result with the bytes one single-threaded pass
+// produced. It returns how many trees it signed.
+func soakDelegateWorker(
+	ctx context.Context,
+	fixture *soakDelegateFixture,
+	deadline time.Time,
+	stop func() bool,
+	note func(string),
+) int {
+	signed := 0
+	for !stop() && time.Now().Before(deadline) {
+		got, err := signSoakDelegateTree(ctx, fixture)
+		if err != nil {
+			note(fmt.Sprintf("soak: %s: signing the delegate tree returned an unexpected error: %v", fixture.name, err))
+			return signed
+		}
+		if !bytes.Equal(got, fixture.wantSigned) {
+			note(soakDelegateMismatch(fixture, got))
+			return signed
+		}
+		signed++
+	}
+	return signed
+}
+
+// soakDelegateMismatch names the first differing byte between a concurrent
+// signing pass and the single-threaded reference bytes.
+func soakDelegateMismatch(fixture *soakDelegateFixture, got []byte) string {
+	offset := len(fixture.wantSigned)
+	if len(got) < offset {
+		offset = len(got)
+	}
+	for i := 0; i < offset; i++ {
+		if fixture.wantSigned[i] != got[i] {
+			offset = i
+			break
+		}
+	}
+	return fmt.Sprintf(
+		"soak: %s: signed delegate tree differs from the single-threaded reference: first difference at byte %d (%d bytes returned, %d recorded)",
+		fixture.name, offset, len(got), len(fixture.wantSigned))
+}
+
+// soakLeakSink holds heap leaked by -soak-inject-leak; soakLeakBlock keeps the
+// leaked goroutines parked forever.
+var (
+	soakLeakSink  [][]byte
+	soakLeakBlock = make(chan struct{})
+)
+
+// soakLeakOnce is the deliberate leak for the negative control: 5 MiB of live
+// heap and two goroutines that never exit.
+func soakLeakOnce() {
+	sink := make([]byte, 5<<20)
+	for i := range sink {
+		sink[i] = 0x5a
+	}
+	soakLeakSink = append(soakLeakSink, sink)
+	go func() { <-soakLeakBlock }()
+	go func() { <-soakLeakBlock }()
+}
+
+// soakCheckBounds applies the round's goroutine and heap assertions and returns
+// an error naming which bound broke; nil means both stayed within headroom.
+func soakCheckBounds(round, goroutines, baseGoroutines, goroutineHeadroom int, heap, baseHeap, heapHeadroom uint64) error {
+	if goroutines > baseGoroutines+goroutineHeadroom {
+		return fmt.Errorf("soak: round %d: %d goroutines, baseline %d, headroom %d: goroutines did not return to the baseline",
+			round, goroutines, baseGoroutines, goroutineHeadroom)
+	}
+	if heap > baseHeap+heapHeadroom {
+		return fmt.Errorf("soak: round %d: heap %d B, baseline %d B, headroom %d B: live heap did not return to the baseline",
+			round, heap, baseHeap, heapHeadroom)
+	}
+	return nil
+}
+
+// soakRound signs batches and delegate trees for one round, joins every worker,
+// and returns how many entries and trees were signed. Any byte mismatch, error
+// or surprise shape stops the whole test rather than a worker.
+func soakRound(t *testing.T, groups []soakGroup, fixture *soakDelegateFixture) (int, int) {
 	t.Helper()
 
 	soakCorpusIsPristine(t, groups)
+	soakFixtureIsPristine(t, fixture)
 
 	var mu sync.Mutex
 	failMsg := ""
@@ -327,7 +558,7 @@ func soakRound(t *testing.T, groups []soakGroup) int {
 	}
 
 	deadline := time.Now().Add(soakRoundBudget)
-	var signed atomic.Int64
+	var signed, trees atomic.Int64
 	var wg sync.WaitGroup
 	for w := 0; w < soakWorkers; w++ {
 		wg.Add(1)
@@ -336,12 +567,38 @@ func soakRound(t *testing.T, groups []soakGroup) int {
 			signed.Add(int64(soakWorker(context.Background(), groups, deadline, stop, note)))
 		}()
 	}
+	for w := 0; w < soakDelegateWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			trees.Add(int64(soakDelegateWorker(context.Background(), fixture, deadline, stop, note)))
+		}()
+	}
 	wg.Wait()
 
 	if failMsg != "" {
 		t.Fatal(failMsg)
 	}
-	return int(signed.Load())
+	return int(signed.Load()), int(trees.Load())
+}
+
+// TestSoakBoundsCheckDetectsLeaks is the unit-level negative control for the
+// bounds assertion: values past either headroom must return an error, so a
+// broken comparison cannot turn the soak into a report that only records
+// numbers.
+func TestSoakBoundsCheckDetectsLeaks(t *testing.T) {
+	if err := soakCheckBounds(2, 2, 2, soakGoroutineHeadroom, 1000, 1000, soakHeapHeadroomBytes); err != nil {
+		t.Fatalf("within headroom was rejected: %v", err)
+	}
+	if err := soakCheckBounds(2, 2+soakGoroutineHeadroom+1, 2, soakGoroutineHeadroom, 1000, 1000, soakHeapHeadroomBytes); err == nil || !strings.Contains(err.Error(), "goroutines") {
+		t.Errorf("goroutine leak was not caught: %v", err)
+	}
+	if err := soakCheckBounds(2, 2, 2, soakGoroutineHeadroom, 1000+soakHeapHeadroomBytes+1, 1000, soakHeapHeadroomBytes); err == nil || !strings.Contains(err.Error(), "heap") {
+		t.Errorf("heap leak was not caught: %v", err)
+	}
+	if !errors.Is(soakCheckBounds(2, 2, 2, soakGoroutineHeadroom, 1000, 1000, soakHeapHeadroomBytes), nil) {
+		t.Fatal("nil error did not compare as nil")
+	}
 }
 
 // TestSoakBatchSigning is the long-running counterpart to the rest of the
@@ -371,41 +628,40 @@ func TestSoakBatchSigning(t *testing.T) {
 	start := time.Now()
 	end := start.Add(*soakDuration)
 	groups := buildSoakCorpus(t)
+	fixture := buildSoakDelegateFixture(t)
 
 	var baseGoroutines int
 	var baseHeap uint64
-	totalSigned := 0
+	totalSigned, totalTrees := 0, 0
 	round := 0
 	// The first round always runs: it is the warm-up, and the baseline it
 	// leaves behind is what every later round is measured against. After it,
 	// a round starts only while the requested duration is still running.
 	for round == 0 || time.Now().Before(end) {
 		round++
-		signed := soakRound(t, groups)
+		if round > 1 && *soakInjectLeak {
+			soakLeakOnce()
+		}
+		signed, trees := soakRound(t, groups, &fixture)
 		totalSigned += signed
+		totalTrees += trees
 		goroutines, heap := soakMeasure()
 
 		if round == 1 {
 			baseGoroutines, baseHeap = goroutines, heap
-			fmt.Printf("soak: warm-up round 1: signed=%d goroutines=%d (baseline) heap=%d B (baseline)\n",
-				signed, goroutines, heap)
+			fmt.Printf("soak: warm-up round 1: signed=%d trees=%d goroutines=%d (baseline) heap=%d B (baseline)\n",
+				signed, trees, goroutines, heap)
 			continue
 		}
 
-		fmt.Printf("soak: round %d: signed=%d goroutines=%d (baseline %d, %+d) heap=%d B (baseline %d, %+d B) elapsed=%s\n",
-			round, signed,
+		fmt.Printf("soak: round %d: signed=%d trees=%d goroutines=%d (baseline %d, %+d) heap=%d B (baseline %d, %+d B) elapsed=%s\n",
+			round, signed, trees,
 			goroutines, baseGoroutines, goroutines-baseGoroutines,
 			heap, baseHeap, int64(heap)-int64(baseHeap),
 			time.Since(start).Round(time.Second))
 
-		if goroutines > baseGoroutines+soakGoroutineHeadroom {
-			t.Errorf("soak: round %d: %d goroutines, baseline %d, headroom %d: goroutines did not return to the baseline",
-				round, goroutines, baseGoroutines, soakGoroutineHeadroom)
-			return
-		}
-		if heap > baseHeap+soakHeapHeadroomBytes {
-			t.Errorf("soak: round %d: heap %d B, baseline %d B, headroom %d B: live heap did not return to the baseline",
-				round, heap, baseHeap, soakHeapHeadroomBytes)
+		if err := soakCheckBounds(round, goroutines, baseGoroutines, soakGoroutineHeadroom, heap, baseHeap, soakHeapHeadroomBytes); err != nil {
+			t.Error(err)
 			return
 		}
 	}
@@ -413,5 +669,6 @@ func TestSoakBatchSigning(t *testing.T) {
 	if round < 2 {
 		t.Fatalf("soak: -soak-duration %s ended before any measured round followed the warm-up", *soakDuration)
 	}
-	fmt.Printf("soak: done: %d rounds, %d entries signed, %s\n", round, totalSigned, time.Since(start).Round(time.Second))
+	fmt.Printf("soak: done: %d rounds, %d entries signed, %d delegate trees signed, %s\n",
+		round, totalSigned, totalTrees, time.Since(start).Round(time.Second))
 }

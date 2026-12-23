@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
 	"strings"
 	"testing"
 
@@ -61,7 +60,7 @@ func TestDecodeAuthorizationEntryRejectsPathologicalDepth(t *testing.T) {
 	if err == nil {
 		t.Fatalf("decoding a %d-level entry succeeded, returning %+v", MaxDecodeDepth*4, got)
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 	if got.Credentials.Type != 0 || got.RootInvocation.Function.ContractFn != nil {
@@ -79,7 +78,7 @@ func TestDecodeAuthorizationEntryRejectsOversizedInput(t *testing.T) {
 	if err == nil {
 		t.Fatalf("decoding a %d-byte input succeeded, returning %+v", len(oversized), got)
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 }
@@ -167,11 +166,11 @@ func TestInspectRefusesAPathologicalDelegateTree(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Inspecting a %d-level delegate tree succeeded, returning %+v", MaxDecodeDepth*2, got)
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 
-	if err := ValidateDelegateOrder(entry); !errors.Is(err, ErrDecodeLimit) {
+	if err := ValidateDelegateOrder(entry); !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("ValidateDelegateOrder error %q does not match ErrDecodeLimit", err)
 	}
 }
@@ -184,7 +183,7 @@ func TestInspectRefusesPathologicalSubInvocations(t *testing.T) {
 		RootInvocation: nestedInvocation(t, MaxDecodeDepth*2),
 	}
 
-	if _, err := Inspect(entry); !errors.Is(err, ErrDecodeLimit) {
+	if _, err := Inspect(entry); !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("Inspect error %q does not match ErrDecodeLimit", err)
 	}
 }
@@ -206,7 +205,7 @@ func TestWithDelegatesRefusesAPathologicalTree(t *testing.T) {
 	if err == nil {
 		t.Fatalf("WithDelegates accepted a %d-level tree, returning %+v", MaxDecodeDepth*2, got)
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 }
@@ -232,7 +231,7 @@ func FuzzDecodeAuthorizationEntry(f *testing.F) {
 		encoded := base64.StdEncoding.EncodeToString(data)
 		entry, err := DecodeAuthorizationEntry(encoded)
 		if err != nil {
-			if len(data) > MaxDecodeInputBytes && !errors.Is(err, ErrDecodeLimit) {
+			if len(data) > MaxDecodeInputBytes && !sentinelIs(err, ErrDecodeLimit) {
 				t.Errorf("oversized input (%d bytes) refused without ErrDecodeLimit: %v", len(data), err)
 			}
 			return
@@ -294,7 +293,7 @@ func TestDecodeTransactionEnvelopeRejectsOversizedInput(t *testing.T) {
 	if err == nil {
 		t.Fatalf("decoding a %d-byte input succeeded", len(oversized))
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 }
@@ -317,7 +316,7 @@ func TestDecodeTransactionEnvelopeRejectsPathologicalDepth(t *testing.T) {
 	if err == nil {
 		t.Fatalf("decoding a %d-level envelope succeeded, returning %+v", MaxDecodeDepth*4, got)
 	}
-	if !errors.Is(err, ErrDecodeLimit) {
+	if !sentinelIs(err, ErrDecodeLimit) {
 		t.Errorf("error %q does not match ErrDecodeLimit", err)
 	}
 }

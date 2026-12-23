@@ -53,6 +53,7 @@ const check = (condition, description) => {
 };
 
 const appSource = readFileSync(join(HERE, "app.js"), "utf8");
+const pageSource = readFileSync(join(HERE, "index.html"), "utf8");
 if (!appSource.includes(SDK_URL)) {
   console.error(
     `FAIL - app.js no longer imports ${SDK_URL}, so this check cannot map it to the pinned SDK`,
@@ -69,6 +70,19 @@ writeFileSync(
 
 const app = await import(pathToFileURL(rewritten).href);
 const sdk = await import(pathToFileURL(SDK_PATH).href);
+const SMART_ACCOUNT_KIT_UTILS = join(
+  ROOT,
+  "testdata",
+  "gen",
+  "node_modules",
+  "smart-account-kit",
+  "dist",
+  "utils.js",
+);
+const {
+  DEFAULT_DEPLOYER_PUBLIC_KEY,
+  deriveContractAddress,
+} = await import(pathToFileURL(SMART_ACCOUNT_KIT_UTILS).href);
 const {
   Account,
   Address,
@@ -175,6 +189,26 @@ check(
   "credentialAddress reports no address for the source-account arm",
 );
 
+const credentialId = Uint8Array.from([0, 1, 2, 3, 250, 251, 252]);
+const derivedAddress = app.deriveSmartAccountAddress(
+  credentialId,
+  DEFAULT_DEPLOYER_PUBLIC_KEY,
+  Networks.TESTNET,
+);
+check(
+  derivedAddress ===
+    deriveContractAddress(
+      Buffer.from(credentialId),
+      DEFAULT_DEPLOYER_PUBLIC_KEY,
+      Networks.TESTNET,
+    ),
+  `deriveSmartAccountAddress matches smart-account-kit (${derivedAddress})`,
+);
+check(
+  pageSource.includes(`value="${DEFAULT_DEPLOYER_PUBLIC_KEY}"`),
+  "the page's default deployer is the pinned smart-account-kit's public deployer",
+);
+
 // --- the explorer link ------------------------------------------------------
 
 check(
@@ -228,6 +262,26 @@ check(
   signatureScVal.map[0].val.bytes.value.length === 65 &&
     signatureScVal.map[1].val.bytes.value.length === 64,
   "it carries the 65-byte public key and the 64-byte signature",
+);
+
+const passkeyVector = JSON.parse(
+  readFileSync(
+    join(ROOT, "testdata", "vectors", "passkey", "passkey_signature_map_typical.json"),
+    "utf8",
+  ),
+);
+const vectorSignatureScVal = app.passkeySignatureScVal(
+  Uint8Array.from(Buffer.from(passkeyVector.public_key_hex, "hex")),
+  Uint8Array.from(Buffer.from(passkeyVector.signature_hex, "hex")),
+);
+check(
+  vectorSignatureScVal.toXDR("base64") === passkeyVector.signature_map_xdr,
+  "the passkey ScVal matches the committed smart-account-kit vector byte for byte",
+);
+check(
+  xdr.ScVal.scvVec([vectorSignatureScVal]).toXDR("base64") ===
+    passkeyVector.library_scval_xdr,
+  "the wrapped passkey ScVal matches the complete smart-account-kit vector",
 );
 
 // --- the challenge-binding check ---------------------------------------------

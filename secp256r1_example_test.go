@@ -6,7 +6,6 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"math/big"
 
@@ -112,7 +111,7 @@ func ExampleVerifySecp256r1() {
 	// The signature is correct, but it was made over a different payload.
 	other := sha256.Sum256([]byte("soroauth-example-other-payload"))
 	err = VerifySecp256r1(&key.PublicKey, other, signature)
-	fmt.Println("wrong payload:", errors.Is(err, ErrSignatureMismatch))
+	fmt.Println("wrong payload:", sentinelIs(err, ErrSignatureMismatch))
 
 	// n - s is the same signature with the sign of s flipped. It is arithmetically
 	// valid and deliberately refused.
@@ -125,7 +124,7 @@ func ExampleVerifySecp256r1() {
 	r.FillBytes(highS[:32])
 	new(big.Int).Sub(elliptic.P256().Params().N, s).FillBytes(highS[32:])
 	err = VerifySecp256r1(&key.PublicKey, payload, highS)
-	fmt.Println("high-S:", errors.Is(err, ErrSignatureMismatch))
+	fmt.Println("high-S:", sentinelIs(err, ErrSignatureMismatch))
 
 	// Output:
 	// valid: <nil>

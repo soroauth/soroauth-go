@@ -1,0 +1,6 @@
+# Application-owned executable files in the container.
+# Compare this list with the image filesystem export in
+# scripts/check-image.sh. Update only from an audited build of Dockerfile;
+# a Dockerfile that adds or removes a file must update this list deliberately.
+/usr/local/bin/soroauth
+/usr/local/bin/soroauth-server

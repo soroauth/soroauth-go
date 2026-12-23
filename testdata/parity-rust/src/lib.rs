@@ -36,7 +36,7 @@ use sha2::{Digest, Sha256};
 use stellar_xdr::{
     Hash, HashIdPreimage, HashIdPreimageSorobanAuthorization,
     HashIdPreimageSorobanAuthorizationWithAddress, Limits, ReadXdr, SorobanAuthorizationEntry,
-    SorobanCredentials, SorobanAuthorizedInvocation, WriteXdr,
+    SorobanAuthorizedInvocation, SorobanCredentials, WriteXdr,
 };
 
 /// The exact stellar-xdr version this harness is pinned to. The value is baked
@@ -67,6 +67,15 @@ pub struct CaseResult {
     pub status: Status,
     /// A human-readable reason for a mismatch or a skip; empty for a match.
     pub detail: String,
+    /// The credential arm the vector decodes to (`source_account`, ...).
+    pub credential_type: String,
+    /// The preimage bytes this harness computed, base64 XDR. Carried even on a
+    /// mismatch so the three-way oracle can print the differing values; empty
+    /// for a skip.
+    pub preimage_xdr: String,
+    /// The payload hash this harness computed, lowercase hex. Same rule as
+    /// `preimage_xdr`.
+    pub payload_hex: String,
 }
 
 impl CaseResult {
@@ -140,16 +149,14 @@ pub fn build_preimage(
         }
         // ENVELOPE_TYPE_SOROBAN_AUTHORIZATION (9): the address is not in the
         // signed bytes. CAP-46-11.
-        SorobanCredentials::Address(credentials) => {
-            Ok(HashIdPreimage::SorobanAuthorization(
-                HashIdPreimageSorobanAuthorization {
-                    network_id,
-                    nonce: credentials.nonce,
-                    signature_expiration_ledger: valid_until_ledger,
-                    invocation,
-                },
-            ))
-        }
+        SorobanCredentials::Address(credentials) => Ok(HashIdPreimage::SorobanAuthorization(
+            HashIdPreimageSorobanAuthorization {
+                network_id,
+                nonce: credentials.nonce,
+                signature_expiration_ledger: valid_until_ledger,
+                invocation,
+            },
+        )),
         // ENVELOPE_TYPE_SOROBAN_AUTHORIZATION_WITH_ADDRESS (10): the top-level
         // address is in the signed bytes. CAP-71-01.
         SorobanCredentials::AddressV2(credentials) => Ok(with_address(
@@ -180,15 +187,13 @@ fn with_address(
     address: stellar_xdr::ScAddress,
     invocation: SorobanAuthorizedInvocation,
 ) -> HashIdPreimage {
-    HashIdPreimage::SorobanAuthorizationWithAddress(
-        HashIdPreimageSorobanAuthorizationWithAddress {
-            network_id,
-            nonce,
-            signature_expiration_ledger,
-            address,
-            invocation,
-        },
-    )
+    HashIdPreimage::SorobanAuthorizationWithAddress(HashIdPreimageSorobanAuthorizationWithAddress {
+        network_id,
+        nonce,
+        signature_expiration_ledger,
+        address,
+        invocation,
+    })
 }
 
 /// Recomputes one vector's preimage and payload and compares them to the record.
@@ -197,17 +202,20 @@ fn with_address(
 /// as a `Skip`, and a genuine disagreement as a `Mismatch`; neither is an error.
 /// An error means the file could not be read or decoded at all.
 pub fn check_vector(path: &Path) -> Result<CaseResult, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("reading {}: {error}", path.display()))?;
-    let vector: Value =
-        serde_json::from_str(&text).map_err(|error| format!("parsing {}: {error}", path.display()))?;
+    let text =
+        fs::read_to_string(path).map_err(|error| format!("reading {}: {error}", path.display()))?;
+    let vector: Value = serde_json::from_str(&text)
+        .map_err(|error| format!("parsing {}: {error}", path.display()))?;
 
     let name = vector
         .get("name")
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| {
-            path.file_name()
-                .map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
+            path.file_name().map_or_else(
+                || path.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            )
         });
 
     let entry_xdr = vector
@@ -218,7 +226,10 @@ pub fn check_vector(path: &Path) -> Result<CaseResult, String> {
         .map_err(|error| format!("{name}: decoding unsigned_entry_xdr: {error}"))?;
 
     let credential_type = credential_type_name(&entry.credentials);
-    let want_preimage = vector.get("preimage_xdr").and_then(Value::as_str).unwrap_or("");
+    let want_preimage = vector
+        .get("preimage_xdr")
+        .and_then(Value::as_str)
+        .unwrap_or("");
 
     if want_preimage.is_empty() {
         return Ok(CaseResult {
@@ -228,6 +239,9 @@ pub fn check_vector(path: &Path) -> Result<CaseResult, String> {
                 "no recorded preimage: credential_type={credential_type}; \
                  cases with no preimage cannot be recomputed"
             ),
+            credential_type: credential_type.to_string(),
+            preimage_xdr: String::new(),
+            payload_hex: String::new(),
         });
     }
 
@@ -269,9 +283,23 @@ pub fn check_vector(path: &Path) -> Result<CaseResult, String> {
     }
 
     if problems.is_empty() {
-        Ok(CaseResult { name, status: Status::Match, detail: String::new() })
+        Ok(CaseResult {
+            name,
+            status: Status::Match,
+            detail: String::new(),
+            credential_type: credential_type.to_string(),
+            preimage_xdr: got_preimage,
+            payload_hex: got_payload,
+        })
     } else {
-        Ok(CaseResult { name, status: Status::Mismatch, detail: problems.join("; ") })
+        Ok(CaseResult {
+            name,
+            status: Status::Mismatch,
+            detail: problems.join("; "),
+            credential_type: credential_type.to_string(),
+            preimage_xdr: got_preimage,
+            payload_hex: got_payload,
+        })
     }
 }
 
@@ -300,12 +328,21 @@ pub fn run(vectors_dir: &Path) -> Result<Vec<CaseResult>, String> {
     paths.values().map(|path| check_vector(path)).collect()
 }
 
+/// The process exit code for a run: 0 only when at least one case matched and
+/// none mismatched; 1 for a mismatch or a vacuous run. Shared by the human
+/// report and the JSON output so the two cannot disagree.
+pub fn exit_code(results: &[CaseResult]) -> i32 {
+    let mismatched = results.iter().filter(|result| result.is_mismatch()).count();
+    let matched = results.iter().filter(|result| result.is_match()).count();
+    if mismatched > 0 || matched == 0 {
+        1
+    } else {
+        0
+    }
+}
+
 /// Prints a human-readable report and returns the process exit code.
-pub fn report<O: Write, E: Write>(
-    results: &[CaseResult],
-    out: &mut O,
-    err: &mut E,
-) -> i32 {
+pub fn report<O: Write, E: Write>(results: &[CaseResult], out: &mut O, err: &mut E) -> i32 {
     let matched = results.iter().filter(|result| result.is_match()).count();
     let mismatched = results.iter().filter(|result| result.is_mismatch()).count();
     let skipped = results.iter().filter(|result| result.is_skip()).count();
@@ -339,17 +376,15 @@ pub fn report<O: Write, E: Write>(
              two implementations is wrong; open an issue with the protocol reference \
              (CAP-46-11, CAP-71-01, CAP-71-02) and investigate."
         );
-        return 1;
     }
     // A run that checked nothing is not a pass.
-    if matched == 0 {
+    if matched == 0 && mismatched == 0 {
         let _ = writeln!(
             err,
             "parity harness: nothing was actually checked; refusing to report success"
         );
-        return 1;
     }
-    0
+    exit_code(results)
 }
 
 #[cfg(test)]
@@ -384,17 +419,26 @@ mod tests {
                 .expect("parsing the vector");
         mutate(&mut doc);
         let target = dir.join(name);
-        fs::write(&target, serde_json::to_string(&doc).expect("serialising the vector"))
-            .expect("writing the tampered vector");
+        fs::write(
+            &target,
+            serde_json::to_string(&doc).expect("serialising the vector"),
+        )
+        .expect("writing the tampered vector");
         (dir, target)
     }
 
     #[test]
     fn every_committed_vector_matches_or_skips() {
         let results = run(&vectors_dir()).expect("running the harness");
-        let mismatched: Vec<&str> =
-            results.iter().filter(|r| r.is_mismatch()).map(|r| r.name.as_str()).collect();
-        assert!(mismatched.is_empty(), "vectors disagreed with Rust stellar-xdr: {mismatched:?}");
+        let mismatched: Vec<&str> = results
+            .iter()
+            .filter(|r| r.is_mismatch())
+            .map(|r| r.name.as_str())
+            .collect();
+        assert!(
+            mismatched.is_empty(),
+            "vectors disagreed with Rust stellar-xdr: {mismatched:?}"
+        );
         let matched = results.iter().filter(|r| r.is_match()).count();
         assert!(
             matched >= 11,
@@ -406,8 +450,16 @@ mod tests {
     fn source_account_vectors_skip_loudly() {
         for name in ["source_account_testnet.json", "source_account_public.json"] {
             let result = check_vector(&vectors_dir().join(name)).expect("checking");
-            assert!(result.is_skip(), "{name} should skip, got {:?}", result.status);
-            assert!(result.detail.contains("source_account"), "{}", result.detail);
+            assert!(
+                result.is_skip(),
+                "{name} should skip, got {:?}",
+                result.status
+            );
+            assert!(
+                result.detail.contains("source_account"),
+                "{}",
+                result.detail
+            );
         }
     }
 
@@ -415,22 +467,32 @@ mod tests {
     fn a_tampered_payload_is_detected() {
         // The negative control: if the harness cannot see a changed payload, it
         // cannot see a real disagreement either.
-        let (dir, path) =
-            copy_vector("v2_single_testnet.json", |doc| doc["payload_hex"] = Value::from("00".repeat(32)));
+        let (dir, path) = copy_vector("v2_single_testnet.json", |doc| {
+            doc["payload_hex"] = Value::from("00".repeat(32))
+        });
         let result = check_vector(&path).expect("checking the tampered vector");
         fs::remove_dir_all(&dir).ok();
         assert!(result.is_mismatch(), "{result:?}");
-        assert!(result.detail.contains("payload differs"), "{}", result.detail);
+        assert!(
+            result.detail.contains("payload differs"),
+            "{}",
+            result.detail
+        );
     }
 
     #[test]
     fn a_tampered_preimage_is_detected() {
-        let (dir, path) =
-            copy_vector("legacy_single_testnet.json", |doc| doc["preimage_xdr"] = Value::from("AAAA"));
+        let (dir, path) = copy_vector("legacy_single_testnet.json", |doc| {
+            doc["preimage_xdr"] = Value::from("AAAA")
+        });
         let result = check_vector(&path).expect("checking the tampered vector");
         fs::remove_dir_all(&dir).ok();
         assert!(result.is_mismatch(), "{result:?}");
-        assert!(result.detail.contains("preimage differs"), "{}", result.detail);
+        assert!(
+            result.detail.contains("preimage differs"),
+            "{}",
+            result.detail
+        );
     }
 
     #[test]
@@ -449,6 +511,9 @@ mod tests {
             name: "x".to_string(),
             status: Status::Skip,
             detail: "reason".to_string(),
+            credential_type: "source_account".to_string(),
+            preimage_xdr: String::new(),
+            payload_hex: String::new(),
         }];
         let code = report(&results, &mut Vec::new(), &mut Vec::new());
         assert_eq!(code, 1);
@@ -457,8 +522,22 @@ mod tests {
     #[test]
     fn all_matched_succeeds() {
         let results = vec![
-            CaseResult { name: "a".to_string(), status: Status::Match, detail: String::new() },
-            CaseResult { name: "b".to_string(), status: Status::Match, detail: String::new() },
+            CaseResult {
+                name: "a".to_string(),
+                status: Status::Match,
+                detail: String::new(),
+                credential_type: "address_v2".to_string(),
+                preimage_xdr: "AAAA".to_string(),
+                payload_hex: "00".to_string(),
+            },
+            CaseResult {
+                name: "b".to_string(),
+                status: Status::Match,
+                detail: String::new(),
+                credential_type: "address_v2".to_string(),
+                preimage_xdr: "AAAA".to_string(),
+                payload_hex: "11".to_string(),
+            },
         ];
         let code = report(&results, &mut Vec::new(), &mut Vec::new());
         assert_eq!(code, 0);
@@ -467,11 +546,21 @@ mod tests {
     #[test]
     fn a_mismatch_fails_and_names_the_case() {
         let results = vec![
-            CaseResult { name: "good".to_string(), status: Status::Match, detail: String::new() },
+            CaseResult {
+                name: "good".to_string(),
+                status: Status::Match,
+                detail: String::new(),
+                credential_type: "address_v2".to_string(),
+                preimage_xdr: "AAAA".to_string(),
+                payload_hex: "00".to_string(),
+            },
             CaseResult {
                 name: "bad".to_string(),
                 status: Status::Mismatch,
                 detail: "payload differs".to_string(),
+                credential_type: "address_v2".to_string(),
+                preimage_xdr: "AAAA".to_string(),
+                payload_hex: "ff".to_string(),
             },
         ];
         let mut out = Vec::new();

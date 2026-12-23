@@ -86,10 +86,15 @@ never look like one that signed something.
 | `darwin-x64`           | macOS | x86_64       | `macos-15-intel`   |
 | `darwin-arm64`         | macOS | arm64        | `macos-15`         |
 
-Each directory holds `soroauth.node` (the N-API addon) and
-`libsoroauth.so`/`libsoroauth.dylib` (the Go signing core). The addon is N-API
-(`node_api.h`), whose ABI is stable across Node versions: that is why one binary
-serves every supported Node rather than one per version.
+Each directory holds `soroauth.node` (the N-API addon),
+`libsoroauth.so`/`libsoroauth.dylib` (the Go signing core), and a
+`checksums.json` file with SHA-256 digests for both binaries. The install script
+verifies both digests before using a prebuild; on a mismatch it logs the
+platform and mismatched file, then attempts a source build. The release workflow
+includes each checksum manifest beside its binaries in the published npm
+tarball. The addon is N-API (`node_api.h`), whose ABI is stable across Node
+versions: that is why one binary serves every supported Node rather than one per
+version.
 
 `ci-node.yml` builds and tests the pair on every row above and uploads one
 `node-prebuild-<platform>` artifact per platform. `release.yml` calls that same

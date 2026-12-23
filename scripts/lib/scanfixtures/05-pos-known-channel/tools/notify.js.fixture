@@ -1,0 +1,1 @@
+fetch('https://discord.com/api/webhooks/1/abc', { method: 'POST' });

@@ -106,6 +106,24 @@ func TestVerifySubcommandUnsignedNodeAndAllowUnsigned(t *testing.T) {
 	}
 }
 
+func TestVerifySubcommandFailOnPolicy(t *testing.T) {
+	v := loadVector(t, "v2_single_testnet")
+
+	t.Run("selected condition controls exit status", func(t *testing.T) {
+		_, _, err := runCLI(t, "verify", "--entry", v.UnsignedEntryXDR, "--network", v.NetworkPassphrase, "--fail-on", "invalid")
+		if err != nil {
+			t.Fatalf("verify failed for an unsigned node outside the selected condition: %v", err)
+		}
+	})
+
+	t.Run("invalid policy is rejected", func(t *testing.T) {
+		_, _, err := runCLI(t, "verify", "--entry", v.UnsignedEntryXDR, "--network", v.NetworkPassphrase, "--fail-on", "typo")
+		if err == nil || ExitCode(err) != ExitUsageError {
+			t.Fatalf("verify error = %v, want usage error for unknown fail-on condition", err)
+		}
+	})
+}
+
 func TestVerifySubcommandJSON(t *testing.T) {
 	entry, v := signedVectorEntry(t, "v2_single_testnet")
 

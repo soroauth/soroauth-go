@@ -31,8 +31,10 @@ import (
 // people to write worse ones.
 //
 // What it therefore does not prove: that the mention is a real assertion. It
-// proves a sentinel is not forgotten, not that it is well tested. That is the
-// honest limit, and it is the limit the rule it enforces also has.
+// proves a sentinel is not forgotten, not that it is well tested. The run-time
+// gate in errors_produced_test.go closes that gap: it records every sentinel a
+// test actually matched with sentinelIs and fails the run when one declared
+// anywhere in the package was never produced.
 func TestEverySentinelHasAProducingTest(t *testing.T) {
 	sentinels := exportedSentinels(t, "errors.go")
 	if len(sentinels) == 0 {

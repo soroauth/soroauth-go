@@ -187,6 +187,20 @@ public final class Soroauth {
         "");
   }
 
+  /**
+   * The preimage bytes for an entry, refusing an empty passphrase exactly as
+   * {@link #authorize} and {@link #verify} do. Package-private: the shared
+   * conformance corpus drives it, so its preimage cases go through the same
+   * fail-closed check as the public API.
+   */
+  static byte[] preimageFor(Xdr.Entry entry, long validUntilLedger, String networkPassphrase) {
+    if (networkPassphrase == null || networkPassphrase.isEmpty()) {
+      throw new SoroauthException.EmptyPassphrase();
+    }
+    byte[] networkId = sha256(networkPassphrase.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    return Xdr.preimageBytes(entry, validUntilLedger, networkId);
+  }
+
   // -- internals ----------------------------------------------------------
 
   private static NodeVerdict verifyNode(byte[] raw, Xdr.Node node, byte[] payload) {

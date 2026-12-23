@@ -20,7 +20,7 @@ repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-mkdir -p "$work/src/main/java/soroauth_consumer"
+mkdir -p "$work/src/main/java/soroauth_consumer" "$work/src/main/java/org/soroauth"
 cat >"$work/pom.xml" <<POM
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
@@ -57,15 +57,23 @@ import java.nio.file.*;
 import java.util.*;
 import org.soroauth.Soroauth;
 
-// A minimal consumer: for every vector that has a preimage_xdr, assert
-// that the published Soroauth.payloadHex of that preimage equals the
-// vector's recorded payload_hex. Resolution + the native library load
-// + one live call across the FFM boundary — that's what this smoke
-// proves. The binding's own `mvn test` covers the whole suite; this
-// job only needs to catch "the published artifact does not install or
-// does not run".
+// A consumer of the published jar: exercise the native FFM boundary and
+// replay vector payloads without seeing the binding source tree.
 public final class Smoke {
     public static void main(String[] args) throws Exception {
+        try (var nativeBinding = org.soroauth.NativeSoroauth.load()) {
+            if (!nativeBinding.version().equals("soroauth-jvm-native-0.1.0")) {
+                throw new IllegalStateException("unexpected native version: " + nativeBinding.version());
+            }
+            byte[] input = "soroauth".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            String expected =
+                java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(input));
+            if (!nativeBinding.sha256Hex(input).equals(expected)) {
+                throw new IllegalStateException("native SHA-256 smoke differed from the JVM implementation");
+            }
+        }
+
         Path vectorsDir = Paths.get(args[0]);
         try (var stream = Files.list(vectorsDir)) {
             var paths = new ArrayList<Path>();
@@ -112,7 +120,30 @@ public final class Smoke {
     }
 }
 JAVA
+cat >"$work/src/main/java/org/soroauth/MissingNativeSmoke.java" <<'JAVA'
+package org.soroauth;
+
+public final class MissingNativeSmoke {
+    public static void main(String[] args) {
+        String resource = "native/consumer-smoke-missing/libsoroauth.so";
+        try {
+            NativeLoader.loadResource(resource, "consumer-smoke-platform");
+            throw new IllegalStateException("missing native library unexpectedly loaded");
+        } catch (SoroauthException.NativeLibraryLoad error) {
+            String message = error.getMessage();
+            if (!message.contains("consumer-smoke-platform")
+                    || !message.contains("libsoroauth.so")
+                    || !message.contains("classpath:" + resource)
+                    || !message.contains("next step:")) {
+                throw new IllegalStateException("incomplete native-load diagnostic: " + message, error);
+            }
+            System.out.println("consumer-smoke: missing-library diagnostic is actionable");
+        }
+    }
+}
+JAVA
 
 cd "$work"
 mvn -B -q -U compile
 mvn -B -q exec:java -Dexec.mainClass=soroauth_consumer.Smoke -Dexec.args="${repo_root}/testdata/vectors"
+mvn -B -q exec:java -Dexec.mainClass=org.soroauth.MissingNativeSmoke

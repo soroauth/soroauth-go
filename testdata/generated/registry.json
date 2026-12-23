@@ -1,0 +1,40 @@
+{
+  "note": "Registry of every generated artefact in this repository and the exact command that produces it (#795). This is the one place that enumeration lives; TestGeneratedFilesAreReproducible (gendrift_test.go, repository root) reads it and is what CI runs, rather than duplicating this list inside a workflow file. Toolchain this check assumes: the Go version/toolchain declared in go.mod (go run invokes whatever `go` is on PATH, so CI must install that toolchain first, same as every other Go check in this repository); bash (gen-matrix.sh); for the one entry this check does not itself re-run (golden-vectors), Node.js and the exact @stellar/stellar-sdk pin recorded in testdata/gen/package.json. Never edit a generated output by hand: fix the generator or its source data and regenerate.",
+  "entries": [
+    {
+      "name": "compatibility-matrix",
+      "command": "scripts/gen-matrix.sh > testdata/compatibility-matrix.json",
+      "outputs": ["testdata/compatibility-matrix.json"],
+      "run_in_check": true,
+      "reason": ""
+    },
+    {
+      "name": "man-page",
+      "command": "go run ./cmd/soroauth man --out docs/soroauth.1",
+      "outputs": ["docs/soroauth.1"],
+      "run_in_check": false,
+      "reason": "the page's .TH line embeds `git describe --tags --always --dirty` at generation time, so it is byte-reproducible only at the instant it is generated, from the exact commit it will then be part of; re-deriving it from any other commit (including the very next one) necessarily disagrees on that line. It already has its own CI job (ci.yml's \"man page is up to date\" step / `make man-check`), run immediately after checkout in the same job, which has the same property and the same limitation. Listed here for a complete enumeration and so docs/soroauth.1 is not flagged as having no registered generator."
+    },
+    {
+      "name": "fuzz-corpus-and-wasm-parity",
+      "command": "go run ./cmd/gencorpus",
+      "outputs": ["testdata/fuzz", "testdata/wasm-parity"],
+      "run_in_check": true,
+      "reason": ""
+    },
+    {
+      "name": "golden-vectors",
+      "command": "cd testdata/gen && npm ci && node gen.mjs && node gen-passkey.mjs",
+      "outputs": ["testdata/vectors"],
+      "run_in_check": false,
+      "reason": "already has its own CI drift job (ci.yml's \"golden vectors are reproducible\" step, and `make vectors-check`), which installs npm dependencies and runs against the exact @stellar/stellar-sdk pin in testdata/gen/package.json; running `npm ci` again here on every `go test` would duplicate that cost for no extra coverage. Listed here so the enumeration in this file is complete and so files under testdata/vectors are not flagged as having no registered generator."
+    },
+    {
+      "name": "docs-site",
+      "command": "go run ./scripts/docsite --out _site --version <release>",
+      "outputs": [],
+      "run_in_check": false,
+      "reason": "builds to _site, a build artifact that is never committed to the repository; there is nothing under version control to diff against, so a reproducibility check has no target here."
+    }
+  ]
+}

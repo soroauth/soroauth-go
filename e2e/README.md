@@ -1,8 +1,9 @@
 # End-to-end tests
 
-These tests prove soroauth against a live Stellar network. They are the evidence
-behind the claim that the signatures this library produces are accepted by a
-real host — not by a mock, and not only by the JS reference implementation.
+Live runs prove soroauth against a Stellar network and are the evidence that the
+signatures this library produces are accepted by a real host — not only by the
+JS reference implementation. Recorded sessions support offline regression
+testing, but are not evidence of current network acceptance.
 
 They are excluded from the normal test suite by the `e2e` build tag, because
 they create accounts, submit transactions, and wait on ledger close.
@@ -34,6 +35,12 @@ run, the suite reports completed and skipped scenario counts. The
 exact-expiration scenario may skip only when the transaction cannot be included
 at that exact ledger; if every scenario is skipped, the test command exits
 non-zero.
+
+Each complete testnet run also writes `runs/YYYY-MM-DD-HHMM.md`, created
+exclusively so it can never overwrite an earlier run; `RESULTS.md` always holds
+the latest. Every scenario row records its transaction hash, ledger, the RPC's
+reported protocol version and the credential arm decoded from the submitted
+envelope.
 
 ## Choosing a network
 
@@ -81,6 +88,42 @@ disk, or committed. Nothing here touches mainnet.
 A full run takes roughly three minutes, most of it waiting for ledgers to close.
 A local run is faster, since ledgers close every few seconds rather than every
 five.
+
+## Recording and replaying offline
+
+The committed RPC sessions let the networked scenarios run offline with strict
+request matching. The sessions carry each uploaded contract's wasm, so they
+replay only against the exact bytes CI builds. Build with
+`e2e/contracts/build-wasm.sh` (CI's contracts job runs the same script), not
+`stellar contract build`, and record on Linux x86-64 like the CI runner: the
+compiler emits slightly different code on macOS, so sessions recorded there do
+not replay in CI. Then record a fresh set from testnet:
+
+```sh
+e2e/contracts/build-wasm.sh
+SOROAUTH_E2E_RPC_RECORD_DIR="$PWD/e2e/testdata/rpc-sessions" \
+  go test -tags e2e -run '^TestScenario' -v ./e2e/...
+```
+
+Recording only permits the exact Stellar testnet passphrase and rejects a
+configured `SOROAUTH_FUNDER_SEED`; it uses reproducible, public test keys and
+friendbot funding. Never fund these keys on mainnet. Review recordings for
+sensitive data before committing them; do not hand-edit fixture contents.
+
+Run the same scenario tests against those recordings without using RPC or
+friendbot:
+
+```sh
+SOROAUTH_E2E_RPC_REPLAY_DIR="$PWD/e2e/testdata/rpc-sessions" \
+  go test -tags e2e -run '^TestScenario' -v ./e2e/...
+```
+
+An altered request, extra request, or unconsumed exchange fails replay. This
+checks request shape and response handling only; a fresh live testnet run
+remains the authority for what the network accepts. CI runs this full offline
+replay after building the fixture contracts. See
+[RPC fixture documentation](../docs/rpc-fixtures.md) for the fixture format and
+strict replay behavior.
 
 ## What each scenario proves
 

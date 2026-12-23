@@ -49,6 +49,43 @@ char* SoroauthVersion(void);
 /* Release a string returned by any function in this ABI. NULL is a no-op. */
 void SoroauthFree(char* ptr);
 
+/* Error codes returned by SoroauthErrorMessage. */
+typedef enum {
+	SOROAUTH_ERR_SOURCE_ACCOUNT_CREDENTIALS = 1,
+	SOROAUTH_ERR_UNSUPPORTED_CREDENTIALS,
+	SOROAUTH_ERR_NO_MATCHING_CREDENTIAL_NODE,
+	SOROAUTH_ERR_DUPLICATE_DELEGATE,
+	SOROAUTH_ERR_SIGNATURE_MISMATCH,
+	SOROAUTH_ERR_MISSING_SIGNER,
+	SOROAUTH_ERR_ALREADY_SIGNED,
+	SOROAUTH_ERR_INVALID_EXPIRATION,
+	SOROAUTH_ERR_TOO_MANY_SIGNATURES,
+	SOROAUTH_ERR_DECODE_LIMIT,
+	SOROAUTH_ERR_NO_INVOKE_OPERATION,
+	SOROAUTH_ERR_UNSUPPORTED_ENVELOPE,
+	SOROAUTH_ERR_UNSIGNED_CREDENTIAL_NODE,
+	SOROAUTH_ERR_DELEGE_PLAN_UNMATCHED,
+	SOROAUTH_ERR_NONCE_ALREADY_RESERVED,
+	SOROAUTH_ERR_NONCE_DUPLICATE,
+	SOROAUTH_ERR_SIGNER_ROTATION,
+	SOROAUTH_ERR_MERGE_PAYLOAD_MISMATCH,
+	SOROAUTH_ERR_MERGE_SIGNATURE_CONFLICT,
+	SOROAUTH_ERR_HOST_RULE_VIOLATION,
+	SOROAUTH_ERR_DELEGATE_DEPTH_LIMIT,
+	SOROAUTH_ERR_LAST, /* sentinel: the last code; incrementors must update this */
+} SoroauthErrorCode;
+
+/* Return the ABI version as a runtime-queryable integer. */
+int SoroauthAbiVersion(void);
+
+/* Return the library version string. Free with SoroauthFree. */
+char* SoroauthVersion(void);
+
+/* Return the human-readable message for an error code. The caller owns the
+   returned string and must free it with SoroauthFree. Passing an unknown code
+   returns "soroauth: unknown error code". */
+char* SoroauthErrorMessage(SoroauthErrorCode code);
+
 /*
  * Build the HashIdPreimage and its 32-byte payload for an address-credential
  * entry. Returns a JSON envelope with preimageXdr and payloadHex.

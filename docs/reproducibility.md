@@ -25,7 +25,7 @@ each target is built with:
 CGO_ENABLED=0 GOOS=<goos> GOARCH=<goarch> \
   go build -trimpath -buildvcs=false \
   -ldflags="-s -w -X main.version=<tag> -X main.commit=<commit> -X main.date=<commit date>" \
-  -o soroauth_<goos>_<goarch> ./cmd/soroauth
+  -o soroauth-<goos>-<goarch> ./cmd/soroauth
 ```
 
 ## What makes it reproducible
@@ -38,7 +38,7 @@ than hoped about. If a rebuild stops matching, one of these was reintroduced.
 | Absolute build paths              | Go records the directory it was built in                                                | `-trimpath`                                                                                                                                                        |
 | VCS stamping                      | Go embeds the revision and a dirty bit by default                                       | `-buildvcs=false`                                                                                                                                                  |
 | Build timestamp                   | `main.date` from the wall clock changes every run                                       | It is the tagged commit's committer date (`git show -s --format=%cI`), so the same tag always stamps the same value; `SOURCE_DATE_EPOCH` is set from the same time |
-| Toolchain patch version           | `runtime.Version()` is compiled into the binary and a newer patch emits different bytes | The toolchain is pinned to `1.25.4`, the version `go.mod`'s `toolchain` directive names                                                                            |
+| Toolchain patch version           | `runtime.Version()` is compiled into the binary and a newer patch emits different bytes | The rebuilding workflow installs the toolchain `go.mod` declares (`go 1.26.3`); the release, wasm and rebuild jobs all use `go-version-file: go.mod`               |
 | Host C toolchain                  | cgo pulls in the host's compiler and libc                                               | `CGO_ENABLED=0`                                                                                                                                                    |
 | Module contents                   | A floating dependency could change between builds                                       | `go.sum` pins every module; `GOFLAGS` is not set, so module mode is the default                                                                                    |
 | Build ID                          | Derived from the inputs, which are now fixed                                            | Left to Go; with the inputs fixed it is fixed. It is deliberately not overridden, which would defeat the build cache for no gain                                   |
@@ -68,8 +68,11 @@ runs when a release is published, weekly on a schedule, and on demand against
 any tag. It is a rebuild by a job separate from the one that built the release,
 so it is an independent check rather than the builder confirming itself.
 
-Locally, `make reproducible-check` builds every target twice from the same
-commit and fails if the two checksum lists differ.
+Locally, `make reproducible-check` builds every target twice from `HEAD` with
+`scripts/reproduce.sh` and fails if the two checksum lists differ. The release
+publishes `checksums.txt` over the five platform binary asset names
+(`soroauth-<os>-<arch>[.exe]`), and the `reproduce` job diffs that asset against
+the clean rebuild.
 
 ## The wasm artifacts
 
@@ -118,9 +121,38 @@ with the script and diffs the result against the published
 `soroauth-wasm-checksums.txt`, so the check is against the artifact that was
 actually released rather than a local build.
 
+## The container image
+
+The release also publishes `soroauth-image-digest.txt`, the digest of the
+multi-arch image it attested and signed. Its rebuild command is
+[`scripts/reproduce-image.sh`](../scripts/reproduce-image.sh):
+
+```sh
+scripts/reproduce-image.sh v0.5.0 sha256:<digest> reproduced-image
+```
+
+Container images are not claimed byte-identical here. A rebuild can produce a
+different manifest digest because the base image tag moved or layer metadata
+changed, and pretending otherwise would make the check either brittle or
+vacuous. Instead the script rebuilds the image from `git archive` of the tag,
+pulls the published image by the exact digest named in the release asset, and
+compares:
+
+- the image configuration: entrypoint, command, user and working directory;
+- the bytes of `/usr/local/bin/soroauth` and `/usr/local/bin/soroauth-server`.
+
+A difference in any of those fails and names the image configuration or binary
+that differed. A match establishes content equivalence between the tagged source
+and the published image; it does **not** establish that the manifest digest
+would reproduce bit-for-bit, because the comparison is by content rather than by
+digest. The `reproduce-image` job in
+[`reproducible.yml`](../.github/workflows/reproducible.yml) runs this check on
+release publication, weekly on the schedule, and on demand.
+
 ## What this does not cover
 
-- **The container image.** It is built by `docker/build-push-action` from a base
-  image, and layer timestamps and the base image digest are outside this
-  command's control. The image is not claimed reproducible here; the released
-  CLI binaries and wasm artifacts are.
+- **Exact container manifest digest reproduction.** The image content is checked
+  as described above, but layers, timestamps and the base image digest are not
+  claimed deterministic. A base image change that does not alter the shipped
+  binaries or configuration does not fail the content check, and is not claimed
+  to be covered by it.

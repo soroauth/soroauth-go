@@ -6,7 +6,8 @@
 # The release workflow (.github/workflows/release.yml) builds the binaries with
 # the deterministic command in scripts/reproduce.sh and attaches a checksums.txt;
 # this workflow runs the same script against the published tag and fails if a
-# single byte differs.
+# single byte differs. Container images are compared by content rather than by
+# manifest digest; scripts/reproduce-image.sh documents exactly what it checks.
 #
 # It is deliberately not a pull-request check: it needs a release that already
 # exists, so it runs when one is published, weekly to catch a replaced asset,
@@ -62,7 +63,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: '1.25.4'
+          go-version-file: go.mod
+          check-latest: true
       # Guarded, because this job checks out the released TAG rather than main,
       # and the script was added after v0.1.0 was cut. Without the guard the
       # step fails with exit 127 on every release older than #475, which is
@@ -110,6 +112,66 @@ jobs:
             exit 1
           fi
           echo "every target reproduced byte-for-byte from ${{ steps.tag.outputs.tag }}"
+
+  # The container image counterpart. Images are compared by content, not by
+  # manifest digest: container rebuilds are not claimed byte-identical. The
+  # script compares the image configuration and the bytes of both shipped
+  # binaries against the published image at the digest the release names.
+  reproduce-image:
+    name: rebuild container image and compare its contents
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: resolve the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [ -z "$tag" ]; then
+            tag="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
+          fi
+          if [ -z "$tag" ]; then
+            echo "could not resolve a release tag" >&2
+            exit 1
+          fi
+          echo "verifying container image for ${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: log in to ghcr.io
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: download the published image digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p published-image
+          gh release download "${{ steps.tag.outputs.tag }}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern 'soroauth-image-digest.txt' \
+            --dir published-image
+
+      - name: rebuild the container image and compare its contents
+        run: |
+          set -euo pipefail
+          digest="$(tr -d '[:space:]' < published-image/soroauth-image-digest.txt)"
+          SOROAUTH_IMAGE="ghcr.io/${GITHUB_REPOSITORY}" \
+            bash scripts/reproduce-image.sh "${{ steps.tag.outputs.tag }}" "$digest" "$PWD/rebuilt-image"
 
   # The wasm counterpart to the job above. The npm package is the artifact a
   # browser consumer is least able to audit for themselves, so its bytes get the

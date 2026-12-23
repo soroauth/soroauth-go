@@ -36,6 +36,9 @@ type Manifest struct {
 type JobSpec struct {
 	// Skip, when set, is the reason the whole job is not run locally.
 	Skip string `json:"skip,omitempty"`
+	// skipSet distinguishes an absent skip field from a present-but-empty
+	// one. An empty skip is never accepted as a reason.
+	skipSet bool
 	// Requires lists executables the job's commands need. When one is not on
 	// PATH the job is reported as skipped, naming the missing tool.
 	Requires []string `json:"requires,omitempty"`
@@ -45,8 +48,14 @@ type JobSpec struct {
 	// Steps classifies the steps that cannot be run exactly as written (those
 	// using an Actions expression or an if: condition, and every action that
 	// is not plumbing) and those that only make sense on a CI runner. Keyed by
-	// step name. A step not listed here runs exactly as the workflow writes it.
+	// step name.
 	Steps map[string]StepSpec `json:"steps,omitempty"`
+	// Run lists, by name, the run: steps that run locally exactly as the
+	// workflow writes them. Every run: step of a job that is not skipped must
+	// appear in exactly one of Run and Steps, so a step added to a workflow
+	// without a reviewed decision fails the meta-check instead of being run
+	// (or missed) silently. Plumbing actions need no entry.
+	Run []string `json:"run,omitempty"`
 }
 
 // StepSpec classifies one step of a job. Exactly one of Skip, Command and
@@ -55,6 +64,9 @@ type StepSpec struct {
 	// Skip is the reason the step is not run locally. It is reported, and
 	// counted, as skipped.
 	Skip string `json:"skip,omitempty"`
+	// skipSet distinguishes an absent skip field from a present-but-empty
+	// one. An empty skip is never accepted as a reason.
+	skipSet bool
 	// Command runs in place of the step when the step is written against the
 	// Actions runtime (or is an action) but has a local equivalent.
 	Command string `json:"command,omitempty"`
@@ -68,6 +80,52 @@ type StepSpec struct {
 	// listed in the output but is not a skipped check, so -strict does not fail
 	// on it.
 	Bookkeeping string `json:"bookkeeping,omitempty"`
+}
+
+// UnmarshalJSON rejects unknown JobSpec fields while recording whether skip was present.
+func (s *JobSpec) UnmarshalJSON(data []byte) error {
+	type plain JobSpec
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for field := range fields {
+		switch field {
+		case "skip", "requires", "os", "steps", "run":
+		default:
+			return fmt.Errorf("unknown field %q", field)
+		}
+	}
+	*s = JobSpec(decoded)
+	_, s.skipSet = fields["skip"]
+	return nil
+}
+
+// UnmarshalJSON rejects unknown StepSpec fields while recording whether skip was present.
+func (s *StepSpec) UnmarshalJSON(data []byte) error {
+	type plain StepSpec
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for field := range fields {
+		switch field {
+		case "skip", "command", "why", "covered", "bookkeeping":
+		default:
+			return fmt.Errorf("unknown field %q", field)
+		}
+	}
+	*s = StepSpec(decoded)
+	_, s.skipSet = fields["skip"]
+	return nil
 }
 
 // LoadManifest reads and decodes the manifest at path.
@@ -148,9 +206,12 @@ func checkJob(job Job, spec JobSpec, plumbing map[string]bool) []string {
 		problems = append(problems, fmt.Sprintf("job %s: ", job.Key())+fmt.Sprintf(format, args...))
 	}
 
-	if spec.Skip != "" {
-		if len(spec.Requires) > 0 || len(spec.Steps) > 0 {
-			add("is skipped as a whole, so it must not also list requires or steps")
+	if spec.skipSet || spec.Skip != "" {
+		if strings.TrimSpace(spec.Skip) == "" {
+			add("has a skip entry but no reason: set skip to a non-empty reason string")
+		}
+		if len(spec.Requires) > 0 || len(spec.Steps) > 0 || len(spec.Run) > 0 {
+			add("is skipped as a whole, so it must not also list requires, steps or run")
 		}
 		return problems
 	}
@@ -167,6 +228,25 @@ func checkJob(job Job, spec JobSpec, plumbing map[string]bool) []string {
 		byName[s.Name] = s
 	}
 
+	runs := map[string]bool{}
+	for _, name := range spec.Run {
+		if runs[name] {
+			add("lists step %q under \"run\" twice", name)
+		}
+		runs[name] = true
+		s, ok := byName[name]
+		switch {
+		case !ok:
+			add("lists step %q under \"run\", which does not exist", name)
+		case hasStep(spec.Steps, name):
+			add("step %q is listed under both \"run\" and \"steps\": keep exactly one", name)
+		case s.Run == "":
+			add("step %q is an action, which the runner cannot execute as written: remove it from \"run\"", name)
+		case s.needsClassification():
+			add("step %q is listed under \"run\" but cannot run as written (it uses an Actions expression or an if: condition): give it a \"skip\" reason or a local \"command\" under \"steps\"", name)
+		}
+	}
+
 	for _, s := range job.Steps {
 		if names[s.Name] > 1 {
 			add("step name %q is used more than once: give each step of a job its own name", s.Name)
@@ -174,11 +254,13 @@ func checkJob(job Job, spec JobSpec, plumbing map[string]bool) []string {
 		}
 		_, classified := spec.Steps[s.Name]
 		switch {
-		case classified:
+		case classified, runs[s.Name] && s.Run != "" && !s.needsClassification():
 		case s.Run == "" && !plumbing[s.Action()]:
 			add("step %q uses the action %s, which the runner cannot execute: give it a local \"command\", a \"skip\" reason, or list the action under \"plumbing\" if it only sets the runner up", s.Name, s.Action())
 		case s.Run != "" && s.needsClassification():
 			add("step %q cannot run as written (it uses an Actions expression or an if: condition): give it a \"skip\" reason or a local \"command\"", s.Name)
+		case s.Run != "" && !runs[s.Name]:
+			add("step %q (workflow %s, job %s) is not classified: list it under \"run\" to run it as written, or classify it under \"steps\"", s.Name, job.Workflow, job.ID)
 		}
 	}
 
@@ -186,6 +268,9 @@ func checkJob(job Job, spec JobSpec, plumbing map[string]bool) []string {
 		if _, ok := byName[name]; !ok {
 			add("classifies step %q, which does not exist", name)
 			continue
+		}
+		if ss.skipSet && strings.TrimSpace(ss.Skip) == "" {
+			add("step %q has a skip entry but no reason: set skip to a non-empty reason string", name)
 		}
 		set := 0
 		for _, v := range []string{ss.Skip, ss.Command, ss.Covered, ss.Bookkeeping} {
@@ -209,4 +294,9 @@ func checkJob(job Job, spec JobSpec, plumbing map[string]bool) []string {
 		}
 	}
 	return problems
+}
+
+func hasStep(steps map[string]StepSpec, name string) bool {
+	_, ok := steps[name]
+	return ok
 }

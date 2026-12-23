@@ -5,7 +5,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"math"
 	"math/big"
@@ -349,7 +348,7 @@ func ExampleNewPasskeySigner_authorizeEndToEnd() {
 	_, err = AuthorizeEntry(context.Background(), entry, unverified, validUntil,
 		passphrase, ForAddress(walletStrkey))
 	fmt.Println("assertion without user verification refused:",
-		errors.Is(err, ErrVerificationFailed))
+		sentinelIs(err, ErrVerificationFailed))
 
 	// Output:
 	// address_v2 wallet_signed=true expires=1000
@@ -468,10 +467,10 @@ func ExampleExpirationAfter() {
 	// A zero lifetime would expire at the current ledger, which the host
 	// treats as already expired, and a sum that overflows would wrap into the
 	// past. Both are refused rather than quietly produced.
-	if _, err := ExpirationAfter(latestLedger, 0); errors.Is(err, ErrInvalidExpiration) {
+	if _, err := ExpirationAfter(latestLedger, 0); sentinelIs(err, ErrInvalidExpiration) {
 		fmt.Println("zero ledgers refused")
 	}
-	if _, err := ExpirationAfter(math.MaxUint32, 1); errors.Is(err, ErrInvalidExpiration) {
+	if _, err := ExpirationAfter(math.MaxUint32, 1); sentinelIs(err, ErrInvalidExpiration) {
 		fmt.Println("overflow refused")
 	}
 

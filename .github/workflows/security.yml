@@ -1,25 +1,20 @@
-# Static security analysis and dependency review.
+# Pull-request security, dependency, documentation and scanning checks.
 #
-# Two checks: CodeQL over the Go query suite, and a dependency review that
-# fails a pull request introducing a known-vulnerable dependency. Neither
-# existed before — `cspell.json` mentioned "codeql" and nothing ran it — and a
-# library that decodes untrusted input and handles key material is exactly the
-# shape both are good at.
-#
-# This is the fourth and fifth pull-request check. Every other workflow here is
-# deliberately push-only so a contributor sees a short list; adding these two
-# to `pull_request` is a deliberate revision of that cap, recorded in
-# CONTRIBUTING.md and docs/security-analysis.md, because a security gate that
-# does not run before merge does not gate.
+# The branch ruleset requires one job from this workflow: supply chain scan.
+# The remaining jobs are advisory checks that used to live in separate
+# pull-request workflows. They run here so a contributor sees two pull-request
+# workflows (ci and security) rather than one row per workflow file, while a
+# job that is skipped still reports a visible row.
 name: security
 
 on:
   push:
     branches: [main]
   pull_request:
-  # CodeQL also runs on a schedule so a newly-published query can surface a
-  # finding in code that has not changed. Dependency review is pull-request
-  # only and skips on the other events.
+  workflow_dispatch:
+  # CodeQL and the advisory scans also run on a schedule so a newly-published
+  # query or advisory can surface in code that has not changed. Dependency
+  # review is pull-request only and skips on the other events.
   schedule:
     - cron: '0 8 * * 1'
 
@@ -262,3 +257,198 @@ jobs:
         run: |
           echo "Dependency Graph not enabled on this repository; skipping dependency review."
           echo "To enable: Settings → Security & analysis → Dependency graph"
+
+  spellcheck:
+    name: cspell markdown
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh node package-lock.json
+      - name: install cspell
+        run: npm ci
+      - name: run spellcheck
+        run: npx cspell --config cspell.json './**/*.md'
+      - name: suggest dictionary additions
+        if: failure()
+        run: |
+          echo "## Spellcheck failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Unknown words were found. If they are legitimate project terms," >> "$GITHUB_STEP_SUMMARY"
+          echo "add them to \`.cspell-words.txt\` (one per line) and commit the change." >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Run locally to see the full list:" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`sh" >> "$GITHUB_STEP_SUMMARY"
+          echo "npx cspell --config cspell.json './**/*.md'" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+
+  links-internal:
+    name: internal links resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: record tool versions
+        run: bash .github/scripts/record-tool-versions.sh go .
+      - name: build and verify documentation site
+        run: go run ./scripts/docsite --out _site
+      - name: check internal links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          fail: true
+          args: --offline --include-fragments --no-progress --verbose './**/*.md' '_site/**/*.html'
+
+  links-external:
+    name: external links resolve (reported)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: check all links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          fail: false
+          output: lychee-external.md
+          args: --no-progress --verbose './**/*.md'
+      - name: publish the report to the run summary
+        run: |
+          echo '## External link report' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          if [ -s lychee-external.md ]; then
+            cat lychee-external.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'lychee wrote no report file.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: print the report to the log
+        if: always()
+        run: cat lychee-external.md
+
+  advisory-scan:
+    name: Scan dependencies for vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Install Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: Install osv-scanner
+        run: |
+          set -euo pipefail
+          OSV_SCANNER_VERSION=v2.7.1
+          ARCH=amd64
+          curl -sSLf "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_${ARCH}" -o /tmp/osv-scanner
+          chmod +x /tmp/osv-scanner
+          sudo mv /tmp/osv-scanner /usr/local/bin/osv-scanner
+          osv-scanner --version
+      - name: Scan every lockfile in the repository
+        id: osv
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          set -uo pipefail
+          set +e
+          osv-scanner scan source -r . \
+            --format json \
+            --output-file /tmp/osv.json
+          rc=$?
+          echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" != "0" ] && [ "$rc" != "1" ]; then
+            echo "::error ::osv-scanner could not run (exit $rc). This is a scanner fault, not a finding."
+            exit "$rc"
+          fi
+          if [ ! -f /tmp/osv.json ]; then
+            echo "::error ::osv-scanner wrote no report. Refusing to report a clean scan."
+            exit 1
+          fi
+          exit 0
+      - name: Report findings and fail on issues
+        run: python3 .github/scripts/advisory_scan_report.py /tmp/osv.json
+      - name: Upload advisory scan results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: advisory-scan-results
+          path: /tmp/advisory-scan-results.json
+          retention-days: 30
+      - name: Explain the failure
+        if: failure()
+        run: |
+          echo "::error ::Advisory scanning failed. The scan step's own message says whether osv-scanner found vulnerabilities (exit 1) or could not run (any other exit)."
+
+  secret-scan:
+    name: Scan for committed secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository (full history)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          GITLEAKS_VERSION=v8.30.1
+          curl -sSLf "https://github.com/gitleaks/gitleaks/releases/download/${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION#v}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks --version
+      - name: Generate allowlist for deterministic test keys
+        run: python3 .github/scripts/secret_scan_allowlist.py
+      - name: Verify gitleaks allowlist detects seeds and allows public addresses
+        run: python3 -m unittest discover -v -s .github/scripts -p 'test_secret_scan_allowlist.py'
+      - name: Run gitleaks full history scan
+        id: gitleaks
+        run: |
+          set -uo pipefail
+          gitleaks git . \
+            --config /tmp/gitleaks.toml \
+            --verbose \
+            --report-format sarif \
+            --report-path /tmp/sarif-results.json
+          rc=$?
+          echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+          if [ -f /tmp/sarif-results.json ]; then
+            echo "report=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "report=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$rc" = "0" ]; then
+            echo "gitleaks found no leaks"
+            exit 0
+          fi
+          if [ -f /tmp/sarif-results.json ]; then
+            echo "::error ::Secret scanning found committed credentials -- the SARIF report names the commit and file"
+          else
+            echo "::error ::Secret scanning could not run: gitleaks exited $rc without writing a report. This is a scanner or config fault, not a finding."
+          fi
+          exit "$rc"
+      - name: Upload SARIF results
+        if: always() && steps.gitleaks.outputs.report == 'true'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: /tmp/sarif-results.json
+      - name: Check for non-allowlisted secrets
+        if: steps.gitleaks.outputs.report == 'true'
+        run: python3 .github/scripts/check_secret_scan.py

@@ -70,8 +70,15 @@
     <label for="network">Network passphrase</label>
     <input id="network" value="Test SDF Network ; September 2015" spellcheck="false" />
 
-    <label for="wallet">Wallet address (C…, the passkey smart account)</label>
-    <input id="wallet" placeholder="C…" spellcheck="false" />
+    <label for="deployer">Smart-account deployer public key (G…)</label>
+    <input
+      id="deployer"
+      value="GAAH4OT36RRCCAGKARGPN2HLHT2NOBVFHO4GUHA6CF7UKQ4MMV24WQ4N"
+      spellcheck="false"
+    />
+
+    <label for="wallet">Derived wallet address (C…)</label>
+    <input id="wallet" placeholder="register a passkey to derive" readonly spellcheck="false" />
 
     <label for="destination">Destination address (G… or C…)</label>
     <input id="destination" placeholder="G…" spellcheck="false" />
@@ -102,7 +109,8 @@
       <input id="payerSecret" type="password" placeholder="S…" autocomplete="off" spellcheck="false" />
     </fieldset>
 
-    <button id="run">Sign and submit with a passkey</button>
+    <button id="register">Create passkey and derive wallet address</button>
+    <button id="run">Sign and submit with the passkey</button>
     <div id="log" role="status" aria-live="polite"></div>
     <p class="hint">Transaction: <a id="explorer" href="#" rel="noreferrer"></a></p>
 

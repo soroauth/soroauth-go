@@ -1,0 +1,7 @@
+module example.com/fixture
+
+go 1.22
+
+require (
+	github.com/example/dep v1.0.0
+)

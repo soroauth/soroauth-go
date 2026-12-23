@@ -233,13 +233,13 @@ func TestLedgerSignerMapsStatusWordsToNamedErrors(t *testing.T) {
 			// there; one that fails at signing errors on Sign. Cover both.
 			signer, err := NewLedgerSigner(context.Background(), testCase.device)
 			if err != nil {
-				if !errors.Is(err, testCase.want) {
+				if !sentinelIs(err, testCase.want) {
 					t.Fatalf("constructor error %v does not match %v", err, testCase.want)
 				}
 				return
 			}
 			preimage, payload := vaultTestPreimage(t)
-			if _, err := signer.Sign(context.Background(), preimage, payload); !errors.Is(err, testCase.want) {
+			if _, err := signer.Sign(context.Background(), preimage, payload); !sentinelIs(err, testCase.want) {
 				t.Fatalf("Sign error %v does not match %v", err, testCase.want)
 			}
 		})
@@ -252,7 +252,7 @@ func TestLedgerSignerRejectsACorruptSignature(t *testing.T) {
 		t.Fatalf("NewLedgerSigner returned an unexpected error: %v", err)
 	}
 	preimage, payload := vaultTestPreimage(t)
-	if _, err := signer.Sign(context.Background(), preimage, payload); !errors.Is(err, ErrSignatureMismatch) {
+	if _, err := signer.Sign(context.Background(), preimage, payload); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Fatalf("error %v does not match ErrSignatureMismatch", err)
 	}
 }
@@ -263,14 +263,14 @@ func TestLedgerSignerRejectsAMismatchedPayload(t *testing.T) {
 		t.Fatalf("NewLedgerSigner returned an unexpected error: %v", err)
 	}
 	preimage, _ := vaultTestPreimage(t)
-	if _, err := signer.Sign(context.Background(), preimage, testPayload("wrong")); !errors.Is(err, ErrSignatureMismatch) {
+	if _, err := signer.Sign(context.Background(), preimage, testPayload("wrong")); !sentinelIs(err, ErrSignatureMismatch) {
 		t.Fatalf("error %v does not match ErrSignatureMismatch", err)
 	}
 }
 
 func TestLedgerSignerRejectsAShortPublicKeyResponse(t *testing.T) {
 	_, err := NewLedgerSigner(context.Background(), &fakeLedger{seed: ledgerTestSeed[:], truncatedKey: true})
-	if !errors.Is(err, ErrLedgerUnavailable) {
+	if !sentinelIs(err, ErrLedgerUnavailable) {
 		t.Fatalf("error %v does not match ErrLedgerUnavailable", err)
 	}
 }
@@ -278,16 +278,16 @@ func TestLedgerSignerRejectsAShortPublicKeyResponse(t *testing.T) {
 func TestLedgerSignerRejectsATransportFailure(t *testing.T) {
 	transportErr := errors.New("no device on the bus")
 	_, err := NewLedgerSigner(context.Background(), &fakeLedger{transportErr: transportErr})
-	if !errors.Is(err, ErrLedgerUnavailable) {
+	if !sentinelIs(err, ErrLedgerUnavailable) {
 		t.Fatalf("error %v does not match ErrLedgerUnavailable", err)
 	}
-	if !errors.Is(err, transportErr) {
+	if !sentinelIs(err, transportErr) {
 		t.Errorf("error %v does not wrap the transport error", err)
 	}
 }
 
 func TestNewLedgerSignerRejectsANilTransport(t *testing.T) {
-	if _, err := NewLedgerSigner(context.Background(), nil); !errors.Is(err, ErrLedgerUnavailable) {
+	if _, err := NewLedgerSigner(context.Background(), nil); !sentinelIs(err, ErrLedgerUnavailable) {
 		t.Fatalf("error %v does not match ErrLedgerUnavailable", err)
 	}
 }
@@ -300,7 +300,7 @@ func TestLedgerSignerHonorsContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	preimage, payload := vaultTestPreimage(t)
-	if _, err := signer.Sign(ctx, preimage, payload); !errors.Is(err, context.Canceled) {
+	if _, err := signer.Sign(ctx, preimage, payload); !sentinelIs(err, context.Canceled) {
 		t.Fatalf("error %v does not match context.Canceled", err)
 	}
 }

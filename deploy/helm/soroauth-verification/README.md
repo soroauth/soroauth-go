@@ -69,7 +69,7 @@ kubectl apply --dry-run=client -f /tmp/soroauth.yaml
 The second command without `--set auth.existingSecret=...` must fail; that
 refusal is checked in CI.
 
-The smoke test in
-[`.github/workflows/ci-deploy.yml`](../../../.github/workflows/ci-deploy.yml)
-builds the image, installs this chart into a kind cluster, calls `/healthz`, and
-sends one real `/verify` request from a golden vector.
+The `deploy-smoke` job in
+[`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) builds the
+image, installs this chart into a kind cluster, calls `/healthz`, and sends one
+real `/verify` request from a golden vector.

@@ -1,6 +1,6 @@
 module github.com/soroauth/soroauth-go/mutation
 
-go 1.27.1
+go 1.26.3
 
 require github.com/gtramontina/ooze v0.2.0
 

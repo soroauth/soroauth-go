@@ -2,7 +2,7 @@
 # that soroauth and the references it is checked against agree on the signed
 # bytes.
 #
-# The matrix is the four suites below. Each is pinned to a named toolchain (the
+# The matrix is the five suites below. Each is pinned to a named toolchain (the
 # JS SDK in testdata/gen and testdata/differential, the Python SDK in
 # testdata/parity-python, the Rust crate in testdata/parity-rust), because a
 # parity result is only evidence when the reference that produced it is the
@@ -18,10 +18,14 @@
 #   - on demand.
 #
 # It does not run on pull requests: those carry only the checks the branch
-# ruleset requires, so a contributor sees two checks rather than a wall of
-# them. A failure here names the suite in its job name and the case in its log:
-# each verifier prints `FAIL <case>: <what differed>` and lists the two byte
-# strings, and the case file in the repository is the reproducer.
+# ruleset requires, so a contributor sees a few checks rather than a wall of
+# them. This workflow is scheduled (weekly, plus push to main and release) so
+# its runtime stays out of the pull-request budget. A failure here names the
+# suite in its job name and the case in its log: each verifier prints
+# `FAIL <case>: <what differed>` and lists the two byte strings, and the case
+# file in the repository is the reproducer. The three-way suite additionally
+# replays one committed corpus through Go, Rust and Python in a single job and
+# includes a negative control that must fail on a deliberately broken output.
 name: ci / parity
 
 on:
@@ -34,6 +38,7 @@ on:
       - 'testdata/parity-rust/**'
       - 'testdata/differential/**'
       - 'cmd/difffuzz/**'
+      - 'cmd/threeway/**'
       - '*.go'
       - 'go.mod'
       - 'go.sum'
@@ -138,6 +143,63 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/scripts/record-tool-versions.sh" rust testdata/parity-rust/Cargo.lock
           cargo test --locked
           cargo run --locked --bin parity
+
+  # Three-way oracle: one committed corpus (the golden vectors) is replayed
+  # through Go, Rust and Python in a single job, and any disagreement fails the
+  # job naming the inputs and each implementation's differing outputs. The Go
+  # side is computed by cmd/threeway itself; the pinned Rust and Python harnesses
+  # are called with --json. The corpus is committed, never generated at run
+  # time. A deliberately broken implementation is then injected and the job
+  # requires that negative control to fail. Scheduled with the rest of this
+  # workflow, so its runtime stays out of the pull-request budget.
+  three-way:
+    name: go, rust and python three-way oracle
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      # Cache the pinned Rust toolchain (rust-toolchain.toml fixes 1.93.0) and
+      # Cargo registry for the parity harness, as the rust-parity job does.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v4.2.1
+        name: cache rust toolchain and cargo registry
+        with:
+          path: |
+            ~/.rustup
+            ~/.cargo/registry
+            ~/.cargo/git
+            testdata/parity-rust/target
+          key: rust-parity-${{ hashFiles('testdata/parity-rust/rust-toolchain.toml', 'testdata/parity-rust/Cargo.lock') }}
+          restore-keys: |
+            rust-parity-
+      - name: install the pinned python reference
+        run: |
+          python3 -m venv .venv-parity
+          . .venv-parity/bin/activate
+          bash .github/scripts/record-tool-versions.sh go . python testdata/parity-python/requirements.txt
+          pip install -r testdata/parity-python/requirements.txt
+      - name: replay the committed golden vectors through go, rust and python
+        run: |
+          . .venv-parity/bin/activate
+          go run ./cmd/threeway
+      - name: "negative control: a deliberately broken implementation fails"
+        run: |
+          . .venv-parity/bin/activate
+          if go run ./cmd/threeway --inject-defect go >three-way-negative.log 2>&1; then
+            echo "the three-way oracle passed with a deliberately broken implementation"
+            cat three-way-negative.log
+            exit 1
+          fi
+          if ! grep -q "FAIL " three-way-negative.log; then
+            echo "the negative control failed without naming the differing case"
+            cat three-way-negative.log
+            exit 1
+          fi
+          echo "negative control failed as expected:"
+          grep -m1 "FAIL " three-way-negative.log
 
   # Differential fuzzing: cmd/difffuzz generates a deterministic corpus of
   # random entries across every credentials arm and records this library's

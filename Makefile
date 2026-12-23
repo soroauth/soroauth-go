@@ -44,7 +44,7 @@ FUZZTIME ?= 30s
 SOAKTIME ?= 2m
 
 # Internal targets: help check-index
-.PHONY: all help check-index ci-local ci-local-check fmt vet test coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test audit changelog-check
+.PHONY: all help check-index branch-policy-check ci-local ci-local-check fmt vet test modules-check matrix matrix-check coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check reproducible-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential threeway wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test action-policy-test audit changelog-check
 
 define CI_CHECK_INDEX
 Required: ci / vet and test
@@ -85,20 +85,12 @@ Advisory: ci / wasm and TypeScript
 	go build -o bin/soroauth ./cmd/soroauth
 	./bin/soroauth wasm-budget --out wasm/dist/soroauth.wasm --json
 	cd wasm/ts && npm ci && npm run typecheck && npm test
-Advisory: other module workflows
-	make differential; make parity-rust; make wasm-check; make ts-test
-	make jvm-test; make rust-test; make grpc-test; make grpc-check
-	make openapi-check
-	make action-test; make freighter-check
-Advisory: ci / adapters (walletsdk, gcpkms, awskms)
-	gofmt -l .; go vet ./...; go test -race ./... (in each module)
-Advisory: ci / jvm and rust
-	make jvm-native; make rust-test; make host-probe
-	cargo clippy --locked --all-targets -- -D warnings; cargo fmt --check
-Advisory: ci / sdk-main and parity
+	Advisory: ci / sdk-main and parity
 	go build ./...; go vet ./...; go test -race ./...
 	go test -run TestGoldenVectors -v .
-	make vectors-check; make parity; make parity-rust; make differential
+	make vectors-check; make parity; make parity-rust; make differential; make threeway
+Advisory: ci / completions and man page
+	make man-check; make completions-check
 Advisory: ci / spellcheck and release proofs
 	npm ci; npx cspell --config cspell.json './**/*.md'
 	scripts/reproduce.sh <tag> rebuilt; compare rebuilt/checksums.txt
@@ -119,9 +111,13 @@ help:
 	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make ci-local      run everything CI runs, in CI's order (skips are listed with their reason; CI_LOCAL_FLAGS=-strict fails on them)"
 	@echo "  make ci-local-check  fail if a workflow job or step is not classified in scripts/cilocal/manifest.json"
+	@echo "  make modules-check  fail if any Go module's directive exceeds the pinned toolchain or is untidy"
+	@echo "  make matrix          regenerate testdata/compatibility-matrix.json"
+	@echo "  make matrix-check    fail if the committed compatibility matrix is stale"
+	@echo "  make branch-policy-check  verify the required-check index against .github/branch-protection.json"
 	@echo "  make coverage      measure coverage and enforce the per-package floors"
 	@echo "  make fuzz          run every fuzz target for \$$(FUZZTIME) each (default 30s)"
-	@echo "  make soak          soak the batch signing path for \$$(SOAKTIME) (default 2m, race detector on)"
+	@echo "  make soak          soak the batch and delegate-tree signing paths for \$$(SOAKTIME) (default 2m, race detector on)"
 	@echo "  make mutation      run the mutation testing suite in mutation/ (default timeout 5m, scoped with MUTATION_PACKAGE=...)"
 	@echo "  make md-check      fail if any Markdown file is not prettier-clean"
 	@echo "  make md-format     format every Markdown file in place"
@@ -131,6 +127,7 @@ help:
 	@echo "  make site          build the browsable documentation site into _site/"
 	@echo "  make vectors       regenerate testdata/vectors from the pinned reference libraries"
 	@echo "  make vectors-check regenerate and fail if the committed vectors changed"
+	@echo "  make reproducible-check rebuild HEAD twice and fail if the checksums differ"
 	@echo "  make diagrams      render docs/diagrams/*.dot to the committed SVGs"
 	@echo "  make diagrams-check fail if the committed diagram SVGs have drifted"
 	@echo "  make demo-check    check the browser demo's logic against the pinned SDK"
@@ -139,6 +136,7 @@ help:
 	@echo "  make parity-rust   run the Rust stellar-xdr parity harness"
 	@echo "  make host-probe    measure delegate limits and ordering rules against the real Soroban host"
 	@echo "  make differential  regenerate the differential corpus and check it with JS and Python"
+	@echo "  make threeway      replay the committed golden vectors through Go, Rust and Python in one run"
 	@echo "  make wasm          build the js/wasm signing core into wasm/dist/"
 	@echo "  make wasm-check    build the wasm core and prove it matches the golden, differential and fuzz corpora"
 	@echo "  make wasi-check    replay the golden vectors through the wasip1 build under Node WASI"
@@ -152,6 +150,7 @@ help:
 	@echo "  make openapi-test  run the OpenAPI conformance check against the service"
 	@echo "  make openapi-check fail if the generated client drifted, then run the conformance check"
 	@echo "  make action-test   build the CLI image and test the composite action (needs docker and jq)"
+	@echo "  make action-policy-test  run action policy tests and enforce their coverage floor"
 	@echo "  make freighter-check  check the Freighter example's logic without a browser"
 	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make clean         remove $(BIN_DIR)/ and build output"
@@ -160,6 +159,13 @@ help:
 check-index:
 	@$(info $(CI_CHECK_INDEX))
 	@:
+
+# The required-check names and ruleset settings come from this one committed
+# policy; verify the Makefile index against it before changing the ruleset.
+branch-policy-check:
+	@MAKEFILE_ONLY=1 \
+		MAKEFILE_PATH=Makefile \
+		python3 .github/scripts/branch_protection_drift.py >/tmp/branch-policy-check.out || { cat /tmp/branch-policy-check.out; exit 1; }
 
 # gofmt -l prints the files that need formatting; this target turns that output
 # into a failure, which is what CI's gofmt step does.
@@ -201,6 +207,21 @@ ci-local:
 ci-local-check:
 	$(GO) run ./scripts/cilocal -check
 
+modules-check:
+	./scripts/check-go-modules.sh
+
+matrix:
+	bash scripts/gen-matrix.sh > testdata/compatibility-matrix.json
+
+matrix-check:
+	@tmp="$$(mktemp)"; trap 'rm -f "$$tmp"' EXIT; \
+	bash scripts/gen-matrix.sh > "$$tmp"; \
+	if ! cmp -s "$$tmp" testdata/compatibility-matrix.json; then \
+		echo "compatibility matrix is stale; run make matrix"; \
+		diff -u testdata/compatibility-matrix.json "$$tmp" || true; \
+		exit 1; \
+	fi
+
 # Per-package coverage floors (testdata/coverage/floors.json). One global floor
 # let a well-covered package subsidise a thin one: the signing path was
 # averaged together with the CLI and the examples, so a regression in the path
@@ -231,15 +252,15 @@ fuzz:
 	$(GO) test -run '^$$' -fuzz FuzzCopyRoundTrip -fuzztime $(FUZZTIME) ./internal/xdrcopy
 
 # The long-running counterpart to the race detector: soak_test.go's
-# TestSoakBatchSigning signs batches of the golden vectors from several
-# goroutines, round after round, and after every round asserts the bytes still
-# match the vectors and that goroutines and live heap returned to the baseline
-# taken after the warm-up. It is behind the soak build tag, so no other target
-# compiles it, and it is deliberately not a replacement for `go test -race`
-# or TestCopyConcurrentReuse, only the same properties watched for much longer.
-# The scheduled job in .github/workflows/fuzz.yml runs it for 10 minutes; the
-# reported run and the measured tolerances are in docs/soak.md.
-# Override the budget per run: `make soak SOAKTIME=10m`.
+# TestSoakBatchSigning signs batches of the golden vectors and a delegate
+# tree from several goroutines, round after round, and after every round
+# asserts the bytes still match and that goroutines and live heap returned to
+# the baseline taken after the warm-up. It is behind the soak build tag, so no
+# other target compiles it, and it is deliberately not a replacement for
+# `go test -race` or TestCopyConcurrentReuse, only the same properties watched
+# for much longer. The scheduled job in .github/workflows/fuzz.yml runs it for
+# 10 minutes; the reported run and the measured tolerances are in
+# docs/soak.md. Override the budget per run: `make soak SOAKTIME=10m`.
 soak:
 	$(GO) test -race -tags soak -run TestSoakBatchSigning -soak-duration $(SOAKTIME) -timeout 30m .
 
@@ -248,7 +269,7 @@ soak:
 # MUTATION_PACKAGE to scope the run, e.g. `make mutation MUTATION_PACKAGE=./pkg/...`.
 MUTATION_PACKAGE ?= .
 mutation:
-	cd mutation && $(GO) test -v $(MUTATION_PACKAGE)
+	cd mutation && $(GO) test -tags mutation -v $(MUTATION_PACKAGE)
 # Markdown is normalised so a prose diff stays about content rather than about
 # re-wrapping. The formatter, its version and its config are committed
 # (package.json, .prettierrc.json, .prettierignore); run `npm ci` at the
@@ -291,6 +312,13 @@ man-check: build
 		exit 1; \
 	fi
 
+# completion-check verifies that the generated completion scripts mention
+# every subcommand and flag listed in commandSpecs. It runs the existing
+# TestSpecsMatchTheRealFlagSets test which guarantees the spec table is in
+# sync with the real FlagSets derived from the dispatcher.
+completions-check: build
+	@go test -run TestSpecsMatchTheRealFlagSets ./cmd/soroauth 2>&1
+
 site:
 	$(GO) run ./scripts/docsite --out _site --version $(VERSION)
 
@@ -308,7 +336,7 @@ vectors:
 	cd testdata/gen && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 
 vectors-check:
-	cd testdata/vectors && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
+	cd testdata/gen && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 	@if ! git diff --exit-code -- testdata/vectors testdata/frozen; then \
 		echo; \
 		echo "The committed golden vectors differ from freshly generated ones, or"; \
@@ -324,6 +352,16 @@ vectors-check:
 # runs everything about it that does not, against the SDK copy testdata/gen
 # pins, so an API drift in the demo fails here instead of only in a browser.
 # Needs `cd testdata/gen && npm ci` first.
+# Local reproducibility smoke: build HEAD twice with the documented command and
+# compare the checksum lists. It takes the same deterministic inputs as
+# scripts/reproduce.sh, so any difference is a non-determinism bug.
+reproducible-check:
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+		scripts/reproduce.sh HEAD "$$tmp/one"; \
+		scripts/reproduce.sh HEAD "$$tmp/two"; \
+		diff -u "$$tmp/one/checksums.txt" "$$tmp/two/checksums.txt" && \
+		echo "rebuilt HEAD twice with identical checksums"
+
 demo-check:
 	$(NODE) examples/browser-passkey/app.test.mjs
 
@@ -381,6 +419,21 @@ differential:
 		if ls testdata/differential/regressions/*.json >/dev/null 2>&1; then \
 			python3 testdata/parity-python/parity.py --vectors testdata/differential/regressions; \
 		fi
+
+# The three-way oracle replays the committed golden vectors through Go, Rust
+# and Python in one run and fails on any disagreement, naming the inputs and
+# the differing outputs. It uses the existing pinned Rust and Python harnesses
+# (their --json output) rather than a second copy of either implementation.
+threeway:
+	@command -v python3 >/dev/null 2>&1 || { \
+		echo "python3 is required for the three-way oracle"; \
+		exit 1; \
+	}
+	python3 -m venv .venv-parity
+	. .venv-parity/bin/activate && \
+		pip install -q -r testdata/parity-python/requirements.txt && \
+		python3 -m unittest discover -s testdata/parity-python -p 'test_parity.py' && \
+		go run ./cmd/threeway
 
 # The Rust parity harness recomputes every vector's preimage and payload with
 # the stellar-xdr crate, the same XDR implementation the Soroban host uses. The
@@ -515,6 +568,20 @@ action-test:
 		exit 1; \
 	fi; \
 	echo "action-test: ok"
+
+# Runs the action's script/CLI integration tests and enforces the measured
+# coverage floor for the shared fail-on policy used by the CLI and action.
+action-policy-test:
+	go test -count=1 ./integrations/action
+	@set -eu; \
+	profile="$$(mktemp)"; packages="$$(mktemp)"; floors="$$(mktemp)"; \
+	trap 'rm -f "$$profile" "$$packages" "$$floors"' EXIT; \
+	go test -count=1 -coverprofile="$$profile" -covermode=atomic ./internal/actionpolicy; \
+	pkg="$$(go list -f '{{.ImportPath}}' ./internal/actionpolicy)"; \
+	printf '%s\n' "$$pkg" > "$$packages"; \
+	jq --arg pkg "$$pkg" '{note: .note, policy: .policy, packages: {($$pkg): .packages[$$pkg]}}' \
+		testdata/coverage/floors.json > "$$floors"; \
+	go run ./scripts/checkcov "$$profile" "$$floors" "$$packages"
 
 # Builds the module and measures it against the 3 MiB ceiling, failing if it is
 # over. The core is downloaded by a browser, so its size is a property worth

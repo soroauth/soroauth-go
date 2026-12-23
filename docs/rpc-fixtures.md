@@ -75,7 +75,43 @@ once, so a test that makes an extra call fails instead of silently reusing a
 stale response. `Unused` and `Mismatches` report what the replay did not consume
 or could not match.
 
+JSON-RPC methods may omit `params`. The recorder preserves that distinction: an
+omitted field replays only an omitted field, and does not match an explicit
+`null`, `{}`, or any other value.
+
 `rpcflow/fixture_test.go` runs the real `rpcflow.SimulateRecord` against the
 committed fixture through `rpcclient.NewClient`; it does not use the
 hand-written fakes. Those fakes remain for failure injection — a fixture can
 record a real RPC error, but it cannot exercise a transport failure on demand.
+
+## Full e2e sessions
+
+The tagged e2e harness can record and replay the RPC traffic for each networked
+`TestScenario*` function, including setup, both simulation passes, submission,
+and polling. Record into the committed scenario-fixture directory on testnet:
+
+```sh
+SOROAUTH_E2E_RPC_RECORD_DIR="$PWD/e2e/testdata/rpc-sessions" \
+  go test -tags e2e -run '^TestScenario' -v ./e2e/...
+```
+
+Recording refuses a non-testnet passphrase and refuses `SOROAUTH_FUNDER_SEED`;
+it uses scenario-scoped deterministic test keys and friendbot funding so the
+requests can be reproduced without committing keys or seeds. These public test
+keys must never be funded on mainnet. For each networked top-level scenario
+test, the harness writes one complete JSON-RPC session.
+
+Replay the same scenarios without an RPC endpoint or friendbot:
+
+```sh
+SOROAUTH_E2E_RPC_REPLAY_DIR="$PWD/e2e/testdata/rpc-sessions" \
+  go test -tags e2e -run '^TestScenario' -v ./e2e/...
+```
+
+The strict replayer fails on a request mismatch, an extra request, or an
+unconsumed recorded exchange. Replay is an offline regression check for request
+shape and response handling; it does **not** show that testnet still accepts a
+transaction. Only a fresh live e2e run establishes current testnet behavior. CI
+runs the full replay after building the fixture contracts. Fixture record and
+replay modes suppress `RESULTS.md` and parity-report writes; use a normal live
+run for current network evidence.

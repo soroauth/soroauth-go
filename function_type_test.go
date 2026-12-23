@@ -1,7 +1,6 @@
 package soroauth
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -52,7 +51,7 @@ func TestFunctionTypeFromXDRRoundTrip(t *testing.T) {
 
 func TestFunctionTypeFromXDRRejectsUnknown(t *testing.T) {
 	_, err := FunctionTypeFromXDR(xdr.SorobanAuthorizedFunctionType(99))
-	if !errors.Is(err, ErrUnsupportedFunctionType) {
+	if !sentinelIs(err, ErrUnsupportedFunctionType) {
 		t.Errorf("FunctionTypeFromXDR(unknown) = %v, want ErrUnsupportedFunctionType", err)
 	}
 }

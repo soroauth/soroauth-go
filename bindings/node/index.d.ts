@@ -117,7 +117,13 @@ export interface LoadOptions {
   libraryPath?: string;
 }
 
-/** Loads the native binding, or throws a `SoroauthError` naming what is missing. */
+/**
+ * Loads the native binding, or throws a `SoroauthError` naming what is missing.
+ *
+ * The Go shared library is loaded once per process and cannot be unloaded, so
+ * calling `load` again with the same library is cheap, and calling it with a
+ * different `libraryPath` throws.
+ */
 export function load(options?: LoadOptions): Soroauth;
 
 /** The `<os>-<arch>` key a prebuild directory is named after. */

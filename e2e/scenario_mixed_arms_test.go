@@ -297,7 +297,7 @@ func TestScenarioMixedArmsNegative(t *testing.T) {
 		TxHash:          result.Hash,
 		Ledger:          result.Ledger,
 		Arm:             result.Arm,
-		Succeeded:       result.Status == rpc.TransactionStatusSuccess,
+		Succeeded:       result.Status != rpc.TransactionStatusSuccess,
 		ExpectRejection: true,
 		RawError:        result.RawError,
 		Notes: []string{

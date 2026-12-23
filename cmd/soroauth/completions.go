@@ -7,8 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/stellar/go-stellar-sdk/xdr"
-
 	"github.com/soroauth/soroauth-go"
 )
 
@@ -234,6 +232,8 @@ var commandSpecs = []commandSpec{
 			{Name: "network", Description: "testnet, futurenet, public, or a literal network passphrase", TakesValue: true, Values: namedNetworks},
 			{Name: "valid-until", Description: "assert the expiration the entry carries (optional)", TakesValue: true},
 			{Name: "allow-unsigned", Description: "accept unsigned nodes (a Void top-level node of a delegates entry is legitimate under CAP-71-01)", TakesValue: false},
+			{Name: "allow-cannot-check", Description: "accept nodes whose custom-account signature cannot be checked offline", TakesValue: false},
+			{Name: "fail-on", Description: "comma-separated verdicts that fail: any, invalid, unsigned, cannot-check, unknown, verified", TakesValue: true},
 			{Name: "json", Description: "output as JSON", TakesValue: false},
 		},
 	},
@@ -394,8 +394,7 @@ func extractEntryAddresses(entryB64 string) []string {
 		}
 	}
 
-	var envelope xdr.TransactionEnvelope
-	if err := xdr.SafeUnmarshalBase64(entryB64, &envelope); err == nil {
+	if envelope, err := soroauth.DecodeTransactionEnvelope(entryB64); err == nil {
 		if infos, err := soroauth.InspectEnvelope(envelope); err == nil {
 			for _, item := range infos {
 				add(item.Address)

@@ -1,0 +1,8 @@
+name: pr
+on: pull_request
+permissions: {}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi

@@ -38,9 +38,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: testdata/gen/package-lock.json
-      - name: verify the committed vectors reproduce
-        run: make vectors-check
-      - name: check release metadata and every workflow on the tagged commit
+      - name: check release metadata, golden vectors, and every workflow on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: go run ./scripts/releasepreflight
@@ -63,14 +61,16 @@ jobs:
         run: npm ci
       - name: regenerate the vectors
         working-directory: testdata/gen
-        run: node gen.mjs
+        run: |
+          node gen.mjs
+          node gen-passkey.mjs
       - name: fail if the committed vectors changed
         run: |
-          if ! git diff --exit-code testdata/vectors; then
+          if ! git diff --exit-code testdata/vectors testdata/frozen; then
             echo
             echo "The committed golden vectors differ from freshly generated ones."
             echo "Vectors are never edited by hand. Regenerate them with:"
-            echo "  cd testdata/gen && npm ci && node gen.mjs"
+            echo "  cd testdata/gen && npm ci && node gen.mjs && node gen-passkey.mjs"
             echo "and commit the result, or investigate why the reference output moved."
             exit 1
           fi
@@ -139,8 +139,15 @@ jobs:
           if [ "${{ matrix.goos }}" = "windows" ]; then
             binary_name=soroauth.exe
           fi
-          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          go build -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${build_date}" -o "${binary_name}" ./cmd/soroauth
+          # Derive both timestamps from the tagged commit so a clean rebuild
+          # with scripts/reproduce.sh produces the same bytes. Never use the
+          # wall clock here: it changes every run and breaks reproduction.
+          build_date="$(git show -s --format=%cI "$COMMIT")"
+          SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$COMMIT")"
+          export SOURCE_DATE_EPOCH
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+            -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${build_date}" \
+            -o "${binary_name}" ./cmd/soroauth
           echo "binary=${binary_name}" >> "$GITHUB_OUTPUT"
       # The SBOM is scanned from the built binary, not from the source tree, so
       # it lists what this exact artifact contains. It is written next to the
@@ -389,7 +396,9 @@ jobs:
         with:
           path: artifacts
       # Build the same release tarballs the release job ships, one per
-      # platform, and their checksums. These checksums go into the formula.
+      # platform, and their checksums. The checksum filename is distinct from
+      # checksums.txt: that asset belongs to scripts/reproduce.sh and hashes
+      # the bare binaries (soroauth_<os>_<arch>), not these tarballs.
       - name: build release tarballs and checksums
         run: |
           set -euo pipefail
@@ -401,11 +410,11 @@ jobs:
             rm -rf "dist/pack-${target}"
           done
           if command -v sha256sum >/dev/null 2>&1; then
-            ( cd dist && sha256sum soroauth-*.tar.gz | sort -k2 > ../checksums.txt )
+            ( cd dist && sha256sum soroauth-*.tar.gz | sort -k2 > soroauth-packaging-checksums.txt )
           else
-            ( cd dist && shasum -a 256 soroauth-*.tar.gz | sort -k2 > ../checksums.txt )
+            ( cd dist && shasum -a 256 soroauth-*.tar.gz | sort -k2 > soroauth-packaging-checksums.txt )
           fi
-          cat checksums.txt
+          cat dist/soroauth-packaging-checksums.txt
       # Render the formula against the real release binaries and the real
       # release download URLs, so the checksums and base URL match what a
       # `brew install` will fetch.
@@ -414,14 +423,18 @@ jobs:
           set -euo pipefail
           scripts/gen-formula.sh \
             --version "${GITHUB_REF_NAME}" \
-            --checksums checksums.txt \
+            --checksums dist/soroauth-packaging-checksums.txt \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
-            --out soroauth.rb
-      - name: upload the rendered formula
+            --out dist/soroauth.rb
+      # Publish the tarballs, their checksums and the rendered formula as one
+      # artifact. The release job attaches every file here to the GitHub
+      # release; previously this uploaded only the formula, so neither a brew
+      # install nor the packaging verification could fetch a tarball.
+      - name: upload the formula and release tarballs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: soroauth-formula
-          path: soroauth.rb
+          name: soroauth-packaging
+          path: dist/
           retention-days: 30
       # The flake reads its default version from this file when not fetched at
       # a tag, so a main install reports the newest release rather than a stale
@@ -703,17 +716,21 @@ jobs:
           VERSION: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
         run: |
-          build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          go build -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${build_date}" -o /tmp/soroauth-man ./cmd/soroauth
+          build_date="$(git show -s --format=%cI "$COMMIT")"
+          SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$COMMIT")"
+          export SOURCE_DATE_EPOCH
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+            -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${build_date}" \
+            -o /tmp/soroauth-man ./cmd/soroauth
           /tmp/soroauth-man man --out soroauth.1
       - name: download all artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artifacts
-      - name: download the rendered formula
+      - name: download the published packaging files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: soroauth-formula
+          name: soroauth-packaging
           path: dist
       # The wasm digest is published beside the binaries so a consumer of the
       # npm package can check the bytes they downloaded against the same file
@@ -760,6 +777,13 @@ jobs:
           cp artifacts/soroauth-windows-amd64/soroauth.exe.spdx.json dist/soroauth-windows-amd64.exe.spdx.json
           cp artifacts/soroauth-windows-amd64/soroauth.exe.sigstore.json dist/soroauth-windows-amd64.exe.sigstore.json
           cp soroauth.1 dist/
+          # The same names and checksum format scripts/reproduce.sh emits, so
+          # reproducible.yml can diff a clean rebuild against this asset.
+          if command -v sha256sum >/dev/null 2>&1; then
+            ( cd dist && sha256sum soroauth-linux-amd64 soroauth-linux-arm64 soroauth-darwin-amd64 soroauth-darwin-arm64 soroauth-windows-amd64.exe | sort -k2 > checksums.txt )
+          else
+            ( cd dist && shasum -a 256 soroauth-linux-amd64 soroauth-linux-arm64 soroauth-darwin-amd64 soroauth-darwin-arm64 soroauth-windows-amd64.exe | sort -k2 > checksums.txt )
+          fi
           # parity-report.json only exists when an e2e run produced one; it has
           # always been optional here and stays optional.
           if [ -f parity-report.json ]; then cp parity-report.json dist/; fi

@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -46,7 +45,7 @@ func TestWithRateLimit_RefuseMode(t *testing.T) {
 		AllowResign(),
 	)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrRateLimited), "expected ErrRateLimited, got: %v", err)
+	assert.True(t, sentinelIs(err, ErrRateLimited), "expected ErrRateLimited, got: %v", err)
 }
 
 func TestWithRateLimit_BlockMode_ContextCancellation(t *testing.T) {
@@ -83,7 +82,7 @@ func TestWithRateLimit_BlockMode_ContextCancellation(t *testing.T) {
 		AllowResign(),
 	)
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, context.DeadlineExceeded), "expected context deadline, got: %v", err)
+	assert.True(t, sentinelIs(err, context.DeadlineExceeded), "expected context deadline, got: %v", err)
 }
 
 func TestWithRateLimit_ConcurrencySafe(t *testing.T) {
@@ -114,7 +113,7 @@ func TestWithRateLimit_ConcurrencySafe(t *testing.T) {
 			)
 			if err == nil {
 				succeeded.Add(1)
-			} else if errors.Is(err, ErrRateLimited) {
+			} else if sentinelIs(err, ErrRateLimited) {
 				rateLimited.Add(1)
 			}
 		}()
@@ -143,9 +142,9 @@ func TestWithRateLimit_DistinctError(t *testing.T) {
 
 	_, err := AuthorizeEntry(context.Background(), entry, limited, 101, network.TestNetworkPassphrase, AllowResign())
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, ErrRateLimited))
-	assert.False(t, errors.Is(err, ErrMissingSigner))
-	assert.False(t, errors.Is(err, ErrSignatureMismatch))
+	assert.True(t, sentinelIs(err, ErrRateLimited))
+	assert.False(t, sentinelIs(err, ErrMissingSigner))
+	assert.False(t, sentinelIs(err, ErrSignatureMismatch))
 }
 
 func TestWithRateLimit_BlockMode_WrappedSignerNotCalled(t *testing.T) {

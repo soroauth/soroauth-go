@@ -1,18 +1,34 @@
 # WebAssembly signing core and the TypeScript wrapper.
 #
+# Classified advisory: this job does not gate pull requests. It needs a full
+# js/wasm and wasip1 build plus Node and the npm wrapper dependencies, so it
+# runs only for path-filtered changes on pull requests, on push to main and on
+# demand. A wasm byte-parity failure is still a release blocker: release.yml
+# rebuilds and digests the wasm artifacts.
+#
 # Runs when the wasm build or the library core it compiles changes.
 name: ci / wasm
 
 on:
-  # Advisory checks do not run on pull requests. Only the two jobs the
-  # branch ruleset requires do, so a contributor sees two checks and not a
-  # wall of them. These run when the change reaches main, and can be run
+  # Advisory and path-filtered: it runs on a pull request only when the wasm
+  # build or the library core changes, so unrelated pull requests do not get
+  # this check row. It also runs when the change reaches main, and can be run
   # by hand from the Actions tab at any time.
+  pull_request:
+    paths:
+      - 'wasm/**'
+      - '*.go'
+      - 'cmd/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'internal/**'
+      - '.github/workflows/ci-wasm.yml'
   push:
     branches: [main]
     paths:
       - 'wasm/**'
       - '*.go'
+      - 'cmd/**'
       - 'go.mod'
       - 'go.sum'
       - 'internal/**'
@@ -78,6 +94,7 @@ jobs:
         working-directory: wasm/ts
         run: |
           npm ci
+          npm run check:types
           npm run typecheck
           npm test
       - name: e2e wasm integration exercise

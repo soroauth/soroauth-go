@@ -225,7 +225,7 @@ func TestAuthorizeInvocationRejects(t *testing.T) {
 			if err == nil {
 				t.Fatalf("AuthorizeInvocation succeeded, returning %+v", got)
 			}
-			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+			if tt.wantErr != nil && !sentinelIs(err, tt.wantErr) {
 				t.Errorf("error %q does not match the expected error %q", err, tt.wantErr)
 			}
 			if tt.wantMsg != "" && !strings.Contains(err.Error(), tt.wantMsg) {
@@ -248,7 +248,7 @@ func TestAuthorizeInvocationHonoursContext(t *testing.T) {
 		ValidUntilLedger:  testValidUntilLedger,
 		NetworkPassphrase: network.TestNetworkPassphrase,
 	})
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }

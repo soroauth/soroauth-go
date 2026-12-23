@@ -1,22 +1,29 @@
-name: CI cost report
+name: CI runtime budget
 
 on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
   schedule:
-    # Run daily at 01:00 UTC
+    # Daily snapshot of the most recent completed pull-request ci run.
     - cron: '0 1 * * *'
   workflow_dispatch:
+    inputs:
+      run_id:
+        description: Completed pull-request ci workflow run ID (default latest)
+        required: false
+        type: string
 
 permissions:
-  contents: read
-  # Listing workflow runs needs this. Without it the API returns 403 and the
-  # report is silently empty rather than wrong-but-plausible.
+  contents: write
   actions: read
 
 jobs:
   report:
-    name: Report CI cost per workflow
-    timeout-minutes: 15
+    name: Measure PR runtime budget
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -25,76 +32,238 @@ jobs:
           go-version-file: go.mod
           check-latest: true
 
-      - name: Fetch CI cost data from GitHub API
+      - name: Collect completed included workflow runs for this commit
+        id: collect
         env:
-          # The token is not an environment variable by default; the previous
-          # version read ${GITHUB_TOKEN} under `set -u` and failed on the first
-          # line every time it ran.
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ github.event.inputs.run_id }}
         run: |
           set -euo pipefail
 
-          since="$(date -u -d '30 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-          echo "counting runs started since ${since}"
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            ci_run_id="$WORKFLOW_RUN_ID"
+          elif [[ -n "$INPUT_RUN_ID" ]]; then
+            ci_run_id="$INPUT_RUN_ID"
+          else
+            ci_run_id="$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?event=pull_request&status=completed&per_page=1" \
+              --jq '.workflow_runs[0].id // empty')"
+            if [[ -z "$ci_run_id" ]]; then
+              echo "no completed pull_request ci run found" >&2
+              exit 1
+            fi
+          fi
 
-          # gh paginates and gives the fields directly. The previous version
-          # called the REST endpoint with curl and then read the response as if
-          # it were an array: `jq length` on {total_count, workflow_runs: [...]}
-          # returns 2, the number of keys, so the loop ran twice and read
-          # .[0]/.[1], which are a number and an array. It also read
-          # `duration_in_seconds`, which that endpoint does not return.
-          gh run list --repo "${GITHUB_REPOSITORY}" --limit 1000 \
-            --json workflowName,startedAt,updatedAt,conclusion \
-            > runs.json
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${ci_run_id}" > ci-run.json
+          jq -e '
+            .event == "pull_request"
+            and (((.path // "") | split("/") | last) == "ci.yml")
+          ' ci-run.json >/dev/null
 
-          jq -r --arg since "$since" '
-            [ .[]
-              | select(.startedAt >= $since)
-              | select(.conclusion != null and .conclusion != "")
-              | { name: .workflowName,
-                  secs: (((.updatedAt | fromdateiso8601) - (.startedAt | fromdateiso8601))) }
-              | select(.secs >= 0)
-            ]
-            | group_by(.name)
-            | map({ name: .[0].name,
-                    runs: length,
-                    minutes: ((map(.secs) | add) / 60 | floor) })
-            | sort_by(-.minutes)
-            | .[]
-            | "\(.minutes)\t\(.runs)\t\(.name)"
-          ' runs.json > report.tsv
+          ci_sha="$(jq -r '.head_sha' ci-run.json)"
+          ci_branch="$(jq -r '.head_branch' ci-run.json)"
+          ci_attempt="$(jq -r '.run_attempt // 1' ci-run.json)"
+          if [[ -z "$ci_sha" || "$ci_sha" == "null" || -z "$ci_branch" || "$ci_branch" == "null" ]]; then
+            echo "ci run ${ci_run_id} is missing head_sha/head_branch" >&2
+            exit 1
+          fi
+          echo "ci run ${ci_run_id} attempt ${ci_attempt}: ${ci_sha} (${ci_branch})"
 
-          total=$(awk -F'\t' '{s+=$1} END {print s+0}' report.tsv)
+          included="$(jq -c '.included' testdata/ci/runtime-budget.json)"
+          included_count="$(jq 'length' <<<"$included")"
+          branch_q="$(jq -rn --arg b "$ci_branch" '$b | @uri')"
+          deadline=$(( $(date +%s) + ${WAIT_TIMEOUT_SECONDS:-2400} ))
+
+          while :; do
+            gh api --paginate --slurp \
+              "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${ci_sha}&event=pull_request&branch=${branch_q}&per_page=100" \
+              | jq '[.[].workflow_runs[]]' > all-runs.json
+
+            jq --argjson included "$included" --arg branch "$ci_branch" '
+              [ $included[] as $wf
+                | ([ .[]
+                     | select(.event == "pull_request"
+                         and .head_branch == $branch
+                         and (((.path // "") | split("/") | last) == $wf))
+                   ]
+                   | sort_by(.created_at)
+                   | last)
+                | select(. != null
+                    and .status == "completed"
+                    and (.conclusion // "") != "")
+              ]
+            ' all-runs.json > selected.json
+
+            selected_count="$(jq 'length' selected.json)"
+            if [[ "$selected_count" -eq "$included_count" ]]; then
+              break
+            fi
+
+            if (( $(date +%s) >= deadline )); then
+              echo "timed out waiting for all included pull_request workflows to complete" >&2
+              jq --argjson included "$included" --arg branch "$ci_branch" '
+                [ $included[] as $wf
+                  | ([ .[]
+                       | select(.event == "pull_request"
+                           and .head_branch == $branch
+                           and (((.path // "") | split("/") | last) == $wf))
+                     ]
+                     | sort_by(.created_at)
+                     | last) as $run
+                  | {workflow: $wf, status: ($run.status // "missing"), conclusion: ($run.conclusion // null)}
+                ]
+              ' all-runs.json >&2
+              exit 1
+            fi
+            echo "waiting for ${selected_count}/${included_count} included workflows to complete"
+            sleep 15
+          done
+
+          jq '[.[] | {
+            workflow: ((.path // "") | split("/") | last),
+            run_id: .id,
+            run_attempt,
+            html_url,
+            status,
+            conclusion,
+            created_at,
+            updated_at
+          }]' selected.json > measured-workflows.json
+
+          : > jobs-parts.json
+          while read -r workflow run_id; do
+            gh api --paginate --slurp \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100" \
+              | jq --arg workflow "$workflow" '
+                [ .[].jobs[]
+                  | select(.started_at != null and .completed_at != null
+                      and .started_at != "" and .completed_at != "")
+                  | {
+                      workflow: $workflow,
+                      job: .name,
+                      started_at,
+                      completed_at,
+                      conclusion: (.conclusion // "")
+                    }
+                ]
+              ' >> jobs-parts.json
+          done < <(jq -r '.[] | "\((.path // "") | split("/") | last) \(.id)"' selected.json)
+
+          jq -s 'add // []' jobs-parts.json > runs.json
+          jq -e 'length > 0' runs.json >/dev/null
 
           {
-            echo "## CI cost report"
-            echo
-            echo "Wall-clock duration of completed runs started in the last 30 days."
-            echo "This is elapsed time per run, not billed runner minutes: a job on a"
-            echo "larger runner or a matrix fanning out costs more than this shows."
-            echo "It is for comparing workflows against each other, not for billing."
-            echo
-            echo "| workflow | runs | minutes |"
-            echo "| --- | ---: | ---: |"
-            while IFS=$'\t' read -r minutes runs name; do
-              printf '| `%s` | %s | %s |\n' "$name" "$runs" "$minutes"
-            done < report.tsv
-            echo
-            echo "**Total: ${total} minutes across $(wc -l < report.tsv | tr -d ' ') workflows.**"
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "ci_run_id=${ci_run_id}"
+            echo "ci_run_attempt=${ci_attempt}"
+            echo "head_sha=${ci_sha}"
+            echo "head_branch=${ci_branch}"
+          } >> "$GITHUB_OUTPUT"
 
-          cat report.tsv
-          echo "total minutes: ${total}"
+      - name: Measure wall-clock critical path against the runtime budget
+        id: budget
+        run: |
+          set -uo pipefail
+          code=0
+          go run ./scripts/cibudget \
+            -budget testdata/ci/runtime-budget.json \
+            -report runs.json \
+            -out report.json \
+            -summary budget-summary.md || code=$?
+          echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
+          if [[ -f budget-summary.md ]]; then
+            cat budget-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit 0
 
-      # Pinned to a commit SHA like every other action in this repo: a mutable
-      # tag lets the action's content change under us.
-      - name: Upload report artifact
-        if: always()
+      - name: Publish runtime report artifact
+        if: always() && hashFiles('report.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-cost-report
-          # The report the previous step wrote. This said
-          # `.github/workflows/cost-report.yml`, so the artifact held the
-          # workflow file rather than any report.
-          path: report.tsv
-          retention-days: 30
+          name: ci-runtime-budget
+          path: |
+            report.json
+            budget-summary.md
+            measured-workflows.json
+          retention-days: 90
+
+      - name: Commit dated measurement to ci-runtime-history
+        if: always() && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && hashFiles('report.json') != ''
+        env:
+          CI_RUN_ID: ${{ steps.collect.outputs.ci_run_id }}
+          CI_RUN_ATTEMPT: ${{ steps.collect.outputs.ci_run_attempt }}
+        run: |
+          set -euo pipefail
+          jq --slurpfile report report.json --slurpfile workflows measured-workflows.json '
+            $report[0] + {
+              ci_run: {
+                id: .id,
+                run_attempt: .run_attempt,
+                head_sha: .head_sha,
+                head_branch: .head_branch,
+                html_url: .html_url,
+                created_at: .created_at,
+                updated_at: .updated_at
+              },
+              workflows: $workflows[0]
+            }
+          ' ci-run.json > history-entry.json
+
+          measured_day="$(jq -r '.measured_at[0:10] | gsub("-"; "/")' report.json)"
+          rel="history/${measured_day}/${CI_RUN_ID}-attempt-${CI_RUN_ATTEMPT}.json"
+
+          hdir="$(mktemp -d)"
+          if git ls-remote --exit-code --heads origin ci-runtime-history >/dev/null 2>&1; then
+            git fetch --depth=1 origin ci-runtime-history
+            git worktree add --detach "$hdir" FETCH_HEAD
+            git -C "$hdir" switch -c ci-runtime-history
+          else
+            git worktree add --detach "$hdir" HEAD
+            git -C "$hdir" switch --orphan ci-runtime-history
+            git -C "$hdir" rm -rf --ignore-unmatch -- .
+          fi
+
+          mkdir -p "$hdir/$(dirname "$rel")"
+          cp history-entry.json "$hdir/$rel"
+          git -C "$hdir" config user.name "github-actions[bot]"
+          git -C "$hdir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$hdir" add -- "$rel"
+          if git -C "$hdir" diff --cached --quiet; then
+            echo "measurement already recorded at ${rel}"
+          else
+            git -C "$hdir" commit -m "chore(ci): record runtime measurement for run ${CI_RUN_ID} attempt ${CI_RUN_ATTEMPT}"
+          fi
+
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            if git -C "$hdir" push origin HEAD:refs/heads/ci-runtime-history; then
+              pushed=1
+              break
+            fi
+            echo "history push failed (attempt ${attempt}); rebasing and retrying" >&2
+            if git ls-remote --exit-code --heads origin ci-runtime-history >/dev/null 2>&1; then
+              git -C "$hdir" fetch --depth=1 origin ci-runtime-history
+              if git -C "$hdir" cat-file -e "FETCH_HEAD:${rel}" 2>/dev/null; then
+                echo "measurement already recorded at ${rel} on the history branch"
+                pushed=1
+                break
+              fi
+              if ! git -C "$hdir" rebase FETCH_HEAD; then
+                git -C "$hdir" rebase --abort || true
+                echo "history rebase conflict while recording ${rel}" >&2
+                exit 1
+              fi
+            fi
+            sleep $((attempt * 2))
+          done
+          if [[ "$pushed" -ne 1 ]]; then
+            echo "could not push ${rel} to ci-runtime-history" >&2
+            exit 1
+          fi
+
+      - name: Enforce runtime budget
+        if: always() && steps.budget.outputs.exit_code != '0'
+        run: |
+          echo "cibudget exited with status ${{ steps.budget.outputs.exit_code }}"
+          exit 1

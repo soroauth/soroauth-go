@@ -2,7 +2,6 @@ package soroauth
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/network"
@@ -66,7 +65,7 @@ func TestPinSignerToNetworkMainnetAndTestnet(t *testing.T) {
 
 	// 2. Mainnet signer refuses testnet preimage: ErrWrongNetwork
 	inner.called = false
-	if _, err := mainnetSigner.Sign(context.Background(), testnetPreimage, payload); !errors.Is(err, ErrWrongNetwork) {
+	if _, err := mainnetSigner.Sign(context.Background(), testnetPreimage, payload); !sentinelIs(err, ErrWrongNetwork) {
 		Errorf(t, "mainnet signer on testnet preimage error = %v, want ErrWrongNetwork", err)
 	}
 	if inner.called {
@@ -84,7 +83,7 @@ func TestPinSignerToNetworkMainnetAndTestnet(t *testing.T) {
 
 	// 4. Testnet signer refuses mainnet preimage: ErrWrongNetwork
 	inner.called = false
-	if _, err := testnetSigner.Sign(context.Background(), mainnetPreimage, payload); !errors.Is(err, ErrWrongNetwork) {
+	if _, err := testnetSigner.Sign(context.Background(), mainnetPreimage, payload); !sentinelIs(err, ErrWrongNetwork) {
 		Errorf(t, "testnet signer on mainnet preimage error = %v, want ErrWrongNetwork", err)
 	}
 	if inner.called {
@@ -93,7 +92,7 @@ func TestPinSignerToNetworkMainnetAndTestnet(t *testing.T) {
 
 	// 5. Source-account arm or zero preimage (no preimage) is refused explicitly
 	emptyPreimage := xdr.HashIdPreimage{}
-	if _, err := mainnetSigner.Sign(context.Background(), emptyPreimage, payload); !errors.Is(err, ErrWrongNetwork) {
+	if _, err := mainnetSigner.Sign(context.Background(), emptyPreimage, payload); !sentinelIs(err, ErrWrongNetwork) {
 		Errorf(t, "mainnet signer on empty preimage error = %v, want ErrWrongNetwork", err)
 	}
 }

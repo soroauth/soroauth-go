@@ -3,11 +3,14 @@
 package e2e
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/stellar/go-stellar-sdk/keypair"
 	rpc "github.com/stellar/go-stellar-sdk/protocols/rpc"
 	"github.com/stellar/go-stellar-sdk/txnbuild"
+	"github.com/stellar/go-stellar-sdk/xdr"
 
 	"github.com/soroauth/soroauth-go"
 )
@@ -17,6 +20,16 @@ import (
 // 2 so a transfer needs both.
 func (h *harness) makeMultisig(t *testing.T, account *keypair.Full, extra *keypair.Full) {
 	t.Helper()
+
+	// Recording uses deterministic, scenario-scoped keys, so on testnet the
+	// account may already carry this exact configuration from an earlier
+	// recording. Setting it again would then need two signatures; the
+	// configuration is what the scenario needs, so an account that already
+	// has it is used as it is.
+	if h.isMultisigConfigured(t, account.Address(), extra.Address()) {
+		t.Logf("multisig already configured on %s", account.Address())
+		return
+	}
 
 	tx, err := txnbuild.NewTransaction(txnbuild.TransactionParams{
 		SourceAccount:        h.account(t, account.Address()),
@@ -49,6 +62,46 @@ func (h *harness) makeMultisig(t *testing.T, account *keypair.Full, extra *keypa
 		t.Fatalf("configuring multisig failed (status %s):\n%s", result.Status, result.RawError)
 	}
 	t.Logf("multisig configured in ledger %d (tx %s)", result.Ledger, result.Hash)
+}
+
+// isMultisigConfigured reports whether address already has the 2-of-2
+// configuration makeMultisig sets: master weight 1, thresholds 1/2/2, and
+// extra as a weight-1 signer.
+func (h *harness) isMultisigConfigured(t *testing.T, address, extra string) bool {
+	t.Helper()
+	key, err := xdr.LedgerKey{
+		Type:    xdr.LedgerEntryTypeAccount,
+		Account: &xdr.LedgerKeyAccount{AccountId: xdr.MustAddress(address)},
+	}.MarshalBinaryBase64()
+	if err != nil {
+		t.Fatalf("encoding the account ledger key: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	response, err := h.client.GetLedgerEntries(ctx, rpc.GetLedgerEntriesRequest{Keys: []string{key}})
+	if err != nil {
+		t.Fatalf("reading account %s: %v", address, err)
+	}
+	if len(response.Entries) != 1 {
+		t.Fatalf("reading account %s: got %d entries, want 1", address, len(response.Entries))
+	}
+	var data xdr.LedgerEntryData
+	if err := xdr.SafeUnmarshalBase64(response.Entries[0].DataXDR, &data); err != nil {
+		t.Fatalf("decoding account %s: %v", address, err)
+	}
+	entry, ok := data.GetAccount()
+	if !ok {
+		t.Fatalf("ledger entry for %s is not an account", address)
+	}
+	if entry.Thresholds != (xdr.Thresholds{1, 1, 2, 2}) {
+		return false
+	}
+	for _, signer := range entry.Signers {
+		if signer.Key.Address() == extra && signer.Weight == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // TestScenarioC proves AccountMultiSigner is correct in both directions on one

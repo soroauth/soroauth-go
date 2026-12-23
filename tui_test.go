@@ -3,7 +3,6 @@ package soroauth
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"io"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func TestTUIHonoursContextCancellation(t *testing.T) {
 
 	// TUI requires a secret env var, but we'll hit the context check first.
 	err = TUI(ctx, entryB64, testValidUntilLedger, network.TestNetworkPassphrase, "NONEXISTENT_ENV_VAR", "")
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }
@@ -48,7 +47,7 @@ func TestTUIHonoursContextDeadline(t *testing.T) {
 	entryB64 := base64.StdEncoding.EncodeToString(entryBytes)
 
 	err = TUI(ctx, entryB64, testValidUntilLedger, network.TestNetworkPassphrase, "NONEXISTENT_ENV_VAR", "")
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("error %v does not match context.DeadlineExceeded", err)
 	}
 }
@@ -67,7 +66,7 @@ func TestTUIWithOutputHonoursContextCancellation(t *testing.T) {
 	entryB64 := base64.StdEncoding.EncodeToString(entryBytes)
 
 	err = TUIWithOutput(ctx, entryB64, testValidUntilLedger, network.TestNetworkPassphrase, "NONEXISTENT_ENV_VAR", "", io.Discard)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }

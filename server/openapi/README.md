@@ -21,8 +21,8 @@ document:
 The OpenAPI toolchain and the validation library are dependencies the server
 does not need to run. Keeping them in a nested module means the root module's
 dependency graph — and the container image built from it — never carries them.
-The root module's `go test ./...` therefore does not run these tests;
-[`.github/workflows/ci-openapi.yml`](../../.github/workflows/ci-openapi.yml)
+The root module's `go test ./...` therefore does not run these tests; the
+`openapi` job in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 does, and `make openapi-test` runs them locally.
 
 ## What the conformance check is, and is not

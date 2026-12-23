@@ -166,7 +166,7 @@ func TestPresenceBatcherPropagatesBatchSignError(t *testing.T) {
 		testValidUntilLedger, network.TestNetworkPassphrase,
 		WithPresenceBatcher(),
 	)
-	if !errors.Is(err, boom) {
+	if !sentinelIs(err, boom) {
 		t.Fatalf("error = %v, want boom wrapped", err)
 	}
 }

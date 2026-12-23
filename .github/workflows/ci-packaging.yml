@@ -1,47 +1,71 @@
-# The CLI's package-manager install paths: the Homebrew formula and the Nix
-# flake.
+# Install the CLI through its two package-manager paths from the published
+# release, and require the installed binary to run and report the release tag.
 #
-# Advisory: it does not run on pull requests (only the two jobs the branch
-# ruleset requires do). It runs when the packaging inputs reach main, and on
-# demand from the Actions tab.
+# This workflow is release-gated, weekly scheduled, and manually dispatchable;
+# it deliberately does not run on pull requests. Both jobs install real
+# package-manager artifacts over the network (Homebrew downloads tarballs and
+# Nix fetches the tagged flake), so running them on every PR would be slow and
+# would test the release assets rather than the PR's modified source. A PR is
+# already covered by the unit/vector gates; the published package paths are
+# verified when a release is published and on a weekly schedule so drift in an
+# upstream package manager is still caught.
 #
-# The point of both jobs is the same: install the CLI the way a user does, and
-# require `soroauth --version` to report the released version. A formula that
-# merely parses, or a flake that merely evaluates, is not evidence that either
-# installs something that runs.
-#
-# The Homebrew job cannot use the published release on a branch (there is none
-# older than the branch), so it builds the same binaries and tarballs the
-# release produces, renders the formula against them with scripts/gen-formula.sh
-# and a file:// base URL, and installs that. That exercises the template, the
-# checksums and the install path; the release workflow renders the same formula
-# against the real release and pushes it to the tap.
+# Both jobs consume the published release rather than rebuilding binaries:
+# Homebrew installs the formula asset and tarballs attached to the release, and
+# Nix builds the flake at the published tag using the tag's locked nixpkgs.
 name: ci / packaging
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'packaging/**'
-      - 'scripts/gen-formula.sh'
-      - 'flake.nix'
-      - 'flake.lock'
-      - 'cmd/**'
-      - '*.go'
-      - 'go.mod'
-      - 'go.sum'
-      # A workflow's own definition is in its paths, so an edit to this file
-      # re-runs it.
-      - '.github/workflows/ci-packaging.yml'
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  schedule:
+    # Monday 04:00 UTC, after the release workflow's tag tests would have run.
+    - cron: '0 4 * * 1'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (default latest release)
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  resolve:
+    name: resolve published release
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: resolve the release tag to verify
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$INPUT_TAG"
+          if [[ -z "$tag" ]]; then
+            tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "refusing non-version release tag '${tag}'" >&2
+            exit 1
+          fi
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isDraft,publishedAt > release.json
+          jq -e --arg tag "$tag" '.tagName == $tag and .isDraft == false' release.json >/dev/null
+          echo "verifying published release ${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
   homebrew:
     name: homebrew (${{ matrix.os }})
-    timeout-minutes: 20
+    needs: resolve
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -50,102 +74,148 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      # A version that cannot be confused with a release: the check is that the
-      # installed binary reports the version the formula claims, not that it is
-      # any particular release.
-      TEST_VERSION: v0.0.0-packaging-ci
+      TAG: ${{ needs.resolve.outputs.tag }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - name: build the release tarballs and their checksums
+      - name: download the published formula, tarballs and packaging checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir -p dist
-          for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-            goos="${target%%-*}"
-            goarch="${target##*-}"
-            CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-              go build -trimpath -buildvcs=false \
-              -ldflags="-s -w -X main.version=${TEST_VERSION} -X main.commit=${GITHUB_SHA} -X main.date=unknown" \
-              -o "dist/soroauth-${target}" ./cmd/soroauth
-            mkdir -p "dist/pack-${target}"
-            cp "dist/soroauth-${target}" "dist/pack-${target}/soroauth"
-            tar -czf "dist/soroauth-${target}.tar.gz" -C "dist/pack-${target}" soroauth
-            rm -rf "dist/pack-${target}"
+          mkdir -p release-assets
+          assets=(
+            soroauth.rb
+            soroauth-packaging-checksums.txt
+            soroauth-linux-amd64.tar.gz
+            soroauth-linux-arm64.tar.gz
+            soroauth-darwin-amd64.tar.gz
+            soroauth-darwin-arm64.tar.gz
+          )
+          args=()
+          for asset in "${assets[@]}"; do
+            args+=(--pattern "$asset")
           done
-          # macOS has no sha256sum; shasum -a 256 writes the same line.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            "${args[@]}" --dir release-assets
+          for asset in "${assets[@]}"; do
+            test -s "release-assets/${asset}"
+          done
           if command -v sha256sum >/dev/null 2>&1; then
-            ( cd dist && sha256sum soroauth-*.tar.gz | sort -k2 > ../checksums.txt )
+            ( cd release-assets && sha256sum -c soroauth-packaging-checksums.txt )
           else
-            ( cd dist && shasum -a 256 soroauth-*.tar.gz | sort -k2 > ../checksums.txt )
+            ( cd release-assets && shasum -a 256 -c soroauth-packaging-checksums.txt )
           fi
-          cat checksums.txt
-      - name: render the formula against the local binaries
-        run: |
-          set -euo pipefail
-          scripts/gen-formula.sh \
-            --version "${TEST_VERSION}" \
-            --checksums checksums.txt \
-            --base-url "file://${PWD}/dist" \
-            --out soroauth.rb
-      - name: install the formula and run the CLI
+          grep -F "version \"${TAG}\"" release-assets/soroauth.rb
+
+      - name: install the published formula and assert its version
         run: |
           set -euo pipefail
           if [ "${RUNNER_OS}" = "Linux" ]; then
             eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           fi
           brew --version
-          # A local tap, so the formula is installed the way a user installs it
-          # from the published tap (`brew install soroauth/tap/soroauth`) rather
-          # than through a path Homebrew special-cases.
+          # A local tap named like a user's tap: the formula itself is the
+          # published release asset and its URLs point at the real release
+          # tarballs, so brew exercises the published bytes.
           brew tap-new --no-git soroauth/local
           tapdir="$(brew --repository)/Library/Taps/soroauth/homebrew-local/Formula"
           mkdir -p "$tapdir"
-          cp soroauth.rb "$tapdir/soroauth.rb"
+          cp release-assets/soroauth.rb "$tapdir/soroauth.rb"
           brew install --formula soroauth/local/soroauth
-          # `brew test` runs the formula's own test block, which asserts the
-          # version; this asserts it again from outside, so a broken test block
-          # cannot hide a binary that does not run.
           brew test soroauth/local/soroauth
           prefix="$(brew --prefix soroauth/local/soroauth)"
-          "$prefix/bin/soroauth" --version
-          "$prefix/bin/soroauth" --version | grep -F "${TEST_VERSION}"
+          got="$("$prefix/bin/soroauth" --version | sed -n '1p')"
+          want="soroauth ${TAG}"
+          printf 'installed binary version line: %s\n' "$got"
+          if [ "$got" != "$want" ]; then
+            echo "Homebrew-installed binary reported '${got}', want '${want}'" >&2
+            exit 1
+          fi
+          echo "- Homebrew (${RUNNER_OS}): installed published ${TAG}; binary reports \`${got}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: a deliberately wrong formula must fail
+        run: |
+          set -euo pipefail
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          tapdir="$(brew --repository)/Library/Taps/soroauth/homebrew-local/Formula"
+          brew uninstall --formula soroauth/local/soroauth
+          sed 's/^  version ".*"/  version "9.9.9"/' \
+            release-assets/soroauth.rb > wrong.rb
+          if cmp -s release-assets/soroauth.rb wrong.rb; then
+            echo "negative control did not change the formula version" >&2
+            exit 1
+          fi
+          cp wrong.rb "$tapdir/soroauth.rb"
+          brew install --formula soroauth/local/soroauth
+          set +e
+          output="$(brew test soroauth/local/soroauth 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [ "$status" -eq 0 ]; then
+            echo "negative control failed: brew test accepted a formula claiming 9.9.9" >&2
+            exit 1
+          fi
+          echo "negative control passed: brew test rejected the deliberately wrong formula (exit ${status})"
+          echo "- Negative control (${RUNNER_OS}): wrong formula rejected by \`brew test\` (exit ${status})" >> "$GITHUB_STEP_SUMMARY"
 
   nix:
     name: nix (${{ matrix.os }})
-    timeout-minutes: 20
+    needs: resolve
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      FLAKE_REF: "github:${{ github.repository }}/${{ needs.resolve.outputs.tag }}"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-      - name: the flake is locked
+      - name: assert the published tag uses its locked nixpkgs pin
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          nix flake metadata --json >/dev/null
-          git diff --exit-code -- flake.lock
-      - name: build the CLI from the flake and run it
-        run: |
-          set -euo pipefail
-          out="$(nix build .# --no-link --print-out-paths)"
-          "$out/bin/soroauth" --version
-          # The flake stamps the version it reports; see packaging/nix/release-version.nix.
-          "$out/bin/soroauth" --version | grep -F "$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' packaging/nix/release-version.nix | head -1)"
-      - name: the CLI still matches the golden vectors
-        run: |
-          set -euo pipefail
-          out="$(nix build .# --no-link --print-out-paths)"
-          entry="$(jq -r .unsigned_entry_xdr testdata/vectors/v2_single_testnet.json)"
-          payload="$(jq -r .payload_hex testdata/vectors/v2_single_testnet.json)"
-          got="$("$out/bin/soroauth" payload --entry "$entry" --valid-until 1234567 --network testnet --json | jq -r .payload)"
-          [ "$got" = "$payload" ] || {
-            echo "the nix-built CLI does not match the golden vector" >&2
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/${GITHUB_REPOSITORY}/contents/flake.lock?ref=${TAG}" > tag-flake.lock
+          lock_rev="$(jq -r '.nodes.nixpkgs.locked.rev // empty' tag-flake.lock)"
+          lock_nar="$(jq -r '.nodes.nixpkgs.locked.narHash // empty' tag-flake.lock)"
+          if [[ -z "$lock_rev" || -z "$lock_nar" ]]; then
+            echo "flake.lock at ${TAG} does not lock nixpkgs rev/narHash" >&2
             exit 1
-          }
-          echo "nix-built payload matches the vector"
+          fi
+          tag_commit="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .sha)"
+          nix flake metadata "$FLAKE_REF" --json > metadata.json
+          got_rev="$(jq -r '.locks.nodes.nixpkgs.locked.rev // empty' metadata.json)"
+          got_nar="$(jq -r '.locks.nodes.nixpkgs.locked.narHash // empty' metadata.json)"
+          got_commit="$(jq -r '.revision // empty' metadata.json)"
+          if [[ "$got_rev" != "$lock_rev" || "$got_nar" != "$lock_nar" ]]; then
+            echo "nixpkgs lock mismatch: tag has ${lock_rev} (${lock_nar}), Nix resolved ${got_rev} (${got_nar})" >&2
+            exit 1
+          fi
+          if [[ "$got_commit" != "$tag_commit" ]]; then
+            echo "flake revision mismatch: ${TAG} is ${tag_commit}, Nix resolved ${got_commit}" >&2
+            exit 1
+          fi
+          printf 'Nix source: %s at %s\n' "$FLAKE_REF" "$got_commit"
+          printf 'Nixpkgs pin: github:NixOS/nixpkgs/%s (narHash %s)\n' "$got_rev" "$got_nar"
+          {
+            echo "- Nix (${RUNNER_OS}): source \`${FLAKE_REF}\` at \`${got_commit}\`"
+            echo "- Nixpkgs pin reported and matched the tag's \`flake.lock\`: \`github:NixOS/nixpkgs/${got_rev}\` (\`${got_nar}\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: build from the published tag and assert the binary version
+        run: |
+          set -euo pipefail
+          out="$(nix build "${FLAKE_REF}#" --no-link --print-out-paths)"
+          got="$("$out/bin/soroauth" --version | sed -n '1p')"
+          want="soroauth ${TAG#v}"
+          printf 'installed binary version line: %s\n' "$got"
+          if [ "$got" != "$want" ]; then
+            echo "Nix-built binary reported '${got}', want '${want}'" >&2
+            exit 1
+          fi
+          echo "- Nix (${RUNNER_OS}): built published ${TAG}; binary reports \`${got}\`" >> "$GITHUB_STEP_SUMMARY"

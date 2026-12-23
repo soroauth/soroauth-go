@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -264,8 +263,8 @@ func TestParseWebAuthnAssertionRejects(t *testing.T) {
 			if err == nil {
 				t.Fatal("ParseWebAuthnAssertion returned nil error, want a refusal")
 			}
-			if !errors.Is(err, tt.sentinel) {
-				t.Errorf("errors.Is(%v, %v) = false, want true", err, tt.sentinel)
+			if !sentinelIs(err, tt.sentinel) {
+				t.Errorf("sentinelIs(%v, %v) = false, want true", err, tt.sentinel)
 			}
 		})
 	}
@@ -284,8 +283,8 @@ func TestParseWebAuthnAssertionMissingBase64Field(t *testing.T) {
 		b64urlRaw(authenticatorData(flagUserPresent, 1)), b64urlRaw([]byte{1, 2, 3})))
 
 	_, err := ParseWebAuthnAssertion(raw)
-	if !errors.Is(err, ErrWebAuthnMissingField) {
-		t.Fatalf("errors.Is(%v, ErrWebAuthnMissingField) = false, want true", err)
+	if !sentinelIs(err, ErrWebAuthnMissingField) {
+		t.Fatalf("sentinelIs(%v, ErrWebAuthnMissingField) = false, want true", err)
 	}
 }
 
@@ -302,21 +301,21 @@ func TestParseWebAuthnAssertionChallengeMismatch(t *testing.T) {
 	}
 
 	_, err := ParseWebAuthnAssertionForPayload(raw, other)
-	if !errors.Is(err, ErrWebAuthnChallengeMismatch) {
-		t.Fatalf("errors.Is(%v, ErrWebAuthnChallengeMismatch) = false, want true", err)
+	if !sentinelIs(err, ErrWebAuthnChallengeMismatch) {
+		t.Fatalf("sentinelIs(%v, ErrWebAuthnChallengeMismatch) = false, want true", err)
 	}
 
 	assertion, err := ParseWebAuthnAssertion(raw)
 	if err != nil {
 		t.Fatalf("ParseWebAuthnAssertion: %v", err)
 	}
-	if err := assertion.VerifyChallenge(other[:]); !errors.Is(err, ErrWebAuthnChallengeMismatch) {
+	if err := assertion.VerifyChallenge(other[:]); !sentinelIs(err, ErrWebAuthnChallengeMismatch) {
 		t.Errorf("VerifyChallenge(wrong) = %v, want ErrWebAuthnChallengeMismatch", err)
 	}
 	if err := assertion.VerifyChallenge(payload[:]); err != nil {
 		t.Errorf("VerifyChallenge(right) = %v, want nil", err)
 	}
-	if err := assertion.VerifyChallenge(nil); !errors.Is(err, ErrWebAuthnChallengeMismatch) {
+	if err := assertion.VerifyChallenge(nil); !sentinelIs(err, ErrWebAuthnChallengeMismatch) {
 		t.Errorf("VerifyChallenge(nil) = %v, want ErrWebAuthnChallengeMismatch", err)
 	}
 }
@@ -325,7 +324,7 @@ func TestParseWebAuthnAssertionChallengeMismatch(t *testing.T) {
 // receiver, which a caller could reach by ignoring a parser error.
 func TestVerifyChallengeOnNilAssertion(t *testing.T) {
 	var assertion *WebAuthnAssertion
-	if err := assertion.VerifyChallenge([]byte{1}); !errors.Is(err, ErrWebAuthnChallengeMismatch) {
+	if err := assertion.VerifyChallenge([]byte{1}); !sentinelIs(err, ErrWebAuthnChallengeMismatch) {
 		t.Errorf("nil.VerifyChallenge = %v, want ErrWebAuthnChallengeMismatch", err)
 	}
 	if got := assertion.Flags(); got != 0 {

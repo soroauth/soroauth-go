@@ -57,6 +57,9 @@ func main() {
 	if err := validateReleaseMetadata(".", *version); err != nil {
 		fail(err)
 	}
+	if err := regenerateGoldenVectors(context.Background(), ".", execCommandRunner{}); err != nil {
+		fail(err)
+	}
 
 	currentRunID, err := strconv.ParseInt(os.Getenv("GITHUB_RUN_ID"), 10, 64)
 	if err != nil {

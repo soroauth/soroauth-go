@@ -8,10 +8,23 @@
 name: ci / action
 
 on:
-  # Advisory checks do not run on pull requests. Only the two jobs the branch
-  # ruleset requires do, so a contributor sees two checks and not a wall of
-  # them. This runs when the change reaches main, and can be run by hand from
-  # the Actions tab at any time.
+  # This is the action's integration test, so it runs on pull requests that
+  # change the action or the CLI it packages, not only after changes reach main.
+  pull_request:
+    branches: [main]
+    paths:
+      - "integrations/action/**"
+      - "Dockerfile"
+      - "cmd/**"
+      - "internal/**"
+      - "*.go"
+      - "go.mod"
+      - "go.sum"
+      - "testdata/vectors/**"
+      - "testdata/coverage/**"
+      - "scripts/checkcov/**"
+      - "Makefile"
+      - ".github/workflows/ci-action.yml"
   push:
     branches: [main]
     paths:
@@ -21,9 +34,13 @@ on:
       # files did not move.
       - "Dockerfile"
       - "cmd/**"
+      - "internal/**"
       - "*.go"
       - "go.mod"
       - "go.sum"
+      - "testdata/coverage/**"
+      - "scripts/checkcov/**"
+      - "Makefile"
       # The golden entries the test drives the action with.
       - "testdata/vectors/**"
       # A workflow's own definition is in its paths, so an edit to this file
@@ -42,6 +59,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: test the action and enforce its policy coverage floor
+        run: make action-policy-test
       # The action never installs Go; it runs the CLI from the image. Building
       # the image here is what lets the test run against this checkout instead
       # of a released digest.

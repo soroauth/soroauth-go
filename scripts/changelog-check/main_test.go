@@ -69,3 +69,17 @@ func TestParsePullRequestIssues(t *testing.T) {
 		t.Fatalf("pull request issues = %v, want [400 401]", issues)
 	}
 }
+
+func TestPullRequestIssuesIncludesBranchRefs(t *testing.T) {
+	t.Setenv("GITHUB_EVENT_PATH", "")
+	t.Setenv("GITHUB_HEAD_REF", "fix/issues-807-810-ci-supply-chain")
+	t.Setenv("GITHUB_REF_NAME", "fix/issues-807-810-ci-supply-chain")
+
+	issues, err := pullRequestIssues()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(issues, []string{"807", "810"}) {
+		t.Fatalf("pull request issues = %v, want [807 810]", issues)
+	}
+}

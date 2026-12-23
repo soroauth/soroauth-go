@@ -8,13 +8,15 @@
 # it on every `v*` tag and pushes the result, so nobody has to remember to bump
 # a formula by hand.
 #
-# The checksums file is the same one the release publishes (checksums.txt), so
+# The checksums file is the same one the release publishes
+# (soroauth-packaging-checksums.txt; checksums.txt is reserved for
+# scripts/reproduce.sh's bare-binary hashes), so
 # the hashes are computed once, in the release, and reused here rather than
 # recomputed.
 #
 # Usage:
 #   scripts/gen-formula.sh --version v0.2.0 \
-#     --checksums checksums.txt \
+#     --checksums soroauth-packaging-checksums.txt \
 #     --base-url https://github.com/soroauth/soroauth-go/releases/download/v0.2.0 \
 #     --out soroauth.rb
 #

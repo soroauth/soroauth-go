@@ -129,6 +129,40 @@ func TestCasesFileIsRelativeToRepoRoot(t *testing.T) {
 	}
 }
 
+func TestDiffBindingNamesTheBindingAndCase(t *testing.T) {
+	f, err := conformance.Load(casesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := conformance.Run(f, vectorsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range results {
+		if results[i].OK && results[i].PayloadHex != "" {
+			results[i].PayloadHex = "00"
+			break
+		}
+	}
+	fails, err := conformance.DiffBinding("deliberately-broken-node", f, vectorsDir, results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fails) == 0 {
+		t.Fatal("a deliberately broken binding result passed")
+	}
+	found := false
+	for _, line := range fails {
+		if regexp.MustCompile(`binding=deliberately-broken-node.*case `).MatchString(line) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("broken binding disagreement did not name binding and case: %v", fails)
+	}
+}
+
 func mustGetwd(t *testing.T) string {
 	t.Helper()
 	wd, err := os.Getwd()

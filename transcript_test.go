@@ -3,7 +3,6 @@ package soroauth
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -158,19 +157,19 @@ func TestTranscriptVerificationCatchesTampering(t *testing.T) {
 
 	tampered := transcript
 	tampered.PayloadHash = strings.Repeat("0", 64)
-	if err := VerifyTranscript(tampered); !errors.Is(err, ErrTranscriptVerification) {
+	if err := VerifyTranscript(tampered); !sentinelIs(err, ErrTranscriptVerification) {
 		t.Fatalf("tampered payload hash = %v, want ErrTranscriptVerification", err)
 	}
 
 	tampered = transcript
 	tampered.Rounds[0].Signers = []string{"GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"}
-	if err := VerifyTranscript(tampered); !errors.Is(err, ErrTranscriptVerification) {
+	if err := VerifyTranscript(tampered); !sentinelIs(err, ErrTranscriptVerification) {
 		t.Fatalf("tampered round = %v, want ErrTranscriptVerification", err)
 	}
 
 	tampered = transcript
 	tampered.CoordinatorPublicKey = strings.Repeat("00", 32)
-	if err := VerifyTranscript(tampered); !errors.Is(err, ErrTranscriptVerification) {
+	if err := VerifyTranscript(tampered); !sentinelIs(err, ErrTranscriptVerification) {
 		t.Fatalf("tampered public key = %v, want ErrTranscriptVerification", err)
 	}
 

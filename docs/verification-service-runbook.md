@@ -36,9 +36,17 @@ responses from the concurrency limit, a sustained 429 rate (a caller is being
 shed), and a sharp increase in request latency.
 `soroauth_http_limit_rejections_total` splits sheds by `rate`, `concurrency` and
 `body`. Scrape the metrics listener from a trusted monitoring network only.
-Useful dimensions include route, HTTP status, verdict, refusal reason, and
-signer/verification duration. Do not use request bodies, bearer tokens, or full
-entries as metric labels.
+Scrape `GET /metrics` on `METRICS_ADDR` (default `127.0.0.1:9090`), which is
+separate from the API listener. `soroauth_verify_verdicts_total` counts each
+credential-node verdict by `credential_type` and `verdict`; its closed verdict
+set includes `verified`, `unsigned`, `invalid`, and `cannot_check`.
+
+Treat `cannot_check` as its own signal, not as a service failure or a pass. It
+means the verifier cannot determine whether a custom-account credential is valid
+offline; an increase usually points to a change in caller entry types. For
+example, `sum by (verdict) (rate(soroauth_verify_verdicts_total[5m]))` shows the
+per-verdict rate. The service does not put an address or entry content in metric
+labels. Do not add request bodies, bearer tokens, or full entries as labels.
 
 ## If the service is wedged
 

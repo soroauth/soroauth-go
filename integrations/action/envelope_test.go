@@ -165,6 +165,43 @@ func runAction(t *testing.T, cli string, env map[string]string) actionRun {
 	}
 }
 
+func mockReportCLI(t *testing.T, inspect, verify string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mock-soroauth.sh")
+	inspectPath := filepath.Join(dir, "inspect.json")
+	verifyPath := filepath.Join(dir, "verify.json")
+	for file, contents := range map[string]string{
+		inspectPath: inspect,
+		verifyPath:  verify,
+	} {
+		if err := os.WriteFile(file, []byte(contents), 0o600); err != nil {
+			t.Fatalf("writing mock JSON: %v", err)
+		}
+	}
+	script := `#!/bin/sh
+case "$1" in
+  --version)
+    printf 'soroauth test\n'
+    ;;
+  inspect)
+    cat "$MOCK_INSPECT_JSON"
+    ;;
+  verify)
+    cat "$MOCK_VERIFY_JSON"
+    exit "$MOCK_VERIFY_EXIT"
+    ;;
+  *)
+    exit 2
+    ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+		t.Fatalf("writing mock CLI: %v", err)
+	}
+	return path
+}
+
 func TestActionVerifiesMixedEnvelopeAndNamesEveryEntry(t *testing.T) {
 	cli := buildCLI(t)
 	envelope := mixedEnvelope(t)
@@ -199,6 +236,105 @@ func TestActionVerifiesMixedEnvelopeAndNamesEveryEntry(t *testing.T) {
 	}
 	if !strings.Contains(run.version, "version=") {
 		t.Errorf("action did not report the CLI version:\n%s", run.version)
+	}
+}
+
+func TestActionFailOnEveryVerdict(t *testing.T) {
+	tests := []struct {
+		name             string
+		failOn           string
+		verdict          string
+		verifyExit       string
+		allowUnsigned    string
+		allowCannotCheck string
+		wantExit         int
+	}{
+		{name: "any rejects invalid", failOn: "any", verdict: "invalid", verifyExit: "4", wantExit: 1},
+		{name: "invalid selector rejects invalid", failOn: "invalid", verdict: "invalid", verifyExit: "4", wantExit: 1},
+		{name: "unsigned selector rejects unsigned", failOn: "unsigned", verdict: "unsigned", verifyExit: "4", wantExit: 1},
+		{name: "cannot-check selector rejects indeterminate", failOn: "cannot-check", verdict: "cannot_check", verifyExit: "4", wantExit: 1},
+		{name: "unknown selector still rejects unknown", failOn: "unknown", verdict: "unknown", verifyExit: "4", wantExit: 1},
+		{name: "verified selector rejects verified", failOn: "verified", verdict: "verified", verifyExit: "4", wantExit: 1},
+		{name: "cannot-check fails under other selector", failOn: "unsigned", verdict: "cannot_check", verifyExit: "4", wantExit: 1},
+		{name: "unknown fails under other selector", failOn: "verified", verdict: "unknown", verifyExit: "4", wantExit: 1},
+		{name: "cannot-check requires explicit allowance", failOn: "any", verdict: "cannot_check", verifyExit: "4", wantExit: 1},
+		{name: "cannot-check explicit allowance passes", failOn: "any", verdict: "cannot_check", verifyExit: "0", allowCannotCheck: "true"},
+		{name: "unsigned allowance overrides selected verdict", failOn: "unsigned", verdict: "unsigned", verifyExit: "0", allowUnsigned: "true"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			inspect := `{"credential_type":"address_v2","address":"GTEST"}`
+			verify := `{"credential_type":"address_v2","nodes":[{"address":"GTEST","verdict":"` + tt.verdict + `"}]}`
+			mock := mockReportCLI(t, inspect, verify)
+			run := runAction(t, mock, map[string]string{
+				"SOROAUTH_INPUT_ENTRY":              "unused",
+				"SOROAUTH_INPUT_NETWORK":            "testnet",
+				"SOROAUTH_INPUT_FAIL_ON":            tt.failOn,
+				"SOROAUTH_INPUT_ALLOW_UNSIGNED":     tt.allowUnsigned,
+				"SOROAUTH_INPUT_ALLOW_CANNOT_CHECK": tt.allowCannotCheck,
+				"MOCK_INSPECT_JSON":                 filepath.Join(filepath.Dir(mock), "inspect.json"),
+				"MOCK_VERIFY_JSON":                  filepath.Join(filepath.Dir(mock), "verify.json"),
+				"MOCK_VERIFY_EXIT":                  tt.verifyExit,
+			})
+			if run.exit != tt.wantExit {
+				t.Fatalf("action exit = %d, want %d:\n%s", run.exit, tt.wantExit, run.output)
+			}
+		})
+	}
+}
+
+func TestActionRejectsMalformedReports(t *testing.T) {
+	tests := []struct {
+		name    string
+		inspect string
+		verify  string
+	}{
+		{
+			name:    "inspect missing credential type",
+			inspect: `{"address":"GTEST"}`,
+			verify:  `{"credential_type":"address_v2","nodes":[]}`,
+		},
+		{
+			name:    "verify missing nodes",
+			inspect: `{"credential_type":"address_v2"}`,
+			verify:  `{"credential_type":"address_v2"}`,
+		},
+		{
+			name:    "verify unknown verdict shape",
+			inspect: `{"credential_type":"address_v2"}`,
+			verify:  `{"credential_type":"address_v2","nodes":[{"address":"GTEST","verdict":null}]}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mock := mockReportCLI(t, tt.inspect, tt.verify)
+			run := runAction(t, mock, map[string]string{
+				"SOROAUTH_INPUT_ENTRY":   "unused",
+				"SOROAUTH_INPUT_NETWORK": "testnet",
+				"MOCK_INSPECT_JSON":      filepath.Join(filepath.Dir(mock), "inspect.json"),
+				"MOCK_VERIFY_JSON":       filepath.Join(filepath.Dir(mock), "verify.json"),
+				"MOCK_VERIFY_EXIT":       "0",
+			})
+			if run.exit == 0 {
+				t.Fatalf("action passed malformed reports:\n%s", run.output)
+			}
+		})
+	}
+}
+
+func TestActionRejectsInvalidAllowInput(t *testing.T) {
+	mock := mockReportCLI(t, `{"credential_type":"address_v2"}`, `{"credential_type":"address_v2","nodes":[]}`)
+	run := runAction(t, mock, map[string]string{
+		"SOROAUTH_INPUT_ENTRY":              "unused",
+		"SOROAUTH_INPUT_NETWORK":            "testnet",
+		"SOROAUTH_INPUT_ALLOW_CANNOT_CHECK": "sometimes",
+		"MOCK_INSPECT_JSON":                 filepath.Join(filepath.Dir(mock), "inspect.json"),
+		"MOCK_VERIFY_JSON":                  filepath.Join(filepath.Dir(mock), "verify.json"),
+		"MOCK_VERIFY_EXIT":                  "0",
+	})
+	if run.exit == 0 || !strings.Contains(run.output, "allow-cannot-check must be true or false") {
+		t.Fatalf("action did not fail clearly for an invalid allow-cannot-check input:\n%s", run.output)
 	}
 }
 

@@ -60,7 +60,7 @@ func TestCheckBatchNoncesRejectsDuplicateNonceSameAddress(t *testing.T) {
 	b := entryForSigner(t, label, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 42)
 
 	err := CheckBatchNonces([]xdr.SorobanAuthorizationEntry{a, b})
-	if !errors.Is(err, ErrNonceDuplicate) {
+	if !sentinelIs(err, ErrNonceDuplicate) {
 		t.Fatalf("got %v, want it to wrap ErrNonceDuplicate", err)
 	}
 
@@ -86,7 +86,7 @@ func TestCheckBatchNoncesRejectsLegacyArmDuplicate(t *testing.T) {
 	a := entryForSigner(t, label, xdr.SorobanCredentialsTypeSorobanCredentialsAddress, 99)
 	b := entryForSigner(t, label, xdr.SorobanCredentialsTypeSorobanCredentialsAddress, 99)
 
-	if err := CheckBatchNonces([]xdr.SorobanAuthorizationEntry{a, b}); !errors.Is(err, ErrNonceDuplicate) {
+	if err := CheckBatchNonces([]xdr.SorobanAuthorizationEntry{a, b}); !sentinelIs(err, ErrNonceDuplicate) {
 		t.Fatalf("got %v, want ErrNonceDuplicate for legacy-arm duplicate", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestAuthorizeAllRefusesNonceDuplicate(t *testing.T) {
 		[]xdr.SorobanAuthorizationEntry{a, b},
 		[]Signer{NewEd25519Signer(testKeypair(t, label))},
 		testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrNonceDuplicate) {
+	if !sentinelIs(err, ErrNonceDuplicate) {
 		t.Fatalf("got %v, want ErrNonceDuplicate from AuthorizeAll", err)
 	}
 }

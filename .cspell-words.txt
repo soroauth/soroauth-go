@@ -415,3 +415,5 @@ delocate
 manylinux
 initialisation
 GOMAXPROCS
+exfiltration
+wasmtypesgen

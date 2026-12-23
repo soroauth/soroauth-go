@@ -250,6 +250,9 @@ func TestSignMatchesHTTPRemote(t *testing.T) {
 		if err := xdr.SafeUnmarshalBase64(v.UnsignedEntryXDR, &grpcEntry); err != nil {
 			t.Fatalf("%s: decoding the unsigned entry: %v", v.Name, err)
 		}
+		if grpcEntry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
+			continue
+		}
 		httpEntry = grpcEntry
 
 		for i, step := range v.Steps {

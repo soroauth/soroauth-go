@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -553,7 +552,7 @@ func TestVerifyEntryUnsupportedArm(t *testing.T) {
 	}
 
 	_, err := VerifyEntry(entry, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrUnsupportedCredentials) {
+	if !sentinelIs(err, ErrUnsupportedCredentials) {
 		t.Fatalf("err = %v, want ErrUnsupportedCredentials", err)
 	}
 }
@@ -603,7 +602,7 @@ func TestVerifyEntryContextHonoursContextCancellation(t *testing.T) {
 
 	entry := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 1)
 	_, err := VerifyEntryContext(ctx, entry, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %v does not match context.Canceled", err)
 	}
 }
@@ -616,7 +615,7 @@ func TestVerifyEntryContextHonoursContextDeadline(t *testing.T) {
 
 	entry := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 1)
 	_, err := VerifyEntryContext(ctx, entry, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.DeadlineExceeded) {
+	if !sentinelIs(err, context.DeadlineExceeded) {
 		t.Errorf("error %v does not match context.DeadlineExceeded", err)
 	}
 }

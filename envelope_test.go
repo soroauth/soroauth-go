@@ -3,7 +3,6 @@ package soroauth
 import (
 	"bytes"
 	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -299,7 +298,7 @@ func TestEnvelopeEntriesRejects(t *testing.T) {
 			if err == nil {
 				t.Fatal("EnvelopeEntries returned no error")
 			}
-			if tt.want != nil && !errors.Is(err, tt.want) {
+			if tt.want != nil && !sentinelIs(err, tt.want) {
 				t.Errorf("got %v, want it to wrap %v", err, tt.want)
 			}
 			if tt.contains != "" && !strings.Contains(err.Error(), tt.contains) {
@@ -485,7 +484,7 @@ func TestAuthorizeEnvelopeRejectsAnUnsignedEntry(t *testing.T) {
 
 	signed, err := AuthorizeEnvelope(context.Background(), envelope,
 		[]Signer{NewEd25519Signer(testKeypair(t, present))}, testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Fatalf("got %v, want it to wrap %v", err, ErrMissingSigner)
 	}
 	if !strings.Contains(err.Error(), testKeypair(t, absent).Address()) {
@@ -534,7 +533,7 @@ func TestAuthorizeEnvelopeSourceOnlyRoundTrip(t *testing.T) {
 func TestAuthorizeEnvelopeRejectsAnEnvelopeWithNoInvokeOperation(t *testing.T) {
 	_, err := AuthorizeEnvelope(context.Background(), transactionEnvelope(t, paymentOperation(t)), nil,
 		testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrNoInvokeOperation) {
+	if !sentinelIs(err, ErrNoInvokeOperation) {
 		t.Fatalf("got %v, want it to wrap %v", err, ErrNoInvokeOperation)
 	}
 }
@@ -548,7 +547,7 @@ func TestAuthorizeEnvelopeHonoursContextCancellation(t *testing.T) {
 	// structural validation and the copy as well as the signing loop.
 	_, err := AuthorizeEnvelope(cancelledContext(t), envelope, []Signer{mustNotSign(t, testKeypair(t, label).Address())},
 		testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Fatalf("got %v, want it to wrap %v", err, context.Canceled)
 	}
 }
@@ -610,7 +609,7 @@ func TestEnvelopePayloadsMatchTheEntries(t *testing.T) {
 
 func TestEnvelopePayloadsRejectsAnEnvelopeWithNoInvokeOperation(t *testing.T) {
 	_, err := EnvelopePayloads(transactionEnvelope(t, paymentOperation(t)), testValidUntilLedger, network.TestNetworkPassphrase)
-	if !errors.Is(err, ErrNoInvokeOperation) {
+	if !sentinelIs(err, ErrNoInvokeOperation) {
 		t.Fatalf("got %v, want it to wrap %v", err, ErrNoInvokeOperation)
 	}
 }

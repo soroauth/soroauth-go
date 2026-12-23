@@ -133,7 +133,7 @@ func TestAuthorizeBatchFailsClosedOnMissingSigner(t *testing.T) {
 	if err == nil {
 		t.Fatalf("AuthorizeBatch skipped an entry instead of failing, returning %d entries", len(got))
 	}
-	if !errors.Is(err, ErrMissingSigner) {
+	if !sentinelIs(err, ErrMissingSigner) {
 		t.Errorf("error %q does not match ErrMissingSigner", err)
 	}
 	if !strings.Contains(err.Error(), testKeypair(t, "soroauth-batch-2").Address()) {
@@ -171,7 +171,7 @@ func TestAuthorizeBatchCancelledContextFailsClosed(t *testing.T) {
 	if err == nil {
 		t.Fatal("AuthorizeBatch succeeded with a cancelled context")
 	}
-	if !errors.Is(err, context.Canceled) {
+	if !sentinelIs(err, context.Canceled) {
 		t.Errorf("error %q does not wrap context.Canceled", err)
 	}
 	if got != nil {
@@ -209,7 +209,7 @@ func TestAuthorizeBatchAllOrNothingOnConcurrentError(t *testing.T) {
 	if err == nil {
 		t.Fatal("AuthorizeBatch succeeded despite a failing signer, under concurrency")
 	}
-	if !errors.Is(err, want) {
+	if !sentinelIs(err, want) {
 		t.Errorf("error %q does not wrap the signer's refusal", err)
 	}
 	if got != nil {

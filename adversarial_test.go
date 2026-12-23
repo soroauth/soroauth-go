@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -130,7 +129,7 @@ func isSentinelError(err error) bool {
 	}
 
 	for _, s := range sentinels {
-		if errors.Is(err, s) {
+		if sentinelIs(err, s) {
 			return true
 		}
 	}

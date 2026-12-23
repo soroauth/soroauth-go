@@ -1,25 +1,26 @@
-"""Install the wheel at --wheel and replay every golden vector through it.
+"""Install the wheel at --wheel, replay vectors, and run tests against it.
 
-The release workflow runs this in a clean environment — a venv with only
-pip — to catch two classes of regression in one job:
+The release workflow runs this in a clean virtual environment to catch:
 
-  1. The wheel does not install (missing native library, missing marker,
-     a package-data stanza that excluded something).
-  2. The installed wheel installs cleanly but gives different bytes than
-     the Go library. This is what makes the publish job ever OK.
+  1. A package manifest that omits the native library or package files.
+  2. An installed wheel that emits different bytes than the Go library.
+  3. Binding tests that accidentally import from the source checkout.
 
-Byte equality against the committed vectors is the only pass condition.
-Exceptions bubble up.
+Exceptions bubble up; successful installation alone is not a pass.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
+import os
 import pathlib
 import subprocess
 import sys
+import tempfile
+import zipfile
 from typing import Any
 
 
@@ -32,6 +33,77 @@ def install_wheel(wheel: pathlib.Path) -> None:
 def install_runtime_deps() -> None:
     # The wheel declares cffi; a clean venv has no cffi yet.
     subprocess.check_call([sys.executable, "-m", "pip", "install", "cffi>=1.15.0"])
+
+
+def expected_native_library() -> str:
+    if sys.platform == "darwin":
+        return "libsoroauth.dylib"
+    if sys.platform.startswith("linux"):
+        return "libsoroauth.so"
+    raise SystemExit(f"unsupported wheel-smoke platform: {sys.platform}")
+
+
+def validate_wheel(wheel: pathlib.Path) -> None:
+    expected = f"soroauth/lib/{expected_native_library()}"
+    with zipfile.ZipFile(wheel) as archive:
+        names = set(archive.namelist())
+    if "soroauth/__init__.py" not in names:
+        raise ValueError("wheel package manifest omitted soroauth/__init__.py")
+    if expected not in names:
+        raise ValueError(f"wheel package manifest omitted the platform native library {expected}")
+
+
+def assert_broken_manifest_rejected(wheel: pathlib.Path) -> None:
+    expected = f"soroauth/lib/{expected_native_library()}"
+    with tempfile.TemporaryDirectory(prefix="soroauth-broken-wheel-") as directory:
+        broken = pathlib.Path(directory) / wheel.name
+        with zipfile.ZipFile(wheel, "r") as source, zipfile.ZipFile(broken, "w") as target:
+            for item in source.infolist():
+                if item.filename != expected:
+                    target.writestr(item, source.read(item.filename))
+        try:
+            validate_wheel(broken)
+        except ValueError as error:
+            print(f"negative control: rejected wheel missing native library: {error}")
+        else:
+            raise SystemExit("wheel smoke accepted a deliberately broken package manifest")
+
+
+def assert_imported_from_install() -> None:
+    import soroauth  # type: ignore[import-not-found]
+
+    installed = pathlib.Path(soroauth.__file__).resolve()
+    source_package = pathlib.Path(__file__).resolve().parents[1] / "soroauth"
+    if installed == source_package or source_package in installed.parents:
+        raise SystemExit(f"tests imported the source tree instead of the installed wheel: {installed}")
+
+    distribution = importlib.metadata.distribution("soroauth")
+    expected_library = pathlib.Path(distribution.locate_file("soroauth/lib")) / expected_native_library()
+    if not expected_library.is_file():
+        raise SystemExit(f"installed wheel is missing its native library: {expected_library}")
+
+
+def run_installed_tests(vectors_dir: pathlib.Path) -> None:
+    tests_dir = pathlib.Path(__file__).resolve().parents[1] / "tests"
+    environment = os.environ.copy()
+    environment["SOROAUTH_TEST_VECTORS"] = str(vectors_dir.resolve())
+    environment.pop("PYTHONPATH", None)
+    with tempfile.TemporaryDirectory(prefix="soroauth-wheel-tests-") as working_directory:
+        subprocess.check_call(
+            [
+                sys.executable,
+                "-m",
+                "unittest",
+                "discover",
+                "-s",
+                str(tests_dir),
+                "-p",
+                "test_*.py",
+                "-v",
+            ],
+            cwd=working_directory,
+            env=environment,
+        )
 
 
 def load_vectors(vectors_dir: pathlib.Path) -> list[tuple[str, dict[str, Any]]]:
@@ -107,18 +179,33 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--wheel", type=pathlib.Path, help="wheel to install (optional)")
     ap.add_argument(
+        "--negative-control-only",
+        action="store_true",
+        help="prove that a wheel missing its native library is rejected",
+    )
+    ap.add_argument(
         "--vectors",
         type=pathlib.Path,
         default=pathlib.Path(__file__).resolve().parents[3] / "testdata" / "vectors",
     )
     args = ap.parse_args()
 
+    if args.wheel is not None:
+        validate_wheel(args.wheel)
+    if args.negative_control_only:
+        if args.wheel is None:
+            ap.error("--negative-control-only requires --wheel")
+        assert_broken_manifest_rejected(args.wheel)
+        return 0
+
     install_runtime_deps()
     if args.wheel is not None:
         install_wheel(args.wheel)
 
+    assert_imported_from_install()
     vectors = load_vectors(args.vectors)
     replay(vectors)
+    run_installed_tests(args.vectors)
     print("smoke: ok")
     return 0
 

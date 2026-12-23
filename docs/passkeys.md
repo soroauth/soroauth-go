@@ -154,22 +154,18 @@ their origin recorded in `testdata/attestation/README.md`.
 
 ## Step 0: the browser derives the payload
 
-The unsigned entry comes from `simulateTransaction` in record mode, exactly as
-in the README's Quickstart. In the browser, load the wasm core via
-[`@soroauth/wasm`](../wasm/ts/README.md) and derive the bytes:
+The [browser passkey example](../examples/browser-passkey/README.md) is the
+runnable reference for registration, smart-account address derivation, payload
+construction, WebAuthn signing, and local signature verification. Its online
+page also demonstrates record/enforce simulation and submission; its offline
+page signs a committed vector without making requests after load. The offline
+browser test uses a pinned Playwright virtual authenticator and checks the
+returned XDR entry. See the example README for setup and limitations.
 
-```ts
-const { preimageXdr, payloadHex } = soroauth.preimage(
-  entryBase64Xdr,
-  validUntilLedger,
-  networkPassphrase,
-);
-```
-
-`payloadHex` is the 32-byte `SHA-256(HashIdPreimage)` the passkey will sign. The
-browser should show the user what this entry does — that is the wallet's job,
-not soroauth's — and then use the payload as the ceremony's challenge. Keep the
-preimage around: a remote or reviewing signer approves the preimage, not just
+The browser derives the 32-byte `SHA-256(HashIdPreimage)` from the unsigned
+entry and uses that payload as the ceremony challenge. It should show the user
+what the entry authorizes — that is the wallet's job, not soroauth's. Keep the
+preimage available: a remote or reviewing signer approves the preimage, not just
 the digest.
 
 Two entry types have no payload:
@@ -187,29 +183,13 @@ Two entry types have no payload:
 
 ## Step 1: the browser ceremony
 
-Illustrative (browser API, not compiled here):
-
-```js
-const challenge = Uint8Array.from(
-  payloadHex.match(/../g).map((h) => parseInt(h, 16)),
-);
-
-const assertion = await navigator.credentials.get({
-  publicKey: {
-    challenge,                    // ← the payload itself, per this guide's scheme
-    rpId: "wallet.example",
-    allowCredentials: [{ type: "public-key", id: credentialId }],
-    userVerification: "required", // ask the authenticator for UV
-    timeout: 60_000,
-  },
-});
-```
-
-Posting `assertion` to the backend is the assertion transport. It is public data
-— an assertion authenticates, it does not need to be kept secret — but it is
-**single-use**: the host consumes the entry's nonce on-chain (CAP-71-01), and
-your backend should refuse a reused challenge + nonce pair, since a replay that
-raced a submission would otherwise be signed twice.
+The browser example performs the WebAuthn ceremony using the payload as the
+challenge and requires user verification. Posting `assertion` to the backend is
+the assertion transport. It is public data — an assertion authenticates, it does
+not need to be kept secret — but it is **single-use**: the host consumes the
+entry's nonce on-chain (CAP-71-01), and your backend should refuse a reused
+challenge + nonce pair, since a replay that raced a submission would otherwise
+be signed twice.
 
 The scheme in this guide is **challenge = the 32-byte payload**. A wallet is
 free to use a different challenge scheme — but then _the wallet's

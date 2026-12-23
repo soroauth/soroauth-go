@@ -1,0 +1,5 @@
+package fixture
+
+import "os/exec"
+
+func run() error { return exec.Command("true").Run() }
