@@ -11,7 +11,7 @@ From a clean checkout you need:
 
 - **Rust 1.93.0** (pinned, see [Toolchain](#toolchain) below)
 - **`wasm32v1-none` target** — `rustup target add wasm32v1-none`
-- **`stellar-cli` 28.0.0** — the Soroban CLI for building and deploying
+- **`stellar-cli` 30.1.0** — the Soroban CLI for building and deploying
 
 No Stellar accounts or network access are required to **build** the contracts.
 Deployment requires a funded testnet account and an RPC endpoint.
@@ -23,8 +23,8 @@ The exact pinned toolchain is declared in
 
 ```toml
 # Pinned to satisfy the higher of the two rust-version floors this build needs:
-#   soroban-sdk 27.0.6 declares rust-version = "1.91.0"
-#   stellar-cli 28.0.0 declares rust-version = "1.93.0"
+#   soroban-sdk 30.1.0 declares rust-version = "1.91.0"
+#   stellar-cli 30.1.0 declares rust-version = "1.93.0"
 # 1.91.0 would build the contract crate alone but not the CLI that builds it,
 # so the pin is 1.93.0.
 [toolchain]
@@ -32,8 +32,8 @@ channel = "1.93.0"
 targets = ["wasm32v1-none"]
 ```
 
-**Why this pin:** `soroban-sdk` 27.0.6 (used by the fixture contracts) declares
-a minimum Rust version of 1.91.0. However, `stellar-cli` 28.0.0 (the tool that
+**Why this pin:** `soroban-sdk` 30.1.0 (used by the fixture contracts) declares
+a minimum Rust version of 1.91.0. However, `stellar-cli` 30.1.0 (the tool that
 compiles contracts to Wasm) declares a minimum Rust version of 1.93.0. Using
 1.91.0 would allow the contract crates to compile in isolation, but the CLI that
 performs the build would fail. The pin at 1.93.0 satisfies both.
@@ -91,7 +91,7 @@ You need:
 
 1. A funded testnet account (source account for deployment transactions).
 2. An RPC endpoint — the default is `https://soroban-testnet.stellar.org`.
-3. `stellar-cli` 28.0.0 authenticated with your source account's secret key.
+3. `stellar-cli` 30.1.0 authenticated with your source account's secret key.
 
 ### One-time setup
 
@@ -167,7 +167,7 @@ them via friendbot — no manual deployment is needed for the test run.
 | Problem                                               | Resolution                                                                                         |
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `error: toolchain '1.93.0' not installed`             | Run `rustup install 1.93.0 && rustup target add wasm32v1-none --toolchain 1.93.0`                  |
-| `stellar: command not found`                          | Install `stellar-cli` 28.0.0: `cargo install --locked stellar-cli@28.0.0`                          |
+| `stellar: command not found`                          | Install `stellar-cli` 30.1.0: `cargo install --locked stellar-cli@30.1.0`                          |
 | `failed to build: crate requires rustc 1.93`          | You are not using the pinned toolchain; `cd e2e/contracts` and ensure `rustup show` reports 1.93.0 |
 | `wasm32v1-none target not found`                      | `rustup target add wasm32v1-none --toolchain 1.93.0`                                               |
 | Build succeeds but e2e tests fail with RPC errors     | Check `SOROAUTH_RPC_URL` (default `https://soroban-testnet.stellar.org`) and testnet status        |

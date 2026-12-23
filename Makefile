@@ -64,7 +64,8 @@ Required: ci / golden vectors are reproducible
 	git diff --exit-code testdata/vectors testdata/frozen
 Required: ci / contracts build and test (cwd: e2e/contracts)
 	cargo test --workspace --locked
-	cargo build --release --target wasm32v1-none --workspace --locked
+	bash scripts/install-stellar-cli.sh (from the repository root)
+	./build-wasm.sh (stellar contract build --locked)
 Required: security / supply chain scan
 	make audit
 Required: merge-gate / auto-merge
@@ -373,7 +374,7 @@ demo-check:
 # it. Both failures are explicit rather than a confusing test error later.
 e2e:
 	@command -v stellar >/dev/null 2>&1 || { \
-		echo "stellar-cli 28.0.0 is required to build the e2e test contract"; \
+		echo "stellar-cli 30.1.0 is required to build the e2e test contract"; \
 		exit 1; \
 	}
 	cd e2e/contracts && stellar contract build
@@ -391,7 +392,7 @@ E2E_LOCAL_NAME ?= soroauth-e2e
 E2E_LOCAL_RPC ?= http://localhost:8000/rpc
 e2e-local:
 	@command -v stellar >/dev/null 2>&1 || { \
-		echo "stellar-cli 28.0.0 is required to start the local network"; \
+		echo "stellar-cli 30.1.0 is required to start the local network"; \
 		exit 1; \
 	}
 	@command -v docker >/dev/null 2>&1 || { \
