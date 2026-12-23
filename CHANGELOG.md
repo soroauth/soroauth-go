@@ -579,6 +579,9 @@ this project adheres to
 
 ### Fixed
 
+- The gRPC service's generated Go code now carries the header CI's pinned buf
+  toolchain writes, so `generated code is in sync` passes again; the headers
+  committed in #693 named a local protoc. (#693)
 - Make `main` compile again after #941 and restore 150 lines of
   `docs/signers.md` that a stray code fence had turned into a code block. #941
   replaced `signertest`'s API without updating its four callers, redeclared

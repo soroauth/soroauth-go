@@ -133,6 +133,7 @@ help:
 	@echo "  make diagrams-check fail if the committed diagram SVGs have drifted"
 	@echo "  make demo-check    check the browser demo's logic against the pinned SDK"
 	@echo "  make e2e           build the test contract and run the live testnet suite"
+	@echo "  make e2e-local     run the e2e suite against a local quickstart network"
 	@echo "  make parity        run the Python stellar-sdk parity harness"
 	@echo "  make parity-rust   run the Rust stellar-xdr parity harness"
 	@echo "  make host-probe    measure delegate limits and ordering rules against the real Soroban host"
