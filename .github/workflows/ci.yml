@@ -327,6 +327,11 @@ jobs:
           restore-keys: contracts-${{ runner.os }}-
       - name: cargo test
         run: cargo test --workspace --locked
+      # soroban-sdk 30 builds wasm only through `stellar contract build`, so
+      # install the stellar-cli pinned in stellar-cli.version (checksummed).
+      - name: install stellar-cli
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/install-stellar-cli.sh
       - name: build every contract to wasm
         # The same script the recording instructions use, so the bytes match
         # the uploads in the committed RPC sessions (see build-wasm.sh).

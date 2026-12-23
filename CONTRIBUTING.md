@@ -142,7 +142,7 @@ Two optional pieces need more:
   `@stellar/stellar-sdk@17.1.0` declares).
 - **Running the e2e tests** needs Rust 1.93.0 (pinned in
   `e2e/contracts/rust-toolchain.toml`, rustup will fetch it) and `stellar-cli`
-  28.0.0 (pinned in `e2e/contracts/stellar-cli.version`). See
+  30.1.0 (pinned in `e2e/contracts/stellar-cli.version`). See
   [the fixture contract quickstart](docs/fixture-quickstart.md) for a
   step-by-step build and deploy guide from a clean checkout.
 - **Working on the wallet SDK adapter** (`adapters/walletsdk`) needs nothing

@@ -74,8 +74,8 @@ const OUT_DIR = join(HERE, "..", "vectors", "passkey");
 // is not evidence about this one, so the generator refuses to run rather than
 // quietly recording something else.
 const REQUIRED_LIBRARY = "smart-account-kit";
-const REQUIRED_LIBRARY_VERSION = "0.10.0";
-const REQUIRED_XDR_SDK_VERSION = "16.4.1";
+const REQUIRED_LIBRARY_VERSION = "0.11.1";
+const REQUIRED_XDR_SDK_VERSION = "17.5.0";
 
 // SCHEMA_VERSION is stamped into every vector and asserted by
 // passkey_golden_test.go, so the two move together or the drift check fails.
@@ -247,17 +247,26 @@ const generate = (testCase) => {
 
   const libraryScVal = buildAddressSignatureScVal(publicKey, signature);
 
+  // @stellar/stellar-sdk 17 exposes an ScVal's arm as `.type` and its value as
+  // a plain field (`.vec`), where 16 used the `.switch().name` and `.vec()`
+  // accessors. Read both, so the shape check below means the same thing on
+  // either major version rather than crashing on the newer one.
+  const armOf = (value) =>
+    typeof value.switch === "function" ? value.switch().name : value.type;
+  const vecOf = (value) =>
+    typeof value.vec === "function" ? value.vec() : value.vec;
+
   // Fail closed if the reference's shape moved: the vector records an element
   // of this vector, so it is only meaningful if the vector has exactly the
   // element the map is expected to be.
-  if (libraryScVal.switch().name !== "scvVec") {
+  if (armOf(libraryScVal) !== "scvVec") {
     throw new Error(
-      `${testCase.name}: ${LIBRARY} returned ${libraryScVal.switch().name}, ` +
+      `${testCase.name}: ${LIBRARY} returned ${armOf(libraryScVal)}, ` +
         `want a vector`,
     );
   }
-  const elements = libraryScVal.vec() ?? [];
-  if (elements.length !== 1 || elements[0].switch().name !== "scvMap") {
+  const elements = vecOf(libraryScVal) ?? [];
+  if (elements.length !== 1 || armOf(elements[0]) !== "scvMap") {
     throw new Error(
       `${testCase.name}: ${LIBRARY} returned a vector of ${elements.length} ` +
         `elements, want exactly one map`,

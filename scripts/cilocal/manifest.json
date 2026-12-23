@@ -116,9 +116,13 @@
       "requires": [
         "cargo",
         "go",
-        "rustc"
+        "rustc",
+        "stellar"
       ],
       "steps": {
+        "install stellar-cli": {
+          "bookkeeping": "installs the pinned stellar-cli into /usr/local/bin on the runner; locally build-wasm.sh checks that the stellar on PATH is the pinned version"
+        },
         "replay e2e RPC sessions offline": {
           "command": "SOROAUTH_E2E_RPC_REPLAY_DIR=\"$PWD/e2e/testdata/rpc-sessions\" go test -tags e2e -run '^TestScenario' -v ./e2e/...",
           "why": "replays every networked e2e scenario from its strict committed RPC recording after the contract fixtures have been built; it checks request shape and response handling without contacting Stellar"

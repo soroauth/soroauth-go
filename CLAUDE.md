@@ -167,9 +167,9 @@ Re-check any you touch, and report the command output at Checkpoint 0.
 | `github.com/stellar/go-stellar-sdk` | `v0.7.3` | `v0.7.3` | Latest tag. Has `HashIdPreimageSorobanAuthorizationWithAddress`, `SorobanAddressCredentialsWithDelegates`, and `SorobanDelegateSignature`. Has **no** auth-entry signing helper (grep confirmed). Use its `xdr`, `keypair`, `network`, `strkey`, `txnbuild`, and `clients/rpcclient` packages. |
 | `@stellar/stellar-sdk` (vector generator only) | `17.1.0` exact, with `package-lock.json` committed | n/a | Published 2026-09-14. Its `src/base/auth.ts` is the reference implementation (§5.9). |
 | Node.js (generator only) | current LTS on the machine; record it at CP0 | whatever `@stellar/stellar-sdk@17.1.0` declares in `engines` | Read `engines` and report it; do not guess. |
-| Rust toolchain (e2e contract only) | `1.93.0` in `rust-toolchain.toml` | `1.91.0` | `soroban-sdk 27.0.6` declares `rust-version = 1.91.0`, and `stellar-cli 28.0.0` declares `rust-version = 1.93.0`. The pin must satisfy the higher of the two, so it is 1.93.0. Do not lower it to 1.91.0 because the contract crate alone would build: the CLI would not. |
-| `soroban-sdk` (e2e contract) | `=27.0.6` | `27.0.6` | The delegation API is `env.custom_account().get_delegated_signers()` and `env.custom_account().delegate_auth(&addr)`. These are the **Rust method names**; the host functions underneath are `get_delegated_signers_for_current_auth_check` and `delegate_account_auth`. Do **not** use `28.0.0-rc.1` (release candidate). |
-| `stellar-cli` | `28.0.0` | `28.0.0` | Builds to target `wasm32v1-none`. |
+| Rust toolchain (e2e contract only) | `1.93.0` in `rust-toolchain.toml` | `1.91.0` | `soroban-sdk 30.1.0` declares `rust-version = 1.91.0`, and `stellar-cli 30.1.0` declares `rust-version = 1.93.0`. The pin must satisfy the higher of the two, so it is 1.93.0. Do not lower it to 1.91.0 because the contract crate alone would build: the CLI would not. |
+| `soroban-sdk` (e2e contract) | `=30.1.0` | `30.0.0` | The delegation API is `env.custom_account().get_delegated_signers()` and `env.custom_account().delegate_auth(&addr)`. These are the **Rust method names**; the host functions underneath are `get_delegated_signers_for_current_auth_check` and `delegate_account_auth`. Do **not** use `28.0.0-rc.1` (release candidate). |
+| `stellar-cli` | `30.1.0` | `30.0.0` | Builds to target `wasm32v1-none`. soroban-sdk 30 refuses a wasm build that stellar-cli 30 or later did not start. |
 | Network | Stellar **testnet** (already on Protocol 28, which includes P27/CAP-71) | Protocol 27 | Mainnet votes on Protocol 28 on 2026-09-16 17:00 UTC. Nothing in this build touches mainnet. |
 
 Add no dependencies to the Go module beyond `go-stellar-sdk` and its transitive
@@ -524,7 +524,7 @@ that all three of these are byte-equal:
 
 ### 5.10 `e2e/` — live proof on testnet (build tag `e2e`)
 
-**Contract:** `e2e/contracts/modular-account/src/lib.rs`, with `soroban-sdk = "=27.0.6"`,
+**Contract:** `e2e/contracts/modular-account/src/lib.rs`, with `soroban-sdk = "=30.1.0"`,
 modeled on the SDK's own `soroban-sdk/src/tests/delegate_auth.rs` and
 `tests/account/src/lib.rs`:
 
@@ -554,7 +554,7 @@ impl CustomAccountInterface for ModularAccount {
 ```
 
 - `type Signature = ();` is used by the SDK's own `tests/account` contract, so it
-  compiles against 27.0.6.
+  compiles against 30.1.0.
 - Contract unit tests in `src/test.rs` must cover: constructor storage, `NoDelegates`,
   and `UnknownDelegate`.
 - **Do not add features to this contract.**

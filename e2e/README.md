@@ -94,10 +94,12 @@ five.
 The committed RPC sessions let the networked scenarios run offline with strict
 request matching. The sessions carry each uploaded contract's wasm, so they
 replay only against the exact bytes CI builds. Build with
-`e2e/contracts/build-wasm.sh` (CI's contracts job runs the same script), not
-`stellar contract build`, and record on Linux x86-64 like the CI runner: the
-compiler emits slightly different code on macOS, so sessions recorded there do
-not replay in CI. Then record a fresh set from testnet:
+`e2e/contracts/build-wasm.sh` (CI's contracts job runs the same script), which
+runs `stellar contract build` with the stellar-cli pinned in
+`e2e/contracts/stellar-cli.version` (install it with
+`scripts/install-stellar-cli.sh`), and record on Linux x86-64 like the CI
+runner: the compiler emits slightly different code on macOS, so sessions
+recorded there do not replay in CI. Then record a fresh set from testnet:
 
 ```sh
 e2e/contracts/build-wasm.sh
@@ -312,7 +314,7 @@ verify from the submitted entry alone.
 ### Why the threshold fixture counts attached delegates
 
 `CustomAccount::get_delegated_signers` returns `Vec<Address>`, not the
-signatures (soroban-sdk 27.0.6, `src/custom_account.rs:274`), so the contract
+signatures (soroban-sdk 30.1.0, `src/custom_account.rs:281`), so the contract
 counts the delegates **attached** to the entry and then calls `delegate_auth`
 for each, which is where the host checks that each one actually signed. A
 present but wrong signature therefore fails there and is never counted as one of

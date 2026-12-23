@@ -725,6 +725,13 @@ this project adheres to
 
 ### Changed
 
+- Move the passkey signature-shape reference from `smart-account-kit@0.10.0` to
+  `smart-account-kit@0.11.1` (and its nested `@stellar/stellar-sdk` from 16.4.1
+  to 17.5.0). `gen-passkey.mjs` reads the SDK 17 ScVal shape, and regenerating
+  the six passkey vectors changed only their `library` and `xdr_sdk` provenance
+  strings: every byte is identical. (#884)
+- Build the e2e fixture contracts with `soroban-sdk` 30.0.0 and `stellar-cli`
+  30.1.0, which soroban-sdk 30 requires to build a contract. (#919)
 - `AuthorizeEntry` and `StreamingSign` now refuse, with `ErrHostRuleViolation`,
   an entry or a signature the host would refuse for its ordering or canonical
   form — including a signature on a classic `G…` node that is not the account
