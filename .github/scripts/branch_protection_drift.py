@@ -142,6 +142,7 @@ def main():
         sys.exit(1)
 
     differences = []
+    live = None  # not read when MAKEFILE_ONLY=1
     if os.environ.get("MAKEFILE_ONLY") != "1":
         if not live_str:
             print("Missing LIVE_PROTECTION_JSON")
@@ -179,7 +180,10 @@ def main():
             json.dump(committed, f, indent=2)
             f.write("\n```\n")
             f.write("## Live Configuration\n```json\n")
-            json.dump(live, f, indent=2)
+            if live is None:
+                f.write("(not read: MAKEFILE_ONLY=1 checks only the Makefile index)")
+            else:
+                json.dump(live, f, indent=2)
             f.write("\n```\n")
     else:
         print("NO_DRIFT_DETECTED=true")

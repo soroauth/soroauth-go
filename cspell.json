@@ -612,7 +612,8 @@
     "Polin",
     "readyz",
     "unreachability",
-    "buildmode"
+    "buildmode",
+    "ciscokwiz"
   ],
   "ignorePaths": [
     "node_modules",
