@@ -768,3 +768,70 @@ func FuzzDiffEntries(f *testing.F) {
 		}
 	})
 }
+
+// TestDiffEntriesArmChangeWithinTheAddressBoundVariant is the case
+// FuzzDiffEntries found on main: address_v2 and address_with_delegates build
+// the same HashIdPreimage variant (CAP-71-01), so wrapping a V2 entry into
+// the delegates arm without changing a credential field moves no payload
+// byte. The diff still reports the arm change, but not as a payload change,
+// and the V2 signature carried over is not stale.
+func TestDiffEntriesArmChangeWithinTheAddressBoundVariant(t *testing.T) {
+	v2 := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 42)
+	creds := *v2.Credentials.AddressV2
+	creds.Signature = xdr.ScVal{Type: xdr.ScValTypeScvVoid}
+	v2.Credentials.AddressV2 = &creds
+	wrapped := xdr.SorobanAuthorizationEntry{
+		Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates,
+			AddressWithDelegates: &xdr.SorobanAddressCredentialsWithDelegates{
+				AddressCredentials: creds,
+			},
+		},
+		RootInvocation: v2.RootInvocation,
+	}
+
+	payloadV2, ok, err := independentPayload(v2)
+	if err != nil || !ok {
+		t.Fatalf("payload of the V2 entry: ok=%v err=%v", ok, err)
+	}
+	payloadWrapped, ok, err := independentPayload(wrapped)
+	if err != nil || !ok {
+		t.Fatalf("payload of the wrapped entry: ok=%v err=%v", ok, err)
+	}
+	if payloadV2 != payloadWrapped {
+		t.Fatal("the two arms hash to different payloads; this test's premise no longer holds")
+	}
+
+	diff, err := DiffEntries(v2, wrapped)
+	if err != nil {
+		t.Fatalf("diffing: %v", err)
+	}
+	if diff.PayloadChanged {
+		t.Errorf("PayloadChanged = true, but both arms sign the same payload: %+v", diff.Changes)
+	}
+	if len(diff.StaleSignatures) != 0 {
+		t.Errorf("StaleSignatures = %v, want none: no payload byte moved", diff.StaleSignatures)
+	}
+	sawArm := false
+	for _, change := range diff.Changes {
+		if change.Kind == ChangeKindArm {
+			sawArm = true
+			if change.AffectsPayload {
+				t.Error("the arm change is reported as affecting the payload")
+			}
+		}
+	}
+	if !sawArm {
+		t.Error("no arm change reported; the arm did change")
+	}
+
+	// Legacy to V2 still moves the payload: the variant changes.
+	legacy := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddress, 42)
+	diff, err = DiffEntries(legacy, v2)
+	if err != nil {
+		t.Fatalf("diffing legacy and V2: %v", err)
+	}
+	if !diff.PayloadChanged {
+		t.Error("legacy to V2 reports no payload change; the preimage variant changed")
+	}
+}
