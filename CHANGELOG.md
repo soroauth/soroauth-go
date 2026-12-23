@@ -528,6 +528,15 @@ this project adheres to
 
 ### Fixed
 
+- Make `main` compile and pass again. Four failures had landed while required
+  status checks were off the ruleset: `attestation_test.go` used `errors.Is` and
+  `big.NewInt` with neither imported, so the root package's tests — the signing
+  path's — had not compiled since 2026-12-21 (#937); the committed skip count
+  was stale against a legitimate new skip (#936); the generated-file drift check
+  walked the filesystem rather than the tracked set, so it failed for any
+  contributor who had built the Node binding locally on a gitignored artifact
+  their change never touched; and `CONTRIBUTING.md` and
+  `testdata/regressions/README.md` were unformatted. (#936, #937)
 - `Clone` decodes the binary XDR produced by its encoder so it can return an
   independent copy of the original authorization entry. (#650)
 
