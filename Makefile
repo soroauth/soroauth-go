@@ -67,6 +67,8 @@ Required: ci / contracts build and test (cwd: e2e/contracts)
 	cargo build --release --target wasm32v1-none --workspace --locked
 Required: security / supply chain scan
 	make audit
+Required: merge-gate / auto-merge
+	python3 -I -B scripts/merge_gate_test.py (the gate itself runs from main only; docs/merge-gate.md)
 Advisory: security / codeql, dependency review and main health
 	CodeQL security-and-quality analysis; build command: go build ./...
 	GitHub dependency-review action; fail on high-severity advisories

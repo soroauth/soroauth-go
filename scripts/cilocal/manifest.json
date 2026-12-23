@@ -32,7 +32,8 @@
     "wallet-conformance.yml",
     "ci-pre-release.yml",
     "branch-protection-drift.yml",
-    "vulnerability-scan.yml"
+    "vulnerability-scan.yml",
+    "merge-gate.yml"
   ],
   "plumbing": [
     "actions/checkout",
@@ -69,7 +70,8 @@
         "npm",
         "npx",
         "make",
-        "git"
+        "git",
+        "python3"
       ],
       "run": [
         "record the exact Go toolchain",
@@ -85,6 +87,7 @@
         "test doc examples",
         "verify CI policy and cache keys",
         "test all",
+        "test the merge gate script",
         "parity report regression",
         "install documentation tooling",
         "markdown is formatted",
@@ -1012,6 +1015,9 @@
     },
     "ci-packaging.yml/resolve": {
       "skip": "release-gated/scheduled packaging verification: resolves the latest published GitHub release through the Actions API"
+    },
+    "merge-gate.yml/gate": {
+      "skip": "runs only on GitHub from main: it reads pull requests, reviews and check runs with the Actions token and merges what a maintainer approved; its logic is tested locally by scripts/merge_gate_test.py in ci.yml/build"
     }
   }
 }
