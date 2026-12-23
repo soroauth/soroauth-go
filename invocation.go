@@ -68,7 +68,9 @@ func newNonce() (xdr.Int64, error) {
 //
 // ctx is checked before any work, including nonce generation, so a cancelled
 // context fails closed without consuming entropy. The same ctx is passed
-// unchanged to AuthorizeEntry and from there to Signer.Sign.
+// unchanged to AuthorizeEntry and from there to Signer.Sign. If the signer
+// returns after cancellation, AuthorizeEntry discards its value and this
+// function returns a zero entry and an error.
 func AuthorizeInvocation(ctx context.Context, p AuthorizeInvocationParams) (xdr.SorobanAuthorizationEntry, error) {
 	if err := ctx.Err(); err != nil {
 		return xdr.SorobanAuthorizationEntry{}, fmt.Errorf("soroauth: authorize invocation: %w", err)

@@ -1,0 +1,33 @@
+# Every binding's consumer smoke test, from one image.
+#
+# Advisory: it runs when the inputs reach main and on demand. It is not a
+# pull-request trigger because the pull-request check count is capped.
+name: ci / binding smoke
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'bindings/**'
+      - 'packaging/smoke/**'
+      - 'testdata/vectors/**'
+      - '*.go'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/ci-binding-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: binding smoke tests
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: build the smoke image
+        run: docker build -t soroauth-binding-smoke packaging/smoke
+      - name: run every binding's smoke test
+        run: docker run --rm -v "$PWD:/src:ro" soroauth-binding-smoke

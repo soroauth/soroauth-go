@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -416,6 +417,195 @@ func TestVerifyRejectsNonJSON(t *testing.T) {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", response.StatusCode)
+	}
+}
+
+// TestVerifyReportsContractAddressAsCannotCheck covers the verdict a C… node
+// always gets: its signature shape is defined by that contract's __check_auth,
+// so the service cannot decide it and must report cannot_check, never verified.
+func TestVerifyReportsContractAddressAsCannotCheck(t *testing.T) {
+	v := loadVector(t, "v2_single_testnet")
+	signed := signEntry(t, v.UnsignedEntryXDR,
+		testKeypair(t, "soroauth-vector-signer-1"), v.ValidUntilLedger, v.NetworkPassphrase)
+
+	var parsed xdr.SorobanAuthorizationEntry
+	if err := xdr.SafeUnmarshalBase64(signed, &parsed); err != nil {
+		t.Fatalf("decoding the signed entry: %v", err)
+	}
+	parsed.Credentials.AddressV2.Address = testContractAddress
+	encoded, err := xdr.MarshalBase64(parsed)
+	if err != nil {
+		t.Fatalf("encoding the contract entry: %v", err)
+	}
+
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	status, body := postVerify(t, srv.URL, map[string]interface{}{
+		"entry":   encoded,
+		"network": v.NetworkPassphrase,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %v", status, body)
+	}
+	if body["verified"] != false {
+		t.Errorf("verified = %v, want false for a contract-address node", body["verified"])
+	}
+	got := nodes(t, body)
+	if len(got) != 1 || verdictOf(got[0]) != string(soroauth.VerdictCannotCheck) {
+		t.Errorf("contract node verdicts = %v, want one cannot_check", got)
+	}
+}
+
+func testScSymbol(s string) xdr.ScVal {
+	symbol := xdr.ScSymbol(s)
+	return xdr.ScVal{Type: xdr.ScValTypeScvSymbol, Sym: &symbol}
+}
+
+func testScBytes(b []byte) xdr.ScVal {
+	value := xdr.ScBytes(b)
+	return xdr.ScVal{Type: xdr.ScValTypeScvBytes, Bytes: &value}
+}
+
+func testScVec(values ...xdr.ScVal) xdr.ScVal {
+	vec := xdr.ScVec(values)
+	p := &vec
+	return xdr.ScVal{Type: xdr.ScValTypeScvVec, Vec: &p}
+}
+
+func testScMap(entries ...xdr.ScMapEntry) xdr.ScVal {
+	m := xdr.ScMap(entries)
+	p := &m
+	return xdr.ScVal{Type: xdr.ScValTypeScvMap, Map: &p}
+}
+
+func testRawAccountKey(t *testing.T, address string) []byte {
+	t.Helper()
+	parsed, err := soroauth.ParseAddress(address)
+	if err != nil {
+		t.Fatalf("ParseAddress(%q): %v", address, err)
+	}
+	if parsed.AccountId == nil {
+		t.Fatalf("%q is not an account address", address)
+	}
+	return parsed.AccountId.Ed25519[:]
+}
+
+// TestVerifyNeverReportsAnUnverifiableSignatureAsVerified is the promise the
+// service exists to keep: no request shape can turn a signature it cannot
+// verify into "verified". It sends a structurally valid entry carrying each
+// non-verifiable signature shape and requires the response to say so.
+func TestVerifyNeverReportsAnUnverifiableSignatureAsVerified(t *testing.T) {
+	v := loadVector(t, "v2_single_testnet")
+	kp := testKeypair(t, "soroauth-vector-signer-1")
+	signed := signEntry(t, v.UnsignedEntryXDR, kp, v.ValidUntilLedger, v.NetworkPassphrase)
+
+	publicKey := testRawAccountKey(t, kp.Address())
+	wrongSig := make([]byte, 64)
+	for i := range wrongSig {
+		wrongSig[i] = byte(i)
+	}
+	classic := func(sig []byte) xdr.ScVal {
+		return testScVec(testScMap(
+			xdr.ScMapEntry{Key: testScSymbol("public_key"), Val: testScBytes(publicKey)},
+			xdr.ScMapEntry{Key: testScSymbol("signature"), Val: testScBytes(sig)},
+		))
+	}
+
+	tests := []struct {
+		name      string
+		signature xdr.ScVal
+	}{
+		{"void", xdr.ScVal{Type: xdr.ScValTypeScvVoid}},
+		{"empty vector", testScVec()},
+		{"wrong-length signature", classic([]byte{1, 2, 3})},
+		{"short public key", testScVec(testScMap(
+			xdr.ScMapEntry{Key: testScSymbol("public_key"), Val: testScBytes([]byte{1, 2, 3})},
+			xdr.ScMapEntry{Key: testScSymbol("signature"), Val: testScBytes(wrongSig)},
+		))},
+		{"two maps in the vector", testScVec(classic(wrongSig), classic(wrongSig))},
+		{"bare map", testScMap(
+			xdr.ScMapEntry{Key: testScSymbol("public_key"), Val: testScBytes(publicKey)},
+			xdr.ScMapEntry{Key: testScSymbol("signature"), Val: testScBytes(wrongSig)},
+		)},
+		{"bytes", testScBytes(wrongSig)},
+		{"classic shape over the wrong bytes", classic(wrongSig)},
+	}
+
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var parsed xdr.SorobanAuthorizationEntry
+			if err := xdr.SafeUnmarshalBase64(signed, &parsed); err != nil {
+				t.Fatalf("decoding the signed entry: %v", err)
+			}
+			parsed.Credentials.AddressV2.Signature = tt.signature
+			encoded, err := xdr.MarshalBase64(parsed)
+			if err != nil {
+				t.Fatalf("encoding the mutated entry: %v", err)
+			}
+
+			status, body := postVerify(t, srv.URL, map[string]interface{}{
+				"entry":   encoded,
+				"network": v.NetworkPassphrase,
+			})
+			if status != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %v", status, body)
+			}
+			if body["verified"] != false {
+				t.Errorf("verified = %v, want false", body["verified"])
+			}
+			for _, node := range nodes(t, body) {
+				if verdictOf(node) == string(soroauth.VerdictVerified) {
+					t.Errorf("an unverifiable signature got verdict verified: %v", node)
+				}
+			}
+		})
+	}
+}
+
+func TestVerifyRejectsTruncatedBodies(t *testing.T) {
+	v := loadVector(t, "v2_single_testnet")
+	signed := signEntry(t, v.UnsignedEntryXDR,
+		testKeypair(t, "soroauth-vector-signer-1"), v.ValidUntilLedger, v.NetworkPassphrase)
+	raw, err := base64.StdEncoding.DecodeString(signed)
+	if err != nil {
+		t.Fatalf("decoding the signed entry: %v", err)
+	}
+	cut := raw[:len(raw)/2]
+	truncatedXDR := base64.StdEncoding.EncodeToString(cut)
+
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"empty body", ""},
+		{"truncated JSON", `{"entry":"AAAA`},
+		{"truncated XDR", `{"entry":"` + truncatedXDR + `","network":"testnet"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			response, err := http.Post(srv.URL+"/verify", "application/json", strings.NewReader(tt.body))
+			if err != nil {
+				t.Fatalf("posting to /verify: %v", err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", response.StatusCode)
+			}
+			var body map[string]interface{}
+			if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+				t.Fatalf("decoding the error body: %v", err)
+			}
+			if _, hasReport := body["nodes"]; hasReport {
+				t.Errorf("a truncated request must not produce a report: %v", body)
+			}
+		})
 	}
 }
 

@@ -88,12 +88,36 @@ func TestSignUsesEdDSAAndBuildsVerifiedAccountSignature(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The address is derived from the constructor's account address, not from
+	// a provider response: a signer that reported a different address would
+	// write its signature onto the wrong credential node.
+	if signer.Address() != kp.Address() {
+		t.Errorf("Address() = %q, want %q", signer.Address(), kp.Address())
+	}
+
 	got, err := signer.Sign(context.Background(), xdr.HashIdPreimage{}, payload)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Type != xdr.ScValTypeScvVec || got.Vec == nil {
 		t.Fatalf("Sign type = %s, want ScvVec", got.Type)
+	}
+	// Compare bytes, not just the type: the ScVal must be exactly the classic
+	// account signature the host reads, ordered public_key before signature.
+	want, err := soroauth.Ed25519SignatureScVal(mustRawKey(t, kp.Address()), signature)
+	if err != nil {
+		t.Fatalf("Ed25519SignatureScVal: %v", err)
+	}
+	gotBytes, err := got.MarshalBinary()
+	if err != nil {
+		t.Fatalf("marshalling the signed ScVal: %v", err)
+	}
+	wantBytes, err := want.MarshalBinary()
+	if err != nil {
+		t.Fatalf("marshalling the expected ScVal: %v", err)
+	}
+	if string(gotBytes) != string(wantBytes) {
+		t.Error("Sign output does not match the expected classic account signature ScVal")
 	}
 	if client.calls != 1 {
 		t.Fatalf("Key Vault calls = %d, want 1", client.calls)
@@ -176,6 +200,19 @@ func TestNewSignerRejectsTypedNilClient(t *testing.T) {
 	if _, err := NewSigner(kp.Address(), testKeyName, testKeyVersion, nilClient); !errors.Is(err, soroauth.ErrMissingSigner) {
 		t.Errorf("typed-nil client error = %v, want ErrMissingSigner", err)
 	}
+}
+
+// mustRawKey decodes the 32-byte public key behind a G… address.
+func mustRawKey(t *testing.T, address string) []byte {
+	t.Helper()
+	parsed, err := soroauth.ParseAddress(address)
+	if err != nil {
+		t.Fatalf("ParseAddress(%q): %v", address, err)
+	}
+	if parsed.Type != xdr.ScAddressTypeScAddressTypeAccount || parsed.AccountId == nil {
+		t.Fatalf("%q is not an account address", address)
+	}
+	return parsed.AccountId.Ed25519[:]
 }
 
 func TestNewSignerAcceptsEmptyKeyVersion(t *testing.T) {

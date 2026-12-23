@@ -106,11 +106,14 @@ func TestSentinelValuesAndMessagesAreDistinct(t *testing.T) {
 		"ErrChainExhausted":                     ErrChainExhausted,
 		"ErrQuorumNotMet":                       ErrQuorumNotMet,
 		"ErrQuorumDisagreement":                 ErrQuorumDisagreement,
+		"ErrPayloadAlreadySigned":               ErrPayloadAlreadySigned,
+		"ErrPayloadReplayGuardFull":             ErrPayloadReplayGuardFull,
 		"ErrUnsupportedFunctionType":            ErrUnsupportedFunctionType,
 		"ErrMergePayloadMismatch":               ErrMergePayloadMismatch,
 		"ErrMergeSignatureConflict":             ErrMergeSignatureConflict,
 		"ErrHostRuleViolation":                  ErrHostRuleViolation,
 		"ErrDelegateDepthLimit":                 ErrDelegateDepthLimit,
+		"ErrNoNextProtocol":                     ErrNoNextProtocol,
 	}
 	if len(values) != len(sentinels) {
 		t.Fatalf("found %d sentinel declarations but %d actual values; update this check to cover every sentinel", len(sentinels), len(values))

@@ -1,0 +1,28 @@
+{
+  "exports": {
+    "GlobalLike": { "kind": "type" },
+    "GoConstructor": { "kind": "type" },
+    "GoInstance": { "kind": "type" },
+    "LoadOptions": { "kind": "interface" },
+    "LoadOptions.fetchImpl": { "kind": "field" },
+    "LoadOptions.globalObject": { "kind": "field" },
+    "LoadOptions.go": { "kind": "field" },
+    "LoadOptions.timeoutMs": { "kind": "field" },
+    "LoadOptions.wasm": { "kind": "field" },
+    "PreimageResult": { "kind": "type" },
+    "Soroauth": { "kind": "interface" },
+    "Soroauth.analyze": { "kind": "method" },
+    "Soroauth.authorizeWithSeed": { "kind": "method" },
+    "Soroauth.inspect": { "kind": "method" },
+    "Soroauth.passkeySignature": { "kind": "method" },
+    "Soroauth.passkeySignatureFromDER": { "kind": "method" },
+    "Soroauth.payload": { "kind": "method" },
+    "Soroauth.preimage": { "kind": "method" },
+    "Soroauth.renderInvocations": { "kind": "method" },
+    "Soroauth.renderTree": { "kind": "method" },
+    "Soroauth.writeSignature": { "kind": "method" },
+    "SoroauthError": { "kind": "class" },
+    "SoroauthGlobal": { "kind": "const" },
+    "loadSoroauth": { "kind": "function" }
+  }
+}

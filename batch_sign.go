@@ -53,7 +53,9 @@ type batchConfig struct {
 //
 // ctx is checked before the first entry, including an empty batch, so a
 // cancelled context fails closed even when no Signer would run. The same
-// ctx is passed unchanged to AuthorizeEntry and from there to Signer.Sign.
+// ctx is passed unchanged to AuthorizeEntry and from there to Signer.Sign. If
+// a signer returns after cancellation, AuthorizeEntry discards that result;
+// this function returns a nil slice on cancellation or any other error.
 func AuthorizeBatch(
 	ctx context.Context,
 	entries []xdr.SorobanAuthorizationEntry,

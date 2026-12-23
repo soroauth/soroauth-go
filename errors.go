@@ -351,6 +351,14 @@ var (
 	// is wrong, and the chain does not guess which.
 	ErrQuorumDisagreement = errors.New("signers disagree on the signature")
 
+	// ErrPayloadAlreadySigned is returned when a replay-guarded signer sees a
+	// payload that is already being signed or remains in its bounded history.
+	ErrPayloadAlreadySigned = errors.New("payload already signed")
+
+	// ErrPayloadReplayGuardFull is returned when every replay-guard slot is
+	// occupied by in-flight requests and no completed record can be evicted.
+	ErrPayloadReplayGuardFull = errors.New("payload replay guard full")
+
 	// ErrSignerRotation is returned by AuthorizeAll when a VersionedSigner
 	// reports a different key version for a second entry in the same batch than
 	// it reported for the first.
@@ -407,6 +415,16 @@ var (
 	// RuleDelegateDepth, so errors.Is(err, ErrHostRuleViolation) also matches,
 	// and a tree deeper than MaxDelegateDepth matches ErrDecodeLimit as well.
 	ErrDelegateDepthLimit = errors.New("delegate tree exceeds the depth limit")
+
+	// ErrNoNextProtocol is returned by EnableNextProtocol when no not-yet-live
+	// protocol behaviour is currently gated behind the flag.
+	//
+	// A value of 0 for nextProtocolVersion means this build has no future
+	// protocol seam open. The flag exists as a lifecycle mechanism; when a
+	// new CAP lands, the constant is set, this error stops being returned, and
+	// the flag unlocks the gated behaviour. When the protocol goes live the
+	// flag and this error are removed in the same minor release.
+	ErrNoNextProtocol = errors.New("no not-yet-live protocol version is currently gated behind a flag")
 )
 
 // NoMatchingCredentialNodeError is returned when no credential node in the

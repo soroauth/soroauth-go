@@ -22,37 +22,38 @@ navigation.
 
 ## Guides
 
-| Document                                                          | Answers                                                                                                            |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| [labels](labels.md)                                               | What each complexity and area label means, who applies it, and who has the final say on complexity.                |
-| [signers](signers.md)                                             | Which signer to use for a given threat model, and what evidence backs each one.                                    |
-| [adding-a-signer](adding-a-signer.md)                             | How to add a signer adapter, run the conformance suite, and document its custody model.                            |
-| [delegate-walkthrough](delegate-walkthrough.md)                   | One delegated signing scenario, byte by byte: entry, preimage, payload and signed result.                          |
-| [signing-flow](signing-flow.md)                                   | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.               |
-| [signing-simulated-entries](signing-simulated-entries.md)         | How to sign the entries simulation returns and put them back on the operation.                                     |
-| [passkeys](passkeys.md)                                           | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                     |
-| [migrating](migrating.md)                                         | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                |
-| [migrating-from-js](migrating-from-js.md)                         | How soroauth differs from the JS SDK's `authorizeEntry`, and why.                                                  |
-| [soroauth-vs-explain](soroauth-vs-explain.md)                     | Where soroauth-go ends, where soroauth-explain begins, and how one entry flows through both.                       |
-| [multi-party-signing](multi-party-signing.md)                     | How three parties sign one delegate tree in sequence, and why the expiration cannot change once anyone has signed. |
-| [verification-limits](verification-limits.md)                     | What `soroauth verify` can and cannot establish offline.                                                           |
-| [verification-service](verification-service.md)                   | How to run the HTTP verification service, and what it will and will not do.                                        |
-| [verification-service-capacity](verification-service-capacity.md) | Measurements and sizing guidance for the HTTP verification service.                                                |
-| [verification-service-runbook](verification-service-runbook.md)   | How to configure, monitor, drain, and troubleshoot the verification service.                                       |
-| [sdk-support](sdk-support.md)                                     | Which `go-stellar-sdk` versions are supported and how the pin moves.                                               |
-| [compatibility](compatibility.md)                                 | Which Go, CLI, JSON, vector, wire, and SDK surfaces are compatibility promises.                                    |
-| [choosing-arm](choosing-arm.md)                                   | Which credential arm to use, the trade-off of each, and the protocol version it needs.                             |
-| [wrong-signature-runbook](wrong-signature-runbook.md)             | What to capture and how to reproduce when this library is suspected of a wrong signature.                          |
-| [browser](browser.md)                                             | How to use soroauth from a browser page: installing and loading the wasm module, and the passkey flow.             |
-| [build-tags](build-tags.md)                                       | Every build tag in the repository, what it enables, and what it requires.                                          |
-| [environment-variables](environment-variables.md)                 | Every environment variable the library and CLI read, with defaults and which are secret-bearing.                   |
-| [golden-vectors](golden-vectors.md)                               | How to read a golden vector, field by field, and how to check one with the CLI.                                    |
-| [fixture-quickstart](fixture-quickstart.md)                       | How to run the e2e fixture contracts against a local Stellar quickstart container.                                 |
-| [reproducibility](reproducibility.md)                             | How to reproduce the released CLI binaries byte-for-byte from a tagged source checkout.                            |
-| [SBOM](SBOM.md)                                                   | How the released SBOMs are generated and signed, and how to verify one.                                            |
-| [incident_runbook](incident_runbook.md)                           | How to triage a signing or verification incident, and which error points at which cause.                           |
-| [key_compromise](key_compromise.md)                               | What to do when a signing key is suspected compromised, including rotation and re-signing steps.                   |
-| [air-gapped-signing](air-gapped-signing.md)                       | How to sign on a machine with no network, and how to check the payload binding on receipt.                         |
+| Document                                                          | Answers                                                                                                               |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [labels](labels.md)                                               | What each complexity and area label means, who applies it, and who has the final say on complexity.                   |
+| [signers](signers.md)                                             | Which signer to use for a given threat model, and what evidence backs each one.                                       |
+| [adding-a-signer](adding-a-signer.md)                             | How to add a signer adapter, run the conformance suite, and document its custody model.                               |
+| [delegate-walkthrough](delegate-walkthrough.md)                   | One delegated signing scenario, byte by byte: entry, preimage, payload and signed result.                             |
+| [signing-flow](signing-flow.md)                                   | The record, sign, enforce, assemble and submit sequence, with the responsible function at each step.                  |
+| [signing-simulated-entries](signing-simulated-entries.md)         | How to sign the entries simulation returns and put them back on the operation.                                        |
+| [passkeys](passkeys.md)                                           | How to sign for a WebAuthn / passkey smart wallet, end to end.                                                        |
+| [migrating](migrating.md)                                         | How to replace hand-rolled auth-entry signing with soroauth and verify it produced identical bytes.                   |
+| [migrating-from-js](migrating-from-js.md)                         | How soroauth differs from the JS SDK's `authorizeEntry`, and why.                                                     |
+| [soroauth-vs-explain](soroauth-vs-explain.md)                     | Where soroauth-go ends, where soroauth-explain begins, and how one entry flows through both.                          |
+| [multi-party-signing](multi-party-signing.md)                     | How three parties sign one delegate tree in sequence, and why the expiration cannot change once anyone has signed.    |
+| [verification-limits](verification-limits.md)                     | What `soroauth verify` can and cannot establish offline.                                                              |
+| [verification-service](verification-service.md)                   | How to run the HTTP verification service, and what it will and will not do.                                           |
+| [verification-service-capacity](verification-service-capacity.md) | Measurements and sizing guidance for the HTTP verification service.                                                   |
+| [verification-service-runbook](verification-service-runbook.md)   | How to configure, monitor, drain, and troubleshoot the verification service.                                          |
+| [sdk-support](sdk-support.md)                                     | Which `go-stellar-sdk` versions are supported and how the pin moves.                                                  |
+| [bindings](bindings.md)                                           | Which language bindings exist, how each is installed today (most only from source), and which platforms each runs on. |
+| [compatibility](compatibility.md)                                 | Which Go, CLI, JSON, vector, wire, and SDK surfaces are compatibility promises.                                       |
+| [choosing-arm](choosing-arm.md)                                   | Which credential arm to use, the trade-off of each, and the protocol version it needs.                                |
+| [wrong-signature-runbook](wrong-signature-runbook.md)             | What to capture and how to reproduce when this library is suspected of a wrong signature.                             |
+| [browser](browser.md)                                             | How to use soroauth from a browser page: installing and loading the wasm module, and the passkey flow.                |
+| [build-tags](build-tags.md)                                       | Every build tag in the repository, what it enables, and what it requires.                                             |
+| [environment-variables](environment-variables.md)                 | Every environment variable the library and CLI read, with defaults and which are secret-bearing.                      |
+| [golden-vectors](golden-vectors.md)                               | How to read a golden vector, field by field, and how to check one with the CLI.                                       |
+| [fixture-quickstart](fixture-quickstart.md)                       | How to run the e2e fixture contracts against a local Stellar quickstart container.                                    |
+| [reproducibility](reproducibility.md)                             | How to reproduce the released CLI binaries byte-for-byte from a tagged source checkout.                               |
+| [SBOM](SBOM.md)                                                   | How the released SBOMs are generated and signed, and how to verify one.                                               |
+| [incident_runbook](incident_runbook.md)                           | How to triage a signing or verification incident, and which error points at which cause.                              |
+| [key_compromise](key_compromise.md)                               | What to do when a signing key is suspected compromised, including rotation and re-signing steps.                      |
+| [air-gapped-signing](air-gapped-signing.md)                       | How to sign on a machine with no network, and how to check the payload binding on receipt.                            |
 
 ## Reference
 
@@ -123,6 +124,7 @@ These live next to the code they describe.
 | [conventions](conventions.md)                                | Every enforced repository convention and the check or file that enforces it.                           |
 | [supply-chain](supply-chain.md)                              | The 12 supply-chain scan checks, their severities, and the advisory-policy rules.                      |
 | [merge-gate](merge-gate.md)                                  | The five required checks, and how a maintainer's `/approve` lets the gate merge a pull request.        |
+| [WAVE12_BACKLOG](WAVE12_BACKLOG.md)                          | The Wave 12 issue backlog and acceptance criteria.                                                     |
 
 - [`signers.md`](signers.md): Signer interfaces, threat models, evidence, and
   caveats.

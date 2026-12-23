@@ -30,6 +30,10 @@ var documentedSignerTypes = map[string]string{
 	"adapters/awskms.signer":          "adapters/awskms.NewSigner",
 	"adapters/gcpkms.signer":          "adapters/gcpkms.NewSigner",
 	"adapters/walletsdk.walletSigner": "adapters/walletsdk.NewSigner",
+	"PayloadReplayGuard":              "NewPayloadReplayGuard",
+	// The worked example docs/adding-a-signer.md points to. It is not shipped
+	// for production use, but it is a Signer, so its boundary is stated too.
+	"internal/readmesnippets.ExampleSigner": "readmesnippets.NewExampleSigner",
 }
 
 // undocumentedSignerTypes records the Signer implementations that have no

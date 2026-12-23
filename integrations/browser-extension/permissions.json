@@ -1,0 +1,15 @@
+{
+  "content_scripts.js:src/content.js": "The only content script. It injects src/injected.js so the page can call globalThis.soroauthExplain before it signs. It reads nothing from the page.",
+  "content_scripts.matches:http://localhost/*": "The reference passkey demo is served from http://localhost, the one origin the gate is offered to.",
+  "content_scripts.run_at": "document_start, so the gate is defined before the page's signing code can run.",
+  "web_accessible_resources.matches:http://localhost/*": "The injected module runs in the page's world, so the page's origin must be able to load the resources below. Same single origin as the content script.",
+  "web_accessible_resources.resources:src/injected.js": "Loaded by the script tag content.js adds.",
+  "web_accessible_resources.resources:src/core.js": "Imported by injected.js to load the signing core.",
+  "web_accessible_resources.resources:src/report.js": "Imported by injected.js and overlay.js to build the report.",
+  "web_accessible_resources.resources:src/overlay.js": "Imported by injected.js to show the panel and take the decision.",
+  "web_accessible_resources.resources:src/signing.js": "Imported by injected.js to complete a passkey signature.",
+  "web_accessible_resources.resources:vendor/index.js": "The typed wrapper, imported by core.js.",
+  "web_accessible_resources.resources:vendor/errors.js": "Imported by vendor/index.js.",
+  "web_accessible_resources.resources:vendor/soroauth.wasm": "The signing core, fetched by core.js.",
+  "web_accessible_resources.resources:vendor/wasm_exec.js": "Go's wasm runtime shim, loaded by core.js."
+}

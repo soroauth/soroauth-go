@@ -1,7 +1,9 @@
 package soroauth
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/network"
@@ -94,6 +96,54 @@ func TestPinSignerToNetworkMainnetAndTestnet(t *testing.T) {
 	emptyPreimage := xdr.HashIdPreimage{}
 	if _, err := mainnetSigner.Sign(context.Background(), emptyPreimage, payload); !sentinelIs(err, ErrWrongNetwork) {
 		Errorf(t, "mainnet signer on empty preimage error = %v, want ErrWrongNetwork", err)
+	}
+}
+
+// TestWithNetworkCheckRefusesMismatch confirms that AuthorizeEntry rejects a
+// call when WithNetworkCheck detects that networkPassphrase and expected do not
+// agree, and that the two golden-vector passphrases produce distinct payloads.
+func TestWithNetworkCheckRefusesMismatch(t *testing.T) {
+	kp := testKeypair(t, "soroauth-network-check")
+	signer := NewEd25519Signer(kp)
+
+	entry := entryForArm(t, xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2, 99)
+	entry.Credentials.AddressV2.Address = mustParse(t, kp.Address())
+	entry.Credentials.AddressV2.Signature = scVec()
+
+	const testnet = network.TestNetworkPassphrase
+	const mainnet = network.PublicNetworkPassphrase
+
+	// Same passphrase: no error.
+	if _, err := AuthorizeEntry(context.Background(), entry, signer, testValidUntilLedger,
+		testnet, WithNetworkCheck(testnet)); err != nil {
+		t.Errorf("same passphrase: got error %v, want nil", err)
+	}
+
+	// Mismatch: ErrWrongNetwork.
+	if _, err := AuthorizeEntry(context.Background(), entry, signer, testValidUntilLedger,
+		mainnet, WithNetworkCheck(testnet)); !errors.Is(err, ErrWrongNetwork) {
+		t.Errorf("passphrase mismatch: got %v, want ErrWrongNetwork", err)
+	}
+
+	// Without the option, the default path is unchanged: signing on mainnet succeeds.
+	if _, err := AuthorizeEntry(context.Background(), entry, signer, testValidUntilLedger,
+		mainnet); err != nil {
+		t.Errorf("no option: got error %v, want nil", err)
+	}
+
+	// Two passphrases must produce different payloads (the network ID binds the passphrase).
+	testnetSigned, err := AuthorizeEntry(context.Background(), entry, signer, testValidUntilLedger, testnet)
+	if err != nil {
+		t.Fatalf("sign on testnet: %v", err)
+	}
+	mainnetSigned, err := AuthorizeEntry(context.Background(), entry, signer, testValidUntilLedger, mainnet)
+	if err != nil {
+		t.Fatalf("sign on mainnet: %v", err)
+	}
+	testnetSig, _ := testnetSigned.Credentials.AddressV2.Signature.MarshalBinary()
+	mainnetSig, _ := mainnetSigned.Credentials.AddressV2.Signature.MarshalBinary()
+	if bytes.Equal(testnetSig, mainnetSig) {
+		t.Error("testnet and mainnet signatures are identical; network passphrase must bind the payload")
 	}
 }
 

@@ -197,7 +197,9 @@ func WithDelegatePlans(plans map[string]DelegatePlan) AuthorizeAllOption {
 //
 // ctx is checked before the first entry, including an empty batch, so a
 // cancelled context fails closed even when no Signer would run. The same ctx
-// is passed unchanged to AuthorizeEntry and from there to Signer.Sign.
+// is passed unchanged to AuthorizeEntry and from there to Signer.Sign. If a
+// signer returns after cancellation, AuthorizeEntry discards that result;
+// this function returns a nil slice on cancellation or any other error.
 func AuthorizeAll(
 	ctx context.Context,
 	entries []xdr.SorobanAuthorizationEntry,

@@ -29,6 +29,13 @@ this project adheres to
   review; `/readyz` self-verifying readiness; header, upload and startup bounds
   against hostile clients; a devcontainer and workflow toolchain drift check
   (#836, #838, #840, #842)
+- feat(wasm): state the `@soroauth/wasm` versioning policy and require a
+  deprecation release before an export is removed (#835)
+- feat(extension): limit the browser extension to `http://localhost`, expose the
+  two modules its gate imports, and require a reason for every grant (#837)
+- feat(examples): add authentication, request bounds, structured logs and a
+  signing policy to the remote signer example (#843)
+- feat(packaging): run every binding's consumer smoke test from one image (#844)
 
 - Fail `make ci-local-check` on an unclassified workflow step, gate every
   exported sentinel error on a test that produces it at run time, close the
@@ -55,6 +62,14 @@ this project adheres to
 
 ### Added
 
+- `NewPayloadReplayGuard`, a signer wrapper that refuses to sign a payload it
+  has already signed or is signing, from a bounded process-local history, and a
+  conformance suite run over every shipped signer. (#763, #942)
+- A complete worked `Signer` example (`internal/readmesnippets.ExampleSigner`)
+  that `docs/adding-a-signer.md` points to, tested by
+  `custom_signer_conformance_test.go`. (#776)
+- docs: a bindings index (`docs/bindings.md`) listing the install status,
+  publishing path and platform support of all six language bindings (#657)
 - Add `RuleInvocationDepth` ("invocation-depth") to the host rule set as an
   offline-checked rule. The sub-invocation tree is bounded at `MaxDecodeDepth`
   (64) levels, the library's decode-safety bound. `validateInvocationRules` now
@@ -71,6 +86,20 @@ this project adheres to
   entry that violates each offline rule, with the host version it was observed
   on. `testdata/host-probe` gains helpers and tests for invocation depth,
   account signature count, and value depth. (#881)
+- feat(protocol): report which CAP each validation rule enforces — add
+  `CAPCitation` to `HostRule` and `HostRuleError`; `TestHostRulesAreWellFormed`
+  rejects rules added without a citation. (#875)
+- feat(protocol): detect an entry built for a different network before signing —
+  add `WithNetworkCheck` option to `AuthorizeEntry`; document both network
+  guards in `docs/signing-flow.md`. (#876)
+- feat(protocol): prepare for the next protocol version behind a flag — add
+  `NextProtocolFlag`, `EnableNextProtocol`, `IsNextProtocolEnabled`, and
+  `ErrNoNextProtocol`; currently a no-op seam with documented removal process.
+  (#874)
+- feat(protocol): a compatibility statement per protocol version, generated and
+  tested — add `CompatibilityMatrix`, `GenerateCompatibilityDoc`, and
+  `cmd/gen-compat-doc`; `docs/compatibility.md` is generated from code and drift
+  fails CI. (#873)
 
 - Classify the workflows and supply-chain SARIF steps added by the latest main
   merge for the CI runtime budget and `make ci-local`, and make the action's
