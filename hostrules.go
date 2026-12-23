@@ -301,20 +301,15 @@ func ruleError(rule, path, detail string, errs ...error) *HostRuleError {
 // a tree. WithDelegates uses it: the tree it has just built must fit the depth
 // rule with whatever signatures the caller supplied, but a supplied signature's
 // shape is checked when the entry is signed, by ValidateEntry, not here.
-func checkDelegateTreeDepth(nodes []xdr.SorobanDelegateSignature, parentPath string, depth int) error {
+func checkDelegateTreeDepth(nodes []xdr.SorobanDelegateSignature, at *rulePath, depth int) error {
 	for i := range nodes {
-		label, err := FormatAddress(nodes[i].Address)
+		at.push(delegateSeg(pathDelegate, &nodes[i].Address, i, depth))
+		err := checkDelegateDepth(depth, nodes[i].Signature, at)
+		if err == nil {
+			err = checkDelegateTreeDepth(nodes[i].NestedDelegates, at, depth+1)
+		}
+		at.pop()
 		if err != nil {
-			label = fmt.Sprintf("#%d", i)
-		}
-		path := parentPath + ".delegates[" + label + "]"
-		if depth > 1 {
-			path = parentPath + ".nested[" + label + "]"
-		}
-		if err := checkDelegateDepth(depth, nodes[i].Signature, path); err != nil {
-			return err
-		}
-		if err := checkDelegateTreeDepth(nodes[i].NestedDelegates, path, depth+1); err != nil {
 			return err
 		}
 	}
@@ -342,7 +337,9 @@ func ValidateEntry(entry xdr.SorobanAuthorizationEntry) error {
 	if err := validateEntryCredentials(entry); err != nil {
 		return fmt.Errorf("soroauth: validate entry: %w", err)
 	}
-	if err := validateInvocationRules(entry.RootInvocation, "root_invocation", 1); err != nil {
+	var root rulePath
+	root.push(textSeg("root_invocation"))
+	if err := validateInvocationRules(entry.RootInvocation, &root, 1); err != nil {
 		return fmt.Errorf("soroauth: validate entry: %w", err)
 	}
 	return nil
@@ -363,20 +360,21 @@ func validateEntryCredentials(entry xdr.SorobanAuthorizationEntry) error {
 	if err != nil {
 		return err
 	}
-	const topPath = "credentials"
-	if err := validateCredentialAddress(credentials.Address, topPath); err != nil {
+	var topPath rulePath
+	topPath.push(textSeg("credentials"))
+	if err := validateCredentialAddress(credentials.Address, &topPath); err != nil {
 		return err
 	}
 	// The top-level signature is converted with nothing else on the host's
 	// depth budget (auth.rs:2437-2457).
-	if err := validateSignatureValue(credentials.Address, credentials.Signature, topPath, 0); err != nil {
+	if err := validateSignatureValue(credentials.Address, credentials.Signature, &topPath, 0); err != nil {
 		return err
 	}
 
 	if entry.Credentials.Type != xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates {
 		return nil
 	}
-	if err := validateDelegateTree(entry.Credentials.AddressWithDelegates.Delegates, topPath, 1); err != nil {
+	if err := validateDelegateTree(entry.Credentials.AddressWithDelegates.Delegates, &topPath, 1); err != nil {
 		return err
 	}
 	// Ordering and uniqueness reuse ValidateDelegateOrder, which reports them
@@ -389,35 +387,36 @@ func validateEntryCredentials(entry xdr.SorobanAuthorizationEntry) error {
 // validateDelegateTree applies RuleDelegateDepth, RuleAddressType and the
 // signature rules to every delegate, recursively. depth is the level of nodes,
 // with the top-level delegates array at 1.
-func validateDelegateTree(nodes []xdr.SorobanDelegateSignature, parentPath string, depth int) error {
+func validateDelegateTree(nodes []xdr.SorobanDelegateSignature, at *rulePath, depth int) error {
 	for i := range nodes {
-		node := &nodes[i]
-		label, err := FormatAddress(node.Address)
+		at.push(delegateSeg(pathDelegate, &nodes[i].Address, i, depth))
+		err := validateDelegateNode(&nodes[i], at, depth)
+		at.pop()
 		if err != nil {
-			label = fmt.Sprintf("#%d", i)
-		}
-		path := parentPath + ".delegates[" + label + "]"
-		if depth > 1 {
-			path = parentPath + ".nested[" + label + "]"
-		}
-
-		if err := checkDelegateDepth(depth, node.Signature, path); err != nil {
 			return err
 		}
-		if err := validateCredentialAddress(node.Address, path); err != nil {
+	}
+	return nil
+}
+
+// validateDelegateNode is validateDelegateTree's work for one delegate, whose
+// segment is already on at.
+func validateDelegateNode(node *xdr.SorobanDelegateSignature, at *rulePath, depth int) error {
+	{
+		if err := checkDelegateDepth(depth, node.Signature, at); err != nil {
+			return err
+		}
+		if err := validateCredentialAddress(node.Address, at); err != nil {
 			return err
 		}
 		// The host converts a delegate's signature inside the depth level it
 		// entered for that delegate: depth+1 levels are already spent, the
 		// root's included.
-		if err := validateSignatureValue(node.Address, node.Signature, path, depth+1); err != nil {
+		if err := validateSignatureValue(node.Address, node.Signature, at, depth+1); err != nil {
 			return err
 		}
-		if err := validateDelegateTree(node.NestedDelegates, path, depth+1); err != nil {
-			return err
-		}
+		return validateDelegateTree(node.NestedDelegates, at, depth+1)
 	}
-	return nil
 }
 
 // checkDelegateDepth applies RuleDelegateDepth to one delegate at depth with
@@ -432,13 +431,15 @@ func validateDelegateTree(nodes []xdr.SorobanDelegateSignature, parentPath strin
 // k + 1 + hostValueDepth(signature) <= HostDepthLimit. Against
 // soroban-env-host 30.0.1 that admits depth 98 with a Void signature and
 // refuses 99, and admits 96 with an ed25519 signature and refuses 97.
-func checkDelegateDepth(depth int, signature xdr.ScVal, path string) error {
+func checkDelegateDepth(depth int, signature xdr.ScVal, at *rulePath) error {
 	if depth > MaxDelegateDepth {
+		path := at.String()
 		return ruleError(RuleDelegateDepth, path, fmt.Sprintf(
 			"%s: delegate at depth %d exceeds soroauth's MaxDelegateDepth of %d", path, depth, MaxDelegateDepth),
 			ErrDelegateDepthLimit, ErrDecodeLimit)
 	}
 	if !hostDelegateDepthOK(depth, hostValueDepth(signature, HostDepthLimit)) {
+		path := at.String()
 		return ruleError(RuleDelegateDepth, path, fmt.Sprintf(
 			"%s: delegate at depth %d with a signature %d levels deep needs %d levels of the host's depth budget of %d",
 			path, depth, hostValueDepth(signature, HostDepthLimit),
@@ -458,11 +459,12 @@ func hostDelegateDepthOK(depth, signatureDepth int) bool {
 // validateCredentialAddress applies RuleAddressType to a credential or
 // delegate address: the host authenticates only accounts and contracts
 // (auth.rs:2769-2774 for the top level, 1098-1104 for a delegate).
-func validateCredentialAddress(address xdr.ScAddress, path string) error {
+func validateCredentialAddress(address xdr.ScAddress, at *rulePath) error {
 	switch address.Type {
 	case xdr.ScAddressTypeScAddressTypeAccount, xdr.ScAddressTypeScAddressTypeContract:
 		return nil
 	default:
+		path := at.String()
 		return ruleError(RuleAddressType, path, fmt.Sprintf(
 			"%s: credential address type %s is not an account or contract", path, address.Type))
 	}
@@ -472,13 +474,14 @@ func validateCredentialAddress(address xdr.ScAddress, path string) error {
 // RuleAccountSignature when the node is a classic account that has been
 // signed. spent is how many levels of the host's depth budget are already used
 // when the host converts this value.
-func validateSignatureValue(address xdr.ScAddress, signature xdr.ScVal, path string, spent int) error {
-	valuePath := path + ".signature"
-	if err := validateValueRules(signature, valuePath, spent); err != nil {
+func validateSignatureValue(address xdr.ScAddress, signature xdr.ScVal, at *rulePath, spent int) error {
+	at.push(textSeg(".signature"))
+	defer at.pop()
+	if err := validateValueRules(signature, at, spent); err != nil {
 		return err
 	}
 	if address.Type == xdr.ScAddressTypeScAddressTypeAccount && isSigned(signature) {
-		return validateAccountSignature(signature, valuePath)
+		return validateAccountSignature(signature, at)
 	}
 	return nil
 }
@@ -494,32 +497,39 @@ func validateSignatureValue(address xdr.ScAddress, signature xdr.ScVal, path str
 // An empty vector is "no account signatures found" on chain, but here it is
 // an unsigned placeholder and is never passed in; RequireFullySigned is what
 // refuses it.
-func validateAccountSignature(signature xdr.ScVal, path string) error {
+func validateAccountSignature(signature xdr.ScVal, at *rulePath) error {
 	if signature.Type != xdr.ScValTypeScvVec || signature.Vec == nil || *signature.Vec == nil {
+		path := at.String()
 		return ruleError(RuleAccountSignature, path, fmt.Sprintf(
 			"%s: a classic account's signature is %s, not the account signature vector", path, signature.Type))
 	}
 	elements := **signature.Vec
 	if len(elements) > maxAccountSignatures {
+		path := at.String()
 		return ruleError(RuleAccountSignature, path, fmt.Sprintf(
 			"%s: %d account signatures, the host accepts at most %d", path, len(elements), maxAccountSignatures),
 			ErrTooManySignatures)
 	}
 
-	keys := make([][]byte, 0, len(elements))
+	// At most maxAccountSignatures keys reach here, so they fit on the stack.
+	var keyBuf [maxAccountSignatures][]byte
+	keys := keyBuf[:0]
 	for i, element := range elements {
 		if element.Type == xdr.ScValTypeScvMap && element.Map != nil && *element.Map != nil && len(**element.Map) != 2 {
+			path := at.String()
 			return ruleError(RuleAccountSignature, path, fmt.Sprintf(
 				"%s[%d]: an account signature map has %d entries, want exactly public_key and signature",
 				path, i, len(**element.Map)))
 		}
 		publicKey, _, err := parseAccountSignatureElement(element)
 		if err != nil {
+			path := at.String()
 			return ruleError(RuleAccountSignature, path, fmt.Sprintf("%s[%d]: %v", path, i, err))
 		}
 		keys = append(keys, publicKey)
 	}
 	if i, err := checkStrictlyAscendingKeys(keys); err != nil {
+		path := at.String()
 		return ruleError(RuleAccountSignature, path, fmt.Sprintf("%s[%d]: %v", path, i, err))
 	}
 	return nil
@@ -528,35 +538,40 @@ func validateAccountSignature(signature xdr.ScVal, path string) error {
 // validateValueRules applies RuleValueDepth, then RuleValueForm,
 // RuleSymbolForm, RuleAddressType and RuleMapKeyOrder at every level of v.
 // spent is the depth budget already used when the host converts v.
-func validateValueRules(v xdr.ScVal, path string, spent int) error {
+func validateValueRules(v xdr.ScVal, at *rulePath, spent int) error {
 	if depth := hostValueDepth(v, HostDepthLimit-spent); spent+depth > HostDepthLimit {
+		path := at.String()
 		return ruleError(RuleValueDepth, path, fmt.Sprintf(
 			"%s: value nesting of at least %d levels, with %d already spent, exceeds the host's depth budget of %d",
 			path, depth, spent, HostDepthLimit))
 	}
-	return walkValue(v, path, 1)
+	return walkValue(v, at, 1)
 }
 
-func walkValue(v xdr.ScVal, path string, depth int) error {
+func walkValue(v xdr.ScVal, at *rulePath, depth int) error {
 	// validateValueRules has already bounded the nesting by the host's
 	// budget; this guard only keeps the walk itself from following a value
 	// built in memory past it.
 	if depth > HostDepthLimit {
+		path := at.String()
 		return ruleError(RuleValueDepth, path, fmt.Sprintf(
 			"%s: value nesting exceeds the host's depth budget of %d", path, HostDepthLimit))
 	}
 
 	switch v.Type {
 	case xdr.ScValTypeScvContractInstance, xdr.ScValTypeScvLedgerKeyContractInstance, xdr.ScValTypeScvLedgerKeyNonce:
+		path := at.String()
 		return ruleError(RuleValueForm, path, fmt.Sprintf(
 			"%s: %s values cannot be represented as host values", path, v.Type))
 	case xdr.ScValTypeScvSymbol:
 		if v.Sym == nil {
+			path := at.String()
 			return ruleError(RuleValueForm, path, fmt.Sprintf("%s: symbol value has no body", path))
 		}
-		return validateSymbol(string(*v.Sym), path)
+		return validateSymbol(string(*v.Sym), at)
 	case xdr.ScValTypeScvAddress:
 		if v.Address == nil {
+			path := at.String()
 			return ruleError(RuleValueForm, path, fmt.Sprintf("%s: address value has no body", path))
 		}
 		switch v.Address.Type {
@@ -564,28 +579,40 @@ func walkValue(v xdr.ScVal, path string, depth int) error {
 			xdr.ScAddressTypeScAddressTypeMuxedAccount:
 			return nil
 		default:
+			path := at.String()
 			return ruleError(RuleAddressType, path, fmt.Sprintf(
 				"%s: address type %s is not accepted in a host value", path, v.Address.Type))
 		}
 	case xdr.ScValTypeScvVec:
 		if v.Vec == nil || *v.Vec == nil {
+			path := at.String()
 			return ruleError(RuleValueForm, path, fmt.Sprintf("%s: vec has no body", path))
 		}
 		for i, element := range **v.Vec {
-			if err := walkValue(element, fmt.Sprintf("%s[%d]", path, i), depth+1); err != nil {
+			at.push(indexSeg(pathIndex, i))
+			err := walkValue(element, at, depth+1)
+			at.pop()
+			if err != nil {
 				return err
 			}
 		}
 	case xdr.ScValTypeScvMap:
 		if v.Map == nil || *v.Map == nil {
+			path := at.String()
 			return ruleError(RuleValueForm, path, fmt.Sprintf("%s: map has no body", path))
 		}
 		entries := **v.Map
 		for i, entry := range entries {
-			if err := walkValue(entry.Key, fmt.Sprintf("%s{%d}.key", path, i), depth+1); err != nil {
+			at.push(indexSeg(pathMapKey, i))
+			err := walkValue(entry.Key, at, depth+1)
+			at.pop()
+			if err != nil {
 				return err
 			}
-			if err := walkValue(entry.Val, fmt.Sprintf("%s{%d}.val", path, i), depth+1); err != nil {
+			at.push(indexSeg(pathMapVal, i))
+			err = walkValue(entry.Val, at, depth+1)
+			at.pop()
+			if err != nil {
 				return err
 			}
 			if i == 0 {
@@ -593,13 +620,16 @@ func walkValue(v xdr.ScVal, path string, depth int) error {
 			}
 			order, err := compareScVal(entries[i-1].Key, entry.Key, depth+1)
 			if err != nil {
+				path := at.String()
 				return ruleError(RuleMapKeyOrder, path, fmt.Sprintf("%s{%d}: %v", path, i, err))
 			}
 			if order == 0 {
+				path := at.String()
 				return ruleError(RuleMapKeyOrder, path, fmt.Sprintf(
 					"%s{%d}: map key repeats the previous key", path, i))
 			}
 			if order > 0 {
+				path := at.String()
 				return ruleError(RuleMapKeyOrder, path, fmt.Sprintf(
 					"%s{%d}: map keys are not in ascending host order", path, i))
 			}
@@ -614,8 +644,9 @@ const maxSymbolBytes = 32
 
 // validateSymbol applies RuleSymbolForm: at most 32 bytes, each one of
 // [_0-9A-Za-z] (host_object.rs:294-314, symbol.rs:237-246).
-func validateSymbol(symbol, path string) error {
+func validateSymbol(symbol string, at *rulePath) error {
 	if len(symbol) > maxSymbolBytes {
+		path := at.String()
 		return ruleError(RuleSymbolForm, path, fmt.Sprintf(
 			"%s: symbol is %d bytes, the host accepts at most %d", path, len(symbol), maxSymbolBytes))
 	}
@@ -624,6 +655,7 @@ func validateSymbol(symbol, path string) error {
 		if b == '_' || (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
 			continue
 		}
+		path := at.String()
 		return ruleError(RuleSymbolForm, path, fmt.Sprintf(
 			"%s: symbol byte 0x%02x at offset %d is not in [A-Za-z0-9_]", path, b, i))
 	}
@@ -634,8 +666,9 @@ func validateSymbol(symbol, path string) error {
 // to an invocation and its sub-invocations. Every argument is converted with
 // nothing else on the host's depth budget (auth.rs:809; constructor arguments
 // at account_contract.rs:111).
-func validateInvocationRules(invocation xdr.SorobanAuthorizedInvocation, path string, depth int) error {
+func validateInvocationRules(invocation xdr.SorobanAuthorizedInvocation, at *rulePath, depth int) error {
 	if depth > MaxDecodeDepth {
+		path := at.String()
 		return ruleError(RuleInvocationDepth, path,
 			fmt.Sprintf("%s: sub-invocation depth %d exceeds the %d-level limit (MaxDecodeDepth)", path, depth, MaxDecodeDepth),
 			ErrDecodeLimit)
@@ -645,48 +678,63 @@ func validateInvocationRules(invocation xdr.SorobanAuthorizedInvocation, path st
 	switch function.Type {
 	case xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn:
 		if function.ContractFn == nil {
-			return fmt.Errorf("%s: contract function arm is empty", path)
+			return fmt.Errorf("%s: contract function arm is empty", at.String())
 		}
-		if err := validateSymbol(string(function.ContractFn.FunctionName), path+".function_name"); err != nil {
+		at.push(textSeg(".function_name"))
+		err := validateSymbol(string(function.ContractFn.FunctionName), at)
+		at.pop()
+		if err != nil {
 			return err
 		}
-		if err := validateArgs(function.ContractFn.Args, path+".args"); err != nil {
+		at.push(textSeg(".args"))
+		err = validateArgs(function.ContractFn.Args, at)
+		at.pop()
+		if err != nil {
 			return err
 		}
 	case xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractHostFn:
 		if function.CreateContractHostFn == nil {
-			return fmt.Errorf("%s: create contract arm is empty", path)
+			return fmt.Errorf("%s: create contract arm is empty", at.String())
 		}
 		if err := validateCreateContract(function.CreateContractHostFn.Executable,
-			function.CreateContractHostFn.ContractIdPreimage, path); err != nil {
+			function.CreateContractHostFn.ContractIdPreimage, at); err != nil {
 			return err
 		}
 	case xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractV2HostFn:
 		if function.CreateContractV2HostFn == nil {
-			return fmt.Errorf("%s: create contract v2 arm is empty", path)
+			return fmt.Errorf("%s: create contract v2 arm is empty", at.String())
 		}
 		args := function.CreateContractV2HostFn
-		if err := validateCreateContract(args.Executable, args.ContractIdPreimage, path); err != nil {
+		if err := validateCreateContract(args.Executable, args.ContractIdPreimage, at); err != nil {
 			return err
 		}
-		if err := validateArgs(args.ConstructorArgs, path+".constructor_args"); err != nil {
+		at.push(textSeg(".constructor_args"))
+		err := validateArgs(args.ConstructorArgs, at)
+		at.pop()
+		if err != nil {
 			return err
 		}
 	default:
-		return fmt.Errorf("%s: %w", path, ErrUnsupportedFunctionType)
+		return fmt.Errorf("%s: %w", at.String(), ErrUnsupportedFunctionType)
 	}
 
 	for i, sub := range invocation.SubInvocations {
-		if err := validateInvocationRules(sub, fmt.Sprintf("%s.sub_invocations[%d]", path, i), depth+1); err != nil {
+		at.push(indexSeg(pathSubInvocation, i))
+		err := validateInvocationRules(sub, at, depth+1)
+		at.pop()
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func validateArgs(args []xdr.ScVal, path string) error {
+func validateArgs(args []xdr.ScVal, at *rulePath) error {
 	for i, arg := range args {
-		if err := validateValueRules(arg, fmt.Sprintf("%s[%d]", path, i), 0); err != nil {
+		at.push(indexSeg(pathIndex, i))
+		err := validateValueRules(arg, at, 0)
+		at.pop()
+		if err != nil {
 			return err
 		}
 	}
@@ -698,12 +746,14 @@ func validateArgs(args []xdr.ScVal, path string) error {
 // (auth.rs:2749-2750), and refuses a create-contract call whose executable is
 // the Stellar Asset contract or whose contract ID comes from an asset
 // (account_contract.rs:82-104).
-func validateCreateContract(executable xdr.ContractExecutable, preimage xdr.ContractIdPreimage, path string) error {
+func validateCreateContract(executable xdr.ContractExecutable, preimage xdr.ContractIdPreimage, at *rulePath) error {
 	if executable.Type == xdr.ContractExecutableTypeContractExecutableStellarAsset {
+		path := at.String()
 		return ruleError(RuleCreateContractAuth, path, fmt.Sprintf(
 			"%s: a Stellar Asset executable is not allowed in an authorized create-contract call", path))
 	}
 	if preimage.Type == xdr.ContractIdPreimageTypeContractIdPreimageFromAsset {
+		path := at.String()
 		return ruleError(RuleCreateContractAuth, path, fmt.Sprintf(
 			"%s: an asset contract ID preimage is not allowed in an authorized create-contract call", path))
 	}
