@@ -226,4 +226,3 @@ func replaceSection(orig []byte, generated string) ([]byte, error) {
 	updated := before + generated + after
 	return []byte(updated), nil
 }
-
