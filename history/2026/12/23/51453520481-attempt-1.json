@@ -1,0 +1,154 @@
+{
+  "measured_at": "2026-12-23T22:37:42Z",
+  "method": "Wall-clock critical-path span from the earliest included job started_at to the latest included job completed_at across all included PR workflow runs for the same head commit and branch; job durations are reported alongside for attribution.",
+  "earliest_start": "2026-12-23T22:29:22Z",
+  "latest_completion": "2026-12-23T22:36:57Z",
+  "budget_seconds": 1800,
+  "noise_slack_seconds": 120,
+  "enforced_budget_seconds": 1920,
+  "critical_path_seconds": 455,
+  "headroom_seconds": 1465,
+  "within_budget": true,
+  "included": [
+    {
+      "name": "ci.yml/contracts build and test",
+      "seconds": 370
+    },
+    {
+      "name": "ci.yml/vet and test",
+      "seconds": 215
+    },
+    {
+      "name": "ci.yml/the service matches the committed spec",
+      "seconds": 101
+    },
+    {
+      "name": "security.yml/codeql",
+      "seconds": 81
+    },
+    {
+      "name": "ci.yml/c binding shared corpus conformance",
+      "seconds": 51
+    },
+    {
+      "name": "security.yml/Scan dependencies for vulnerabilities",
+      "seconds": 40
+    },
+    {
+      "name": "security.yml/main health",
+      "seconds": 26
+    },
+    {
+      "name": "ci.yml/verify SBOM toolchain",
+      "seconds": 25
+    },
+    {
+      "name": "ci.yml/CHANGELOG consistency",
+      "seconds": 21
+    },
+    {
+      "name": "security.yml/internal links resolve",
+      "seconds": 19
+    },
+    {
+      "name": "security.yml/Scan for committed secrets",
+      "seconds": 17
+    },
+    {
+      "name": "ci.yml/changed workflows run on this pull request",
+      "seconds": 16
+    },
+    {
+      "name": "ci.yml/golden vectors are reproducible",
+      "seconds": 15
+    },
+    {
+      "name": "security.yml/supply chain scan",
+      "seconds": 13
+    },
+    {
+      "name": "security.yml/cspell markdown",
+      "seconds": 9
+    },
+    {
+      "name": "ci.yml/detect changed paths",
+      "seconds": 6
+    },
+    {
+      "name": "security.yml/dependency review",
+      "seconds": 6
+    }
+  ],
+  "skipped": [
+    "ci.yml/helm chart lint and test",
+    "ci.yml/no request after load",
+    "ci.yml/one request end to end in kind",
+    "ci.yml/validate and format-check",
+    "security.yml/external links resolve (reported)"
+  ],
+  "excluded": {
+    "branch-protection-drift.yml": "scheduled/manual workflow; compares the live ruleset against the committed policy and does not gate PRs",
+    "ci-action.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-adapters.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-binding-smoke.yml": "path-filtered push-only advisory workflow; does not gate every PR",
+    "ci-devcontainer.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-freighter.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-go.yml": "push-only advisory workflow; coverage/fuzz/bench are not PR gates",
+    "ci-grpc.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-image.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-jvm.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-node.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-otel-example.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-packaging.yml": "release-gated/scheduled packaging verification: installs the published release through Homebrew and Nix and does not gate pull requests",
+    "ci-parity.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-pre-release.yml": "release workflow; runs on pre-release tags, not PRs",
+    "ci-python.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-rust.yml": "path-filtered or push-only advisory workflow; does not gate every PR",
+    "ci-sdk-main.yml": "scheduled/manual advisory workflow; not a PR gate",
+    "ci-wasm.yml": "explicitly advisory: the wasm core and TypeScript wrapper require a js/wasm and wasip1 build plus Node; the job is path-filtered on pull requests, runs on push to main and on demand, and does not gate pull requests",
+    "cost-report.yml": "reports the actual PR runtime after ci completes and maintains ci-runtime-history; measurement does not gate the pull request",
+    "e2e.yml": "scheduled/manual live-network workflow; not a PR gate",
+    "fuzz.yml": "scheduled/manual advisory workflow; not a PR gate",
+    "merge-gate.yml": "event-driven merge gate (issue comments, workflow_run, schedule); it sets the auto-merge status after ci and security finish and does not add PR runtime",
+    "release-jvm.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "release-python.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "release.yml": "release workflow; runs on tags/manual dispatch, not PRs",
+    "reproducible.yml": "scheduled/manual release verification workflow; not a PR gate",
+    "rpc-drift.yml": "scheduled/manual weekly RPC replay; reports testnet drift and does not gate PRs",
+    "terraform.yml": "path-filtered offline Terraform validation workflow; the standalone job is not an always-on PR gate",
+    "verify-release.yml": "manual release verification workflow; not a PR gate",
+    "vulnerability-scan.yml": "scheduled/manual workflow; scans artifacts already published to their registries and does not gate PRs",
+    "wallet-conformance.yml": "scheduled/manual weekly wallet conformance run; reports drift and does not gate PRs"
+  },
+  "ci_run": {
+    "id": 51453520481,
+    "run_attempt": 1,
+    "head_sha": "54c6a20db8094f09e3f7ef3557f44e00394183ac",
+    "head_branch": "fix/diff-arm-payload",
+    "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51453520481",
+    "created_at": "2026-12-23T22:29:16Z",
+    "updated_at": "2026-12-23T22:36:58Z"
+  },
+  "workflows": [
+    {
+      "workflow": "ci.yml",
+      "run_id": 51453520481,
+      "run_attempt": 1,
+      "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51453520481",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-23T22:29:16Z",
+      "updated_at": "2026-12-23T22:36:58Z"
+    },
+    {
+      "workflow": "security.yml",
+      "run_id": 51453520450,
+      "run_attempt": 1,
+      "html_url": "https://github.com/soroauth/soroauth-go/actions/runs/51453520450",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-23T22:29:16Z",
+      "updated_at": "2026-12-23T22:31:00Z"
+    }
+  ]
+}
