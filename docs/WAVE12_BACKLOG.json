@@ -756,7 +756,7 @@
     "complexity": "high",
     "entry_point": "scripts/supply-chain-scan.sh",
     "description": "Extend check 2 (obfuscation and dynamic execution) and check 5 (exfiltration channels) to catch shapes they miss today, and commit a fixture corpus that proves each check bites.",
-    "why": "Both checks report clean against patterns they are named for: a `Buffer.from(…, 'base64').toString()` value passed to `exec()`, and a `curl -X POST -d @- https://…` exfiltration. The probe was still blocked overall by checks 1, 4 and 6, so the gate held — but two of the twelve checks are thinner than their titles suggest.",
+    "why": "Both checks report clean against patterns they are named for: a `Buffer.from(…, 'base64').toString()` value passed to `exec()`, and a curl POST exfiltration whose body is read from standard input. The probe was still blocked overall by checks 1, 4 and 6, so the gate held — but two of the twelve checks are thinner than their titles suggest.",
     "criteria": [
       "Base64-decoded content reaching a dynamic execution sink is flagged.",
       "An HTTP POST piping file contents off-box is flagged.",

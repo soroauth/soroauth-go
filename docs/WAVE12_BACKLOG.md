@@ -2202,9 +2202,9 @@ proves each check bites.
 
 **Why this matters:** Both checks report clean against patterns they are named
 for: a `Buffer.from(…, 'base64').toString()` value passed to `exec()`, and a
-`curl -X POST -d @- https://…` exfiltration. The probe was still blocked overall
-by checks 1, 4 and 6, so the gate held — but two of the twelve checks are
-thinner than their titles suggest.
+curl POST exfiltration whose body is read from standard input. The probe was
+still blocked overall by checks 1, 4 and 6, so the gate held — but two of the
+twelve checks are thinner than their titles suggest.
 
 _Acceptance criteria_
 
