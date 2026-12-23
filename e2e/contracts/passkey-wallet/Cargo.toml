@@ -17,6 +17,8 @@ soroban-sdk = "=27.0.6"
 [dev-dependencies]
 soroban-sdk = { version = "=27.0.6", features = ["testutils"] }
 # Signing keys for the unit tests. The contract itself never signs anything, so
-# this is a dev-dependency only; it is the same crate version soroban-sdk's own
-# testutils use for P-256.
+# this is a dev-dependency only. It is newer than the p256 0.13.2 that
+# soroban-env-host 27.0.1 verifies with (see Cargo.lock); the happy-path test
+# has that host verify a signature made with this crate, so the two agree on
+# the bytes.
 p256 = { version = "=0.14.0", features = ["ecdsa"] }
