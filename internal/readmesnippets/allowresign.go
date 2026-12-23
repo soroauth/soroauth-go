@@ -10,7 +10,7 @@ import (
 )
 
 // AllowResignExample backs the README's inline AllowResign example in the
-// "Delegates" section; see Quickstart's doc comment for how the snippet
+// "Delegates" section; see SimulatedEntries's doc comment for how the snippet
 // markers relate to README.md.
 func AllowResignExample(
 	ctx context.Context,

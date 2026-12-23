@@ -96,6 +96,19 @@ When the floor moves again, move it everywhere in one commit: `go.mod`, every
 this page, and `CHANGELOG.md`. A floor that is only true in `go.mod` is a floor
 nobody can act on.
 
+## What conformance means
+
+An implementation conforms to this repository's wire format when it passes every
+case in `testdata/conformance/cases.json` through the conformance runner, with
+`pass: true` in the report: the same preimage, payload and signed-entry bytes as
+the golden vectors, and a refusal wherever a case expects one. It covers those
+cases only, for the suite's schema version, and says nothing about an
+implementation's key handling or about operations the suite does not list.
+
+A project conforms once it has actually run the suite and passed; no third-party
+implementation is claimed to here. The interface is documented in
+[testdata/conformance/README.md](../testdata/conformance/README.md#testing-an-external-implementation).
+
 ## Binding conformance
 
 The five language bindings (C, JVM, Node, Python and Rust) are all driven by the

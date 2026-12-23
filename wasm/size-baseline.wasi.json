@@ -1,0 +1,27 @@
+{
+  "size": 7382352,
+  "budget": 10485760,
+  "exceeded": false,
+  "exports": [
+    {
+      "name": "authorizeWithSeed",
+      "reachable_bytes": 1522588,
+      "exclusive_bytes": 80045
+    },
+    {
+      "name": "payload",
+      "reachable_bytes": 1277269,
+      "exclusive_bytes": 1551
+    },
+    {
+      "name": "preimage",
+      "reachable_bytes": 1304584,
+      "exclusive_bytes": 2255
+    },
+    {
+      "name": "writeSignature",
+      "reachable_bytes": 1447027,
+      "exclusive_bytes": 4484
+    }
+  ]
+}

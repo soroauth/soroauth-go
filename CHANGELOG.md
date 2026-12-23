@@ -14,6 +14,12 @@ this project adheres to
   every pull request, and make the remote signing protocol read each request and
   response exactly: trailing data, oversized bodies and non-canonical XDR are
   refused on both sides. (#779, #780, #781, #782)
+- Add `POST /verify/batch` to the verification service: one verdict per entry,
+  in order, bounded by `MAX_BATCH_ENTRIES` (#839)
+- Let the conformance runner test an external implementation over a subprocess
+  contract with a JSON report, and give it coverage floors (#841)
+- Run `buf breaking` against the previous release in the gRPC workflow (#845)
+- Break `wasm-budget` down per export and name the one that grew (#846)
 
 - Fail `make ci-local-check` on an unclassified workflow step, gate every
   exported sentinel error on a test that produces it at run time, close the

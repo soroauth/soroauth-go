@@ -10,7 +10,7 @@ import (
 )
 
 // TwoPassEnforceAndAssemble backs the README's "The two-pass simulation
-// requirement" section; see Quickstart's doc comment for how the snippet
+// requirement" section; see SimulatedEntries's doc comment for how the snippet
 // markers relate to README.md. It is never called; it exists only to be
 // compiled, so the README's example cannot rot. The parameters stand in for
 // values a real caller already has: the RPC client, the signed entries from

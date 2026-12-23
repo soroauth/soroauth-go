@@ -11,7 +11,7 @@ import (
 )
 
 // MigrateBaselineAndCompare backs docs/migrating.md's "Verification: same
-// bytes before and after" section; see Quickstart's doc comment for how the
+// bytes before and after" section; see SimulatedEntries's doc comment for how the
 // snippet markers relate to markdown fenced blocks. It is never called; it
 // exists only to be compiled. The parameters stand in for values a real caller
 // has: the old code's output (as base64), the entry soroauth would sign, the
@@ -58,7 +58,7 @@ func MigrateBaselineAndCompare(
 }
 
 // MigrateInspectBaseline backs docs/migrating.md's "When the bytes should
-// differ" section: before hunting a diff by eye, inspect both sides	// structurally. See Quickstart's doc comment for how the snippet markers
+// differ" section: before hunting a diff by eye, inspect both sides	// structurally. See SimulatedEntries's doc comment for how the snippet markers
 // relate to markdown fenced blocks.
 func MigrateInspectBaseline(baselineB64 string) error {
 	// snippet:start migrate-inspect

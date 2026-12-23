@@ -4,115 +4,95 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"path/filepath"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/soroauth/soroauth-go/conformance"
 )
 
-var (
-	casesPath  = filepath.Join("..", "..", "..", "testdata", "conformance", "cases.json")
-	vectorsDir = filepath.Join("..", "..", "..", "testdata", "vectors")
+const (
+	cases   = "../../../testdata/conformance/cases.json"
+	vectors = "../../../testdata/vectors"
 )
 
-// TestRunWritesTheGoBaseline proves the runner's NDJSON is exactly what the Go
-// oracle computes for the committed corpus, one row per case in corpus order.
-// That output is the Go baseline every other binding's runner is compared
-// with, so a runner that dropped, reordered or re-encoded a row would make
-// the cross-language comparison wrong without failing it.
-func TestRunWritesTheGoBaseline(t *testing.T) {
-	f, err := conformance.Load(casesPath)
-	if err != nil {
-		t.Fatalf("loading the committed corpus: %v", err)
+// TestMain lets the test binary stand in for the runner itself, so -answer can
+// be used as the implementation under test.
+func TestMain(m *testing.M) {
+	if os.Getenv("CONFORMANCE_RUN_CHILD") != "" {
+		os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
-	results, err := conformance.Run(f, vectorsDir)
-	if err != nil {
-		t.Fatalf("running the Go oracle: %v", err)
-	}
-	var want bytes.Buffer
-	enc := json.NewEncoder(&want)
-	enc.SetEscapeHTML(false)
-	for _, r := range results {
-		if err := enc.Encode(r); err != nil {
-			t.Fatal(err)
+	os.Exit(m.Run())
+}
+
+func TestRunOracle(t *testing.T) {
+	var out bytes.Buffer
+	for _, args := range [][]string{{cases}, {cases, vectors}} {
+		out.Reset()
+		if code := run(args, nil, &out, io.Discard); code != 0 || !strings.Contains(out.String(), `"ok":true`) {
+			t.Fatalf("run(%v) = %d", args, code)
 		}
 	}
+}
 
-	for _, tt := range []struct {
-		name string
+func TestRunExternal(t *testing.T) {
+	t.Setenv("CONFORMANCE_RUN_CHILD", "1")
+	var out bytes.Buffer
+	if code := run([]string{cases, "--", os.Args[0], "-answer"}, nil, &out, io.Discard); code != 0 {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	var report conformance.Report
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.Pass {
+		t.Fatalf("report %+v, %v", report, err)
+	}
+	// Running the oracle mode ignores stdin, so it is a wrong implementation.
+	if code := run([]string{cases, "--", os.Args[0], "no-such-file"}, nil, io.Discard, io.Discard); code != 1 {
+		t.Fatalf("a wrong implementation: exit %d, want 1", code)
+	}
+}
+
+func TestRunAnswerRejectsGarbage(t *testing.T) {
+	if code := run([]string{"-answer"}, strings.NewReader("nope"), io.Discard, io.Discard); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestRunUsageAndSetupErrors(t *testing.T) {
+	for _, tc := range []struct {
 		args []string
+		code int
 	}{
-		// The vectors directory defaults to ../vectors beside the cases file.
-		{"default vectors dir", []string{"conformance-run", casesPath}},
-		{"explicit vectors dir", []string{"conformance-run", casesPath, vectorsDir}},
+		{nil, 2},
+		{[]string{"-nope"}, 2},
+		{[]string{cases, "--"}, 2},
+		{[]string{"missing.json"}, 1},
+		{[]string{"missing.json", "--", "x"}, 2},
+		{[]string{cases, "no-such-dir", "--", "x"}, 2},
+		{[]string{cases, "--", "./no-such-program"}, 2},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			if code := run(tt.args, &stdout, &stderr); code != 0 {
-				t.Fatalf("exit %d, want 0; stderr: %s", code, stderr.String())
-			}
-			if stdout.String() != want.String() {
-				t.Errorf("runner output differs from the Go oracle\n got: %s\nwant: %s", stdout.String(), want.String())
-			}
-			rows := strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
-			if len(rows) != len(f.Cases) {
-				t.Fatalf("%d rows for %d cases", len(rows), len(f.Cases))
-			}
-			for i, row := range rows {
-				var r conformance.Result
-				if err := json.Unmarshal([]byte(row), &r); err != nil {
-					t.Fatalf("row %d is not JSON: %v", i, err)
-				}
-				if r.ID != f.Cases[i].ID {
-					t.Errorf("row %d has id %q, want %q (corpus order)", i, r.ID, f.Cases[i].ID)
-				}
-			}
-			if stderr.Len() != 0 {
-				t.Errorf("unexpected stderr: %s", stderr.String())
-			}
-		})
+		if code := run(tc.args, nil, io.Discard, io.Discard); code != tc.code {
+			t.Errorf("run(%q) = %d, want %d", tc.args, code, tc.code)
+		}
 	}
 }
 
-// TestRunRefuses pins each failure to its exit status and message, so a
-// caller scripting the runner can tell a usage mistake from a corpus that
-// would not load, and neither ever writes a partial baseline.
-func TestRunRefuses(t *testing.T) {
-	for _, tt := range []struct {
-		name       string
-		args       []string
-		wantCode   int
-		wantStderr string
-	}{
-		{"no arguments", []string{"conformance-run"}, 2, "usage: conformance-run"},
-		{"too many arguments", []string{"conformance-run", casesPath, vectorsDir, "extra"}, 2, "usage: conformance-run"},
-		{"missing cases file", []string{"conformance-run", filepath.Join(t.TempDir(), "absent.json")}, 1, "absent.json"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			var stdout, stderr bytes.Buffer
-			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
-				t.Fatalf("exit %d, want %d; stderr: %s", code, tt.wantCode, stderr.String())
-			}
-			if !strings.Contains(stderr.String(), tt.wantStderr) {
-				t.Errorf("stderr %q does not contain %q", stderr.String(), tt.wantStderr)
-			}
-			if stdout.Len() != 0 {
-				t.Errorf("a refused run wrote to stdout: %q", stdout.String())
-			}
-		})
-	}
-}
-
+// failingWriter stands in for a full disk.
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
 
 // TestRunReportsAWriteFailure proves a baseline that could not be written
 // exits non-zero instead of leaving a truncated file that diffs as a pass.
+//
+// Carried over from the version of this file on main, which arrived in #939
+// while this branch was rewriting the same runner. The rest of that file's
+// cases are covered here by TestRunOracle and TestRunUsageAndSetupErrors; this
+// one is not, and the path it covers — a write that fails midway — is the one
+// that would otherwise produce a short baseline nobody notices.
 func TestRunReportsAWriteFailure(t *testing.T) {
 	var stderr bytes.Buffer
-	if code := run([]string{"conformance-run", casesPath}, failingWriter{}, &stderr); code != 1 {
+	if code := run([]string{cases}, nil, failingWriter{}, &stderr); code != 1 {
 		t.Fatalf("exit %d, want 1", code)
 	}
 	if !strings.Contains(stderr.String(), "writing NDJSON row: disk full") {

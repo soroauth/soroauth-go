@@ -407,7 +407,7 @@ func NewPasskeySigner(address string, authenticatorData []byte, fn func(ctx cont
 			opt(&cfg)
 		}
 	}
-	return &signerFunc{
+	return &passkeyCallbackSigner{
 		address: address,
 		fn: func(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
 			if cfg.requireUserPresence || cfg.requireUserVerification {
@@ -597,10 +597,24 @@ func (s *passkeyAssertionSigner) Sign(ctx context.Context, _ xdr.HashIdPreimage,
 	return value, nil
 }
 
-// signerFunc adapts a plain function to the Signer interface.
-type signerFunc struct {
+// passkeyCallbackSigner is the callback-backed signer returned by
+// NewPasskeySigner. It is separate from FuncSigner so that a caller can tell a
+// plain SignerFunc apart from the passkey flag-checking wrapper.
+type passkeyCallbackSigner struct {
 	address string
 	fn      func(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error)
+}
+
+func (s *passkeyCallbackSigner) Address() string { return s.address }
+
+func (s *passkeyCallbackSigner) Sign(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
+	if err := ctx.Err(); err != nil {
+		return xdr.ScVal{}, fmt.Errorf("soroauth: passkey sign: %w", err)
+	}
+	if s.fn == nil {
+		return xdr.ScVal{}, fmt.Errorf("soroauth: passkey sign: %w", ErrMissingSigner)
+	}
+	return s.fn(ctx, preimage, payload)
 }
 
 // RetryConfig holds configuration for retrying network/remote signer calls.
@@ -770,26 +784,56 @@ func (s *retriedSigner) Sign(ctx context.Context, preimage xdr.HashIdPreimage, p
 	return xdr.ScVal{}, lastErr
 }
 
+// FuncSigner is the unverified Signer returned by SignerFunc.
+//
+// SignerFunc cannot verify what its callback produces: the signature shape is
+// defined by a custom account's __check_auth, which this library does not know.
+// The callback's ScVal is written into the credential node verbatim, so the
+// caller owns both its shape and its correctness. A caller holding a Signer
+// can detect this case with a type assertion to *FuncSigner, or through the
+// Unverified method, and must not treat its output as verified.
+//
+// Signers whose shape is known, such as NewEd25519Signer, verify themselves
+// before returning. This type deliberately reports Unverified true so the
+// distinction is visible without reading every implementation.
+type FuncSigner struct {
+	address string
+	fn      func(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error)
+}
+
 // SignerFunc adapts a function to the Signer interface, for custom account
 // contracts — smart wallets, and passkey or secp256r1 signers — whose
 // __check_auth expects a signature shape this library does not know.
 //
 // The ScVal the function returns is written into the credential node verbatim,
-// with no wrapping added. Nothing about it is or can be verified here: the
-// caller owns both the shape and the correctness of what they return. Signers
-// whose shape is known, such as NewEd25519Signer, do verify themselves.
+// with no wrapping added. Nothing about it is or can be verified here: no
+// signature check is made against the payload or the address, and the library
+// cannot tell whether the returned value is valid for the account being
+// authorized. The caller owns both the shape and the correctness of what they
+// return; the consequence of getting it wrong is discovered only on-chain,
+// after fees are paid.
+//
+// The returned Signer is a *FuncSigner, whose Unverified method reports true,
+// so a caller that needs to distinguish an unchecked callback from a
+// self-verifying signer can do so with a type assertion. Signers whose shape
+// is known, such as NewEd25519Signer, do verify themselves.
 func SignerFunc(address string, fn func(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error)) Signer {
-	return &signerFunc{address: address, fn: fn}
+	return &FuncSigner{address: address, fn: fn}
 }
 
-func (s *signerFunc) IsDeterministic() bool         { return false }
-func (s *signerFunc) IsInteractive() bool           { return true }
-func (s *signerFunc) IsRemote() bool                { return false }
-func (s *signerFunc) SupportsBatchedPresence() bool { return false }
+// Address returns the address supplied to SignerFunc.
+func (s *FuncSigner) Address() string { return s.address }
 
-func (s *signerFunc) Address() string { return s.address }
+// Unverified reports that this signer performs no signature verification. It
+// always returns true, so a caller can detect an unchecked SignerFunc through
+// an interface assertion without naming the concrete type:
+//
+//	if u, ok := signer.(interface{ Unverified() bool }); ok && u.Unverified() { ... }
+func (s *FuncSigner) Unverified() bool { return true }
 
-func (s *signerFunc) Sign(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
+// Sign calls the callback supplied to SignerFunc and returns its ScVal
+// verbatim. No verification of the callback's value is possible.
+func (s *FuncSigner) Sign(ctx context.Context, preimage xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
 	if err := ctx.Err(); err != nil {
 		return xdr.ScVal{}, fmt.Errorf("soroauth: sign func: %w", err)
 	}

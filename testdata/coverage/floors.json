@@ -11,6 +11,11 @@
       "reason": "the signing path: Preimage/Payload, AuthorizeEntry, the guards and the sentinels; a wrong byte here moves money",
       "signing_path": true
     },
+    "github.com/soroauth/soroauth-go/bindings/c/panicguard": {
+      "measured": 100.0,
+      "floor": 100.0,
+      "reason": "the panic-to-error bridge every //export function in bindings/c uses; a regression lets a Go panic unwind through cgo and take down the Node, JVM, Python or Rust host process instead of returning an error"
+    },
     "github.com/soroauth/soroauth-go/cmd/difffuzz": {
       "measured": 83.0,
       "floor": 82.9,
@@ -21,76 +26,30 @@
       "floor": 83.6,
       "reason": "the CLI is the documented surface for payload, sign, simulate and submit; parsing regressions reach users first"
     },
+    "github.com/soroauth/soroauth-go/cmd/soroauthwasi": {
+      "measured": 50.0,
+      "floor": 50.0,
+      "reason": "the WASI entry point that reads one JSON request on stdin and writes one response on stdout; a regression breaks every sandboxed WASI host that signs through it, and the js/wasm replay does not run this code"
+    },
     "github.com/soroauth/soroauth-go/cmd/threeway": {
       "measured": 52.81,
       "floor": 52.8,
       "reason": "the Go, Rust and Python three-way oracle: a bug in its comparison can pass a real cross-implementation disagreement; measured 2026-12-21 with go1.27.5 linux/amd64 using go test -coverprofile=coverage.out -covermode=atomic ./cmd/threeway and scripts/checkcov (52.81%, floor set at 52.8)"
     },
+    "github.com/soroauth/soroauth-go/conformance": {
+      "measured": 83.5,
+      "floor": 83.4,
+      "reason": "the shared conformance corpus and its runner contract: every binding is measured against it, so a gap here lets an implementation diverge unnoticed Re-measured on the merge of #897 with main: both sides changed this package (#939 extracted run() for testability, #897 added external-implementation support), so neither side's number described the merged tree. Measured with `go test -cover ./conformance/...`."
+    },
+    "github.com/soroauth/soroauth-go/conformance/cmd/conformance-run": {
+      "measured": 91.8,
+      "floor": 91.7,
+      "reason": "the runner an external implementation is pointed at: its exit codes are the pass/fail signal, and a wrong one reports a failing implementation as conforming Re-measured on the merge of #897 with main: both sides changed this package (#939 extracted run() for testability, #897 added external-implementation support), so neither side's number described the merged tree. Measured with `go test -cover ./conformance/...`."
+    },
     "github.com/soroauth/soroauth-go/e2e": {
       "measured": 84.0,
       "floor": 83.9,
       "reason": "the untagged half of the e2e harness: which network, which funding endpoint and which results file a run uses, decisions that a normal `go test ./...` exercises even though the scenarios themselves need the e2e tag and testnet"
-    },
-    "github.com/soroauth/soroauth-go/internal/doccheck": {
-      "measured": 86.41,
-      "floor": 86.4,
-      "reason": "the exported-doc-comment gate: a bug here silently stops enforcing documentation"
-    },
-    "github.com/soroauth/soroauth-go/internal/decodepolicy": {
-      "measured": 83.9,
-      "floor": 83.9,
-      "reason": "the bounded-decoder gate: a bug here silently stops enforcing the input bound the newest code most needs"
-    },
-    "github.com/soroauth/soroauth-go/internal/actionpolicy": {
-      "measured": 92.3,
-      "floor": 92.2,
-      "reason": "the shared CLI and GitHub Action fail-on policy: cannot_check and unknown verdicts must not become passes implicitly"
-    },
-    "github.com/soroauth/soroauth-go/internal/xdrcopy": {
-      "measured": 94.12,
-      "floor": 94.1,
-      "reason": "the signing path's deep copy: every entry-returning function goes through it and aliasing here mutates caller input",
-      "signing_path": true
-    },
-    "github.com/soroauth/soroauth-go/internal/wasmcore": {
-      "measured": 46.58,
-      "floor": 46.5,
-      "reason": "the sandbox-independent wasm signing core shared by the js/wasm and wasi bindings: a regression here reaches browser signers; measured 2026-12-21 with go1.27.5 linux/amd64 using go test -coverprofile=coverage.out -covermode=atomic ./internal/wasmcore and scripts/checkcov (46.58%, floor set at 46.5)"
-    },
-    "github.com/soroauth/soroauth-go/remote": {
-      "measured": 93.29,
-      "floor": 93.2,
-      "reason": "the HTTP signing protocol: the server recomputes the digest and refuses a mismatch; that refusal is the safety property; raised from 66.9 on 2026-12-22 (#779) after the refusal-path tests, from a fresh measurement of 93.29% (139/149) under GOTOOLCHAIN=go1.26.3 with the file's command"
-    },
-    "github.com/soroauth/soroauth-go/rpcflow": {
-      "measured": 84.62,
-      "floor": 84.6,
-      "reason": "the record/enforce RPC pass the CLI runs; a regression changes what callers submit to the network"
-    },
-    "github.com/soroauth/soroauth-go/scripts/checkcov": {
-      "measured": 95.91,
-      "floor": 95.9,
-      "reason": "the per-package coverage gate itself: a bug here would pass the regressions it exists to catch"
-    },
-    "github.com/soroauth/soroauth-go/scripts/cilocal": {
-      "measured": 84.2,
-      "floor": 80.0,
-      "reason": "make ci-local and its drift check: a bug here lets a branch look green locally while CI is red, or stops catching a workflow job nobody classified. Measured 84.2 on windows/amd64 with go1.26.3; the floor sits 4 points lower because findBash has a Windows-only branch that a Linux run cannot execute"
-    },
-    "github.com/soroauth/soroauth-go/scripts/docsite": {
-      "measured": 88.78,
-      "floor": 88.7,
-      "reason": "the documentation site generator and internal link/anchor checker: a bug here ships broken links or omits docs"
-    },
-    "github.com/soroauth/soroauth-go/server": {
-      "measured": 66.1,
-      "floor": 66.1,
-      "reason": "the HTTP verification service: it must never report cannot-check as verified"
-    },
-    "github.com/soroauth/soroauth-go/rpcflow/rpcfixture": {
-      "measured": 72.61,
-      "floor": 72.6,
-      "reason": "the record/replay fixture format and strict replayer: a loose match would replay the wrong RPC response"
     },
     "github.com/soroauth/soroauth-go/fireblocks": {
       "measured": 77.07,
@@ -102,55 +61,25 @@
       "floor": 73.3,
       "reason": "the FROST multisig helper: a wrong share or payload here produces a signature the chain rejects"
     },
-    "github.com/soroauth/soroauth-go/policy": {
-      "measured": 71.52,
-      "floor": 71.5,
-      "reason": "authorization policy evaluation: a policy bug can approve an entry the caller meant to refuse"
+    "github.com/soroauth/soroauth-go/internal/actionpolicy": {
+      "measured": 92.3,
+      "floor": 92.2,
+      "reason": "the shared CLI and GitHub Action fail-on policy: cannot_check and unknown verdicts must not become passes implicitly"
     },
-    "github.com/soroauth/soroauth-go/signertest": {
-      "measured": 81.3,
-      "floor": 81.2,
-      "reason": "the shared signer conformance suite: its checks are the contract every Signer implementation must meet"
+    "github.com/soroauth/soroauth-go/internal/conformanceexec": {
+      "measured": 82.1,
+      "floor": 82.0,
+      "reason": "runs an external implementation as a subprocess for the conformance runner: it decides whether a foreign implementation answered, timed out or crashed, and reporting a crash as a non-answer would let a broken implementation look conforming. Added with the package in #897 and measured with `go test -cover ./internal/conformanceexec/...`; the floor-or-exclusion gate from #939 is what required it."
     },
-    "github.com/soroauth/soroauth-go/turnkey": {
-      "measured": 75.65,
-      "floor": 75.6,
-      "reason": "the Turnkey remote signer: response parsing and signing-refusal paths must fail closed"
+    "github.com/soroauth/soroauth-go/internal/decodepolicy": {
+      "measured": 83.9,
+      "floor": 83.9,
+      "reason": "the bounded-decoder gate: a bug here silently stops enforcing the input bound the newest code most needs"
     },
-    "github.com/soroauth/soroauth-go/scripts/releasepreflight": {
-      "measured": 75.26,
-      "floor": 75.2,
-      "reason": "the release preflight: it refuses a release when the CHANGELOG, the vectors or any workflow on the tagged commit is wrong, so a gap here lets a bad release through. Re-measured 2026-12-20 at 75.26% with go1.26.3 after preflight gained golden-vector regeneration; the floor was raised from 71.4 to 75.2."
-    },
-    "github.com/soroauth/soroauth-go/scripts/changelog-check": {
-      "measured": 28.5,
-      "floor": 28.4,
-      "reason": "the CHANGELOG gate: blocks a release when a feat/fix commit has no Unreleased entry. 28.5% is low for something with that authority -- most of the parsing and the pull-request fallback are untested -- and raising it is worth doing"
-    },
-    "github.com/soroauth/soroauth-go/scripts/cibudget": {
-      "measured": 80.95,
-      "floor": 80.9,
-      "reason": "the PR runtime budget gate: it computes the shared critical-path span, reports noise slack and headroom, and fails over the enforced ceiling; measured 80.95% on 2026-12-20 with go1.26.3"
-    },
-    "github.com/soroauth/soroauth-go/bindings/c/panicguard": {
-      "measured": 100.0,
-      "floor": 100.0,
-      "reason": "the panic-to-error bridge every //export function in bindings/c uses; a regression lets a Go panic unwind through cgo and take down the Node, JVM, Python or Rust host process instead of returning an error"
-    },
-    "github.com/soroauth/soroauth-go/cmd/soroauthwasi": {
-      "measured": 50.0,
-      "floor": 50.0,
-      "reason": "the WASI entry point that reads one JSON request on stdin and writes one response on stdout; a regression breaks every sandboxed WASI host that signs through it, and the js/wasm replay does not run this code"
-    },
-    "github.com/soroauth/soroauth-go/conformance": {
-      "measured": 78.89,
-      "floor": 78.8,
-      "reason": "the Go side of the cross-language conformance suite: the case schema, the loader and the oracle every binding's NDJSON is diffed against; a regression silently changes what the Node, Python, Rust and C bindings are held to"
-    },
-    "github.com/soroauth/soroauth-go/conformance/cmd/conformance-run": {
-      "measured": 88.46,
-      "floor": 88.4,
-      "reason": "the Go runner that writes the conformance baseline described in testdata/conformance/README.md; a regression drops, reorders or re-encodes baseline rows, so a binding compared with it is compared with the wrong thing"
+    "github.com/soroauth/soroauth-go/internal/doccheck": {
+      "measured": 86.41,
+      "floor": 86.4,
+      "reason": "the exported-doc-comment gate: a bug here silently stops enforcing documentation"
     },
     "github.com/soroauth/soroauth-go/internal/invariants": {
       "measured": 63.1,
@@ -162,15 +91,86 @@
       "floor": 46.5,
       "reason": "the signing flow shared by the js/wasm and WASI targets; a regression changes what both the browser and the WASI builds sign, since neither has a second implementation to disagree with it"
     },
+    "github.com/soroauth/soroauth-go/internal/xdrcopy": {
+      "measured": 94.12,
+      "floor": 94.1,
+      "reason": "the signing path's deep copy: every entry-returning function goes through it and aliasing here mutates caller input",
+      "signing_path": true
+    },
+    "github.com/soroauth/soroauth-go/policy": {
+      "measured": 71.52,
+      "floor": 71.5,
+      "reason": "authorization policy evaluation: a policy bug can approve an entry the caller meant to refuse"
+    },
+    "github.com/soroauth/soroauth-go/remote": {
+      "measured": 93.29,
+      "floor": 93.2,
+      "reason": "the HTTP signing protocol: the server recomputes the digest and refuses a mismatch; that refusal is the safety property; raised from 66.9 on 2026-12-22 (#779) after the refusal-path tests, from a fresh measurement of 93.29% (139/149) under GOTOOLCHAIN=go1.26.3 with the file's command"
+    },
+    "github.com/soroauth/soroauth-go/rpcflow": {
+      "measured": 84.62,
+      "floor": 84.6,
+      "reason": "the record/enforce RPC pass the CLI runs; a regression changes what callers submit to the network"
+    },
+    "github.com/soroauth/soroauth-go/rpcflow/rpcfixture": {
+      "measured": 72.61,
+      "floor": 72.6,
+      "reason": "the record/replay fixture format and strict replayer: a loose match would replay the wrong RPC response"
+    },
+    "github.com/soroauth/soroauth-go/scripts/changelog-check": {
+      "measured": 28.5,
+      "floor": 28.4,
+      "reason": "the CHANGELOG gate: blocks a release when a feat/fix commit has no Unreleased entry. 28.5% is low for something with that authority -- most of the parsing and the pull-request fallback are untested -- and raising it is worth doing"
+    },
+    "github.com/soroauth/soroauth-go/scripts/checkcov": {
+      "measured": 95.91,
+      "floor": 95.9,
+      "reason": "the per-package coverage gate itself: a bug here would pass the regressions it exists to catch"
+    },
+    "github.com/soroauth/soroauth-go/scripts/cibudget": {
+      "measured": 80.95,
+      "floor": 80.9,
+      "reason": "the PR runtime budget gate: it computes the shared critical-path span, reports noise slack and headroom, and fails over the enforced ceiling; measured 80.95% on 2026-12-20 with go1.26.3"
+    },
+    "github.com/soroauth/soroauth-go/scripts/cilocal": {
+      "measured": 84.2,
+      "floor": 80.0,
+      "reason": "make ci-local and its drift check: a bug here lets a branch look green locally while CI is red, or stops catching a workflow job nobody classified. Measured 84.2 on windows/amd64 with go1.26.3; the floor sits 4 points lower because findBash has a Windows-only branch that a Linux run cannot execute"
+    },
+    "github.com/soroauth/soroauth-go/scripts/docsite": {
+      "measured": 88.78,
+      "floor": 88.7,
+      "reason": "the documentation site generator and internal link/anchor checker: a bug here ships broken links or omits docs"
+    },
+    "github.com/soroauth/soroauth-go/scripts/releasepreflight": {
+      "measured": 75.26,
+      "floor": 75.2,
+      "reason": "the release preflight: it refuses a release when the CHANGELOG, the vectors or any workflow on the tagged commit is wrong, so a gap here lets a bad release through. Re-measured 2026-12-20 at 75.26% with go1.26.3 after preflight gained golden-vector regeneration; the floor was raised from 71.4 to 75.2."
+    },
     "github.com/soroauth/soroauth-go/scripts/vulnreport": {
       "measured": 73.17,
       "floor": 73.1,
       "reason": "decides whether a vulnerability in a published artifact opens an issue (severity threshold, de-duplication against open issues); a regression either buries a real finding in the job summary or floods duplicates"
     },
+    "github.com/soroauth/soroauth-go/server": {
+      "measured": 66.1,
+      "floor": 66.1,
+      "reason": "the HTTP verification service: it must never report cannot-check as verified"
+    },
+    "github.com/soroauth/soroauth-go/signertest": {
+      "measured": 81.3,
+      "floor": 81.2,
+      "reason": "the shared signer conformance suite: its checks are the contract every Signer implementation must meet"
+    },
     "github.com/soroauth/soroauth-go/testentry": {
       "measured": 72.48,
       "floor": 72.4,
       "reason": "the deterministic fixtures downstream test suites import; a regression changes the bytes those suites pin, or makes two calls with the same parameters disagree"
+    },
+    "github.com/soroauth/soroauth-go/turnkey": {
+      "measured": 75.65,
+      "floor": 75.6,
+      "reason": "the Turnkey remote signer: response parsing and signing-refusal paths must fail closed"
     }
   },
   "excluded": {
@@ -178,6 +178,7 @@
     "github.com/soroauth/soroauth-go/cmd/wasmtypesgen": "dev tool, exercised by the wasm TypeScript job, which fails when generated raw response interfaces drift from Go JSON response structs",
     "github.com/soroauth/soroauth-go/examples/remote-signer": "no tests by design: examples are documentation and are exercised by golden/e2e runs",
     "github.com/soroauth/soroauth-go/internal/readmesnippets": "no tests by design: its snippets are owned by the root package's README/docs drift tests",
+    "github.com/soroauth/soroauth-go/internal/readmesnippets/quickstart": "no tests by design: the README Quickstart program, run as a subprocess by the root package's TestQuickstartProducesASignedEntry",
     "github.com/soroauth/soroauth-go/scripts/checkbench": "dev tool, exercised by CI itself: the bench job runs it on every push to main",
     "github.com/soroauth/soroauth-go/scripts/frozengen": "dev tool, exercised by CI itself: run inside an old release's worktree to generate the frozen set (testdata/frozen/README.md)",
     "github.com/soroauth/soroauth-go/conformance/cmd/conformance-diff": "dev tool, exercised by CI itself: the C, Node, Python and Rust binding jobs (ci.yml, ci-node.yml, ci-python.yml, ci-rust.yml) run it on each binding's NDJSON and fail on any disagreement; the conformance package it wraps carries its own floor",

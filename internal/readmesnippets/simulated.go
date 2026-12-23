@@ -26,13 +26,13 @@ import (
 	"github.com/soroauth/soroauth-go"
 )
 
-// Quickstart is never called; it exists only to be compiled and to back the
-// README's "Quickstart" section. Its parameters stand in for the values a
+// SimulatedEntries is never called; it exists only to be compiled and to back
+// docs/signing-simulated-entries.md. Its parameters stand in for the values a
 // real caller already has in hand — an RPC client, the encoded transaction
 // simulation was run against, the account authorizing it, and the operation
 // being assembled.
-func Quickstart(ctx context.Context, client *rpcclient.Client, encodedTx string, sender *keypair.Full, op *txnbuild.InvokeHostFunction) error {
-	// snippet:start quickstart
+func SimulatedEntries(ctx context.Context, client *rpcclient.Client, encodedTx string, sender *keypair.Full, op *txnbuild.InvokeHostFunction) error {
+	// snippet:start simulated
 	sim, err := client.SimulateTransaction(ctx, rpc.SimulateTransactionRequest{
 		Transaction: encodedTx,
 		AuthMode:    rpc.AuthModeRecord,
@@ -69,6 +69,6 @@ func Quickstart(ctx context.Context, client *rpcclient.Client, encodedTx string,
 	}
 
 	op.Auth = signed // then re-simulate in enforce mode, assemble, sign, submit
-	// snippet:end quickstart
+	// snippet:end simulated
 	return nil
 }

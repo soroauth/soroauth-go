@@ -466,6 +466,7 @@
         "record tool versions",
         "install the generation plugins",
         "schema lint",
+        "schema breaking-change check",
         "generated code is in sync",
         "gofmt",
         "vet and test"

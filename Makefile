@@ -511,11 +511,11 @@ rust-test:
 grpc-test:
 	cd integrations/grpc && $(GO) vet ./... && $(GO) test -race ./...
 
-# The schema sync gate: buf lint plus regeneration, failing when the
+# The schema sync gate: buf lint, buf breaking against the previous release, and regeneration, failing when the
 # committed gen/ differs from what the schema produces. Needs buf and the
 # pinned protoc-gen-go plugins (see integrations/grpc/generate.sh).
 grpc-check:
-	cd integrations/grpc && buf lint && ./generate.sh && git diff --exit-code -- gen/
+	cd integrations/grpc && buf lint && ./breaking.sh && ./generate.sh && git diff --exit-code -- gen/
 
 # The Freighter example's logic (examples/wallet-freighter): classification,
 # wrong-network detection, and the verify-before-use gate. Needs only Node;
@@ -587,8 +587,8 @@ action-policy-test:
 # over. The core is downloaded by a browser, so its size is a property worth
 # failing on rather than noticing later.
 wasm-budget: build wasm
-	$(BIN_DIR)/soroauth wasm-budget --target browser
-	$(BIN_DIR)/soroauth wasm-budget --target wasi
+	$(BIN_DIR)/soroauth wasm-budget --target browser --baseline wasm/size-baseline.browser.json
+	$(BIN_DIR)/soroauth wasm-budget --target wasi --baseline wasm/size-baseline.wasi.json
 
 changelog-check:
 	go run ./scripts/changelog-check/main.go CHANGELOG.md
