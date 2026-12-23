@@ -511,11 +511,13 @@ test("the panel shows the payload hash the authenticator will sign", { skip }, a
 
 // --- passkey signature is only produced for contract addresses ---
 
-test("a passkey signature is only produced for a contract address, not a legacy address", { skip }, async () => {
+test("a passkey signature is only produced for an entry with a payload, not a source-account entry", { skip }, async () => {
   const soroauth = await core();
-  // Legacy (V1) entry: preimage returns ErrSourceAccountCredentials,
-  // so no payload exists to sign with a passkey.
-  const legacyV = vector("legacy_single_testnet.json");
+  // A source-account entry has no preimage (the transaction envelope
+  // authenticates it), so preimage returns ErrSourceAccountCredentials and
+  // there is no payload for a passkey to sign. legacy_single_testnet.json,
+  // which this used before, is a legacy address entry: it has a payload.
+  const legacyV = vector("source_account_testnet.json");
   await assert.rejects(
     signEntryWithPasskey({
       core: soroauth,
