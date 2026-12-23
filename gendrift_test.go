@@ -134,12 +134,39 @@ var gendriftSkipDirNames = map[string]bool{
 	"e2e":          true,
 }
 
+// trackedFiles returns the repository's tracked paths, so the discovery walk
+// considers only files that are actually committed.
+//
+// Walking the filesystem instead reaches build output: bindings/node/prebuilds
+// is gitignored and holds a generated libsoroauth.h after any local Node
+// binding build, so this check failed for every contributor who had built it
+// while passing on CI's clean checkout. A gate that fails only on a developer's
+// machine, for a file their change never touched, is worse than no gate.
+func trackedFiles(t *testing.T) map[string]bool {
+	t.Helper()
+	out, err := exec.Command("git", "ls-files", "-z").Output()
+	if err != nil {
+		t.Fatalf("listing tracked files: %v", err)
+	}
+	tracked := make(map[string]bool)
+	for _, name := range strings.Split(string(out), "\x00") {
+		if name != "" {
+			tracked[filepath.ToSlash(name)] = true
+		}
+	}
+	if len(tracked) == 0 {
+		t.Fatal("git ls-files reported no tracked files; refusing to report a clean check")
+	}
+	return tracked
+}
+
 func assertNoUnregisteredGeneratedFiles(t *testing.T, reg genRegistry) {
 	t.Helper()
 	covered := make([]string, 0)
 	for _, e := range reg.Entries {
 		covered = append(covered, e.Outputs...)
 	}
+	tracked := trackedFiles(t)
 
 	err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -156,6 +183,10 @@ func assertNoUnregisteredGeneratedFiles(t *testing.T, reg genRegistry) {
 				}
 			}
 			return nil
+		}
+
+		if !tracked[filepath.ToSlash(path)] {
+			return nil // untracked or ignored: build output, not a committed artifact
 		}
 
 		raw, readErr := os.ReadFile(path)

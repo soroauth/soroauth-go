@@ -10,6 +10,8 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"math/big"
 	"os"
 	"strings"
 	"testing"
