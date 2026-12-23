@@ -532,7 +532,7 @@ test("a passkey signature is only produced for an entry with a payload, not a so
         },
       },
     }),
-    /source account credentials/,
+    /credentials are source-account/,
   );
 
   // V2 (contract) entry: preimage succeeds and a passkey signature is produced.
