@@ -266,9 +266,9 @@ both its source and its fenced block as described in
 [Verifying README snippets compile](#verifying-readme-snippets-compile).
 
 **Fixing a correctness bug?** Add the exact input that triggered it to
-`testdata/regressions/` (not a simplified version of it) and register its
-name in `manifest.json`'s active list, so the bug stays caught after the
-test written beside this fix is refactored into something else. See
+`testdata/regressions/` (not a simplified version of it) and register its name
+in `manifest.json`'s active list, so the bug stays caught after the test written
+beside this fix is refactored into something else. See
 `testdata/regressions/README.md`.
 
 ## Adding Recipes
