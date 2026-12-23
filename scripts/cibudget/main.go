@@ -47,18 +47,21 @@ type jobDuration struct {
 }
 
 type report struct {
-	MeasuredAt        string            `json:"measured_at"`
-	Method            string            `json:"method"`
-	EarliestStart     string            `json:"earliest_start"`
-	LatestCompletion  string            `json:"latest_completion"`
-	BudgetSeconds     int64             `json:"budget_seconds"`
-	NoiseSlackSeconds int64             `json:"noise_slack_seconds"`
-	EnforcedBudgetSec int64             `json:"enforced_budget_seconds"`
-	CriticalPathSec   int64             `json:"critical_path_seconds"`
-	HeadroomSeconds   int64             `json:"headroom_seconds"`
-	WithinBudget      bool              `json:"within_budget"`
-	Included          []jobDuration     `json:"included"`
-	Excluded          map[string]string `json:"excluded"`
+	MeasuredAt        string        `json:"measured_at"`
+	Method            string        `json:"method"`
+	EarliestStart     string        `json:"earliest_start"`
+	LatestCompletion  string        `json:"latest_completion"`
+	BudgetSeconds     int64         `json:"budget_seconds"`
+	NoiseSlackSeconds int64         `json:"noise_slack_seconds"`
+	EnforcedBudgetSec int64         `json:"enforced_budget_seconds"`
+	CriticalPathSec   int64         `json:"critical_path_seconds"`
+	HeadroomSeconds   int64         `json:"headroom_seconds"`
+	WithinBudget      bool          `json:"within_budget"`
+	Included          []jobDuration `json:"included"`
+	// Skipped names the included workflow/job pairs GitHub reported as
+	// skipped. They held no runner, so they are left out of the span.
+	Skipped  []string          `json:"skipped,omitempty"`
+	Excluded map[string]string `json:"excluded"`
 }
 
 func main() {
@@ -215,9 +218,11 @@ func loadRuns(path string) ([]run, error) {
 		if err != nil {
 			return nil, fmt.Errorf("run %d completed_at: %w", i, err)
 		}
-		if end.Before(start) {
-			return nil, fmt.Errorf("run %d completed before started", i)
-		}
+		// The order of the two timestamps is not checked here. GitHub
+		// stamps a skipped job when it is evaluated and can record a
+		// completed_at a second before its started_at, and a job of an
+		// excluded workflow never enters the span at all; evaluate decides
+		// which records count and refuses an inverted one only among those.
 		runs = append(runs, run{
 			Workflow: r.Workflow, Job: r.Job, StartedAt: start, EndedAt: end, Conclusion: r.Conclusion,
 		})
@@ -244,16 +249,27 @@ func evaluate(b Budget, runs []run) (report, error) {
 	}
 	seenIncluded := map[string]bool{}
 	var includedRuns []run
+	var skipped []string
 	for _, r := range runs {
 		if !includedSet[r.Workflow] {
 			continue
 		}
-		if r.EndedAt.Before(r.StartedAt) {
-			return report{}, fmt.Errorf("included workflow %s job %s completed before it started", r.Workflow, r.Job)
-		}
 		seenIncluded[r.Workflow] = true
+		// A skipped job ran no steps on any runner, so it is not part of
+		// the time a contributor waits for. Its timestamps only record when
+		// GitHub evaluated its condition, which can be after the last real
+		// job finished, or inverted by a second.
+		if r.Conclusion == "skipped" {
+			skipped = append(skipped, r.Workflow+"/"+r.Job)
+			continue
+		}
+		if r.EndedAt.Before(r.StartedAt) {
+			return report{}, fmt.Errorf("included workflow %s job %s (conclusion %q) completed at %s, before it started at %s",
+				r.Workflow, r.Job, r.Conclusion, r.EndedAt.UTC().Format(time.RFC3339), r.StartedAt.UTC().Format(time.RFC3339))
+		}
 		includedRuns = append(includedRuns, r)
 	}
+	sort.Strings(skipped)
 	for _, name := range b.Included {
 		if !seenIncluded[name] {
 			return report{}, fmt.Errorf("included workflow %q has no run data", name)
@@ -284,6 +300,7 @@ func evaluate(b Budget, runs []run) (report, error) {
 		HeadroomSeconds:   enforced - critical,
 		WithinBudget:      critical <= enforced,
 		Included:          included,
+		Skipped:           skipped,
 		Excluded:          b.Excluded,
 	}
 	return rep, nil
@@ -337,6 +354,9 @@ func renderSummary(rep report) string {
 	b.WriteString("| workflow / job | seconds |\n| --- | ---: |\n")
 	for _, job := range rep.Included {
 		fmt.Fprintf(&b, "| `%s` | %d |\n", job.Name, job.Seconds)
+	}
+	if len(rep.Skipped) > 0 {
+		fmt.Fprintf(&b, "\n**Skipped jobs, not measured:** %d (`%s`).\n", len(rep.Skipped), strings.Join(rep.Skipped, "`, `"))
 	}
 	return b.String()
 }
