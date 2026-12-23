@@ -56,7 +56,7 @@ func TestSignAndSubmitProvesTheRecordAndEnforcePassesRunLive(t *testing.T) {
 
 	// The arm is read back off the submitted envelope, not assumed from what
 	// was built, so this asserts what actually went to the network.
-	if want := "SorobanCredentialsTypeSorobanCredentialsAddress"; sub.Arm != want {
+	if want := soroauth.CredentialTypeAddress; sub.Arm != want {
 		t.Errorf("the submitted envelope carried arm %q, want %q", sub.Arm, want)
 	}
 	if sub.Ledger == 0 {
