@@ -123,6 +123,7 @@ These live next to the code they describe.
 | [caps](caps.md)                                              | Every CAP the library implements or depends on, what it governs, and where in the code it is enforced. |
 | [conventions](conventions.md)                                | Every enforced repository convention and the check or file that enforces it.                           |
 | [supply-chain](supply-chain.md)                              | The 12 supply-chain scan checks, their severities, and the advisory-policy rules.                      |
+| [WAVE12_BACKLOG](WAVE12_BACKLOG.md)                          | The Wave 12 issue backlog and acceptance criteria.                                                     |
 
 - [`signers.md`](signers.md): Signer interfaces, threat models, evidence, and
   caveats.
