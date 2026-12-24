@@ -9,6 +9,6 @@
   },
   "dependencies": {
     "@soroauth/wasm": "0.1.0",
-    "@stellar/freighter-api": "4.1.0"
+    "@stellar/freighter-api": "6.0.2"
   }
 }
