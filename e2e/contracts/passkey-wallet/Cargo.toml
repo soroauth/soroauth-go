@@ -12,10 +12,10 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = "=27.0.6"
+soroban-sdk = "=30.1.0"
 
 [dev-dependencies]
-soroban-sdk = { version = "=27.0.6", features = ["testutils"] }
+soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
 # Signing keys for the unit tests. The contract itself never signs anything, so
 # this is a dev-dependency only. It is newer than the p256 0.13.2 that
 # soroban-env-host 27.0.1 verifies with (see Cargo.lock); the happy-path test
